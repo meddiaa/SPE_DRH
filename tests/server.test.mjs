@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { request as httpRequest } from "node:http";
 import { after, before, test } from "node:test";
-import { createPortalServer } from "./server.mjs";
+import { createPortalServer } from "../server/server.mjs";
 
 let server;
 let baseUrl;
@@ -313,7 +313,7 @@ test("static serving blocks traversal and sets browser security headers", async 
   const unauthenticatedRolePage = await fetch(`${baseUrl}/employee`, { redirect: "manual" });
   assert.equal(unauthenticatedRolePage.status, 302);
 
-  const authApi = await fetch(`${baseUrl}/src/auth-api.js`);
+  const authApi = await fetch(`${baseUrl}/src/features/auth/api.js`);
   assert.equal(authApi.status, 200);
   assert.match(await authApi.text(), /X-CSRF-Token/);
 
@@ -321,9 +321,42 @@ test("static serving blocks traversal and sets browser security headers", async 
   assert.equal(traversal.status, 404);
   assert.doesNotMatch(await traversal.text(), /Later Node\.js integration/);
   assert.equal((await fetch(`${baseUrl}/server/server.mjs`)).status, 404);
+  assert.equal((await fetch(`${baseUrl}/server/features/auth.mjs`)).status, 404);
+  assert.equal((await fetch(`${baseUrl}/database/reference/BDD.sql`)).status, 404);
+  assert.equal((await fetch(`${baseUrl}/tests/server.test.mjs`)).status, 404);
   assert.equal((await fetch(`${baseUrl}/README.md`)).status, 404);
 
   assert.equal(await requestWithHost(`attacker.example:${new URL(baseUrl).port}`), 421);
+});
+
+test("the page serves every linked stylesheet and browser module", async () => {
+  const home = await fetch(`${baseUrl}/`);
+  const html = await home.text();
+  const entry = html.match(/<script[^>]+src="([^"]+)"/u)?.[1];
+  assert.ok(entry, "HTML must load a browser entry module");
+  const stylesheetPaths = [...html.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"/gu)].map(match => match[1]);
+  assert.ok(stylesheetPaths.length > 0, "HTML must load a stylesheet");
+
+  for (const path of stylesheetPaths) {
+    const response = await fetch(new URL(path, baseUrl));
+    assert.equal(response.status, 200, `Stylesheet is unavailable: ${path}`);
+    assert.match(response.headers.get("content-type"), /text\/css/u);
+  }
+
+  const visited = new Set();
+  async function checkModule(path) {
+    const url = new URL(path, baseUrl);
+    if (visited.has(url.href)) return;
+    visited.add(url.href);
+    const response = await fetch(url);
+    assert.equal(response.status, 200, `Browser module is unavailable: ${url.pathname}`);
+    assert.match(response.headers.get("content-type"), /text\/javascript/u);
+    const source = await response.text();
+    for (const match of source.matchAll(/\bfrom\s+["'](\.[^"']+)["']/gu)) {
+      await checkModule(new URL(match[1], url));
+    }
+  }
+  await checkModule(entry);
 });
 
 test("production startup refuses demo seed credentials", async () => {

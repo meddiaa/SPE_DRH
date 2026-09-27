@@ -1,0 +1,13 @@
+{
+  "name": "spe-drh-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server/server.mjs",
+    "test": "node --test tests/server.test.mjs && node tests/ui/auth.smoke.mjs && node tests/ui/registration.smoke.mjs"
+  }
+}

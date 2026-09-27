@@ -88,7 +88,7 @@ globalThis.window = {
   history: { replaceState(_state, _title, destination) { path = destination; } }
 };
 
-await import("../src/main.js");
+await import("../../src/main.js");
 await new Promise(setImmediate);
 
 const contains = value => assert.ok(app.innerHTML.includes(value), `Expected: ${value}`);

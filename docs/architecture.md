@@ -1,0 +1,33 @@
+# Portal code layout
+
+The project uses Node.js and browser JavaScript without a framework or build step. The browser still loads `index.html`, `styles.css`, and `src/main.js`; the Node server still starts from `server/server.mjs` and serves the same page routes and API paths.
+
+| Location | Responsibility |
+| --- | --- |
+| `src/main.js` | Browser entry point, page navigation, and delegated DOM events. |
+| `src/app/state.js` | Temporary page state and the pages allowed for each role in the UI. Server routes enforce actual access. |
+| `src/api/request.js` | Same-origin, no-store API request defaults and JSON response parsing. |
+| `src/features/auth/` | Login/session/logout API, controller, and login view. |
+| `src/features/registration/` | Account application API and browser controller. |
+| `src/features/admin/`, `employee/`, `hr/`, `documents/` | Screens and prototype actions for each work area. |
+| `src/ui/` | Shared HTML components and escaping for values shown in pages. |
+| `src/shared/i18n.js` | French, English, and Arabic text and date formatting. |
+| `src/demo/data.js` | Fictional records and document actions only. Never use them as real employee data. |
+| `server/server.mjs` | Node server composition and development-only startup checks. |
+| `server/features/` | Authentication and account-request HTTP handlers with per-server state. |
+| `server/lib/` | Shared HTTP validation, security headers, cookies, tokens, and password hashing. |
+| `server/static.mjs` | Role-gated pages and the explicit public-file allowlist. Server modules and database files are not public. |
+| `database/reference/BDD.sql` | Versioned copy of the original SQL sketch; not connected to the prototype. |
+| `tests/` | HTTP integration tests and browser interaction smoke tests. |
+
+`styles.css` stays as one small stylesheet so the browser makes a single CSS request. Split it when there are enough distinct styles to justify more files or a build step.
+
+## Adding a real feature
+
+1. Put browser rendering and behavior in the relevant `src/features/<feature>/` directory. Reuse `src/ui/` only for controls shared by several features.
+2. Put server authorization, validation, and storage behind a matching `server/features/` module. Hiding UI controls does not enforce permissions.
+3. Add any browser module to the allowlist in `server/static.mjs`. The integration test crawls the page's module imports and checks they all load.
+4. Add API and UI tests for the new behavior. Run `npm.cmd test` in Windows PowerShell before committing (`npm test` works in shells where the npm script is available).
+5. Add database changes as versioned migrations. Keep credentials and real personnel data out of Git.
+
+Account requests, approved accounts, and sessions are still in memory. The three sample passwords are development-only; the server binds to loopback and refuses to start with them in production mode. A real deployment also needs persistent identity records, official HR verification, TLS, MFA, and durable audit logs.

@@ -51,7 +51,7 @@ globalThis.window = {
   history: { replaceState(_state, _title, path) { pathname = path; } }
 };
 
-await import("../src/main.js");
+await import("../../src/main.js");
 await new Promise(setImmediate);
 
 function click(action, dataset = {}) {

@@ -7,7 +7,7 @@ This repository is a local prototype for the ministry HR portal. Login, account 
 Use Node.js 24 or newer:
 
 ```powershell
-node server/server.mjs
+npm.cmd start
 ```
 
 Open `http://127.0.0.1:3000/`. Use this Node server rather than a generic static server: the login page needs its authentication API.
@@ -37,23 +37,14 @@ Account requests and approved accounts currently live **in server memory** and d
 ## Check the implementation
 
 ```powershell
-node --test server/server.test.mjs
-node scripts/smoke.mjs
-node scripts/registration-ui-smoke.mjs
+npm.cmd test
 ```
 
 The backend tests cover the seed accounts, registration approval and rejection, password non-disclosure, duplicate requests, route access, CSRF, throttling, static file restrictions, and production startup refusal. Frontend smoke tests cover login, role routing, registration, admin review, sign-out, and the three languages.
 
 ## Code structure
 
-- `server/server.mjs` — Node.js HTTP server, authentication, sessions, protected role routes, and static file allowlist.
-- `server/server.test.mjs` — backend integration tests.
-- `src/auth-api.js` — browser calls to the authentication API.
-- `src/main.js` — frontend state and interactions.
-- `src/views.js` — shared components and role-specific pages.
-- `src/i18n.js` — French, English, and Arabic text.
-- `src/data.js` — fictional records for the interface sketch.
-- `styles.css` — shared visual system.
+See [docs/architecture.md](docs/architecture.md) for module responsibilities and where to add future features. The HTTP integration tests are in `tests/server.test.mjs`; the UI smoke tests are in `tests/ui/`. The original database sketch is copied unchanged to `database/reference/BDD.sql` for version control.
 
 ## Before any real deployment
 
