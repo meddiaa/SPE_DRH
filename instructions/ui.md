@@ -1,0 +1,170 @@
+# UI brief — Human Resources portal
+
+## 1. Purpose and scope
+
+Build a simple, trustworthy web portal for two audiences:
+
+1. **Employees** sign in, request a paper, follow its progress, and download an issued document.
+2. **RH staff** review requests, work on employee records, issue documents, and consult the history allowed by their role.
+
+The interface should feel related to the ministry websites shown in the supplied screenshots, while serving a private, task-focused application. Use the ministry's **approved current name, emblem, and logo files**; the screenshots show different service and ministry branding, so do not copy a name or logo from either screenshot into the product by default.
+
+The current data model is in `../../BDD.sql`. This brief defines the UI; it does not imply that all screens already have application logic behind them.
+
+## 2. Visual references and design direction
+
+| Reference | Visible traits to carry forward |
+| --- | --- |
+| [Public ministry page](https://www.oilmines.gov.dz/) | White institutional navigation, dark text, red active item and small red section markers, restrained white content panels on a pale gray background. The live site also presents a multilingual institutional identity and footer groups for RH information and contact. |
+| [MarkabatiDZ service form](https://markabatidz.energy.gov.dz/) | White identity header with official emblems, pale gray page background, centered white form card, short step indicator, clear labels and generous field spacing. Blue identifies the current step and forward action in the supplied screenshot. |
+
+The browser tabs, address bar, taskbar, news photography, and advertising-like content are **not** part of the portal's design. The screenshots do not show a footer, so the footer below is a proposed portal component. Color values are approximate visual matches, not official brand specifications; replace them with approved brand tokens if the ministry supplies them.
+
+**Design principle:** put the user's next task in the first screenful. Keep pages calm, with one clear primary action. Prefer short French labels, ordinary words, and visible status text over decorative effects.
+
+## 3. Color, type, and spacing
+
+| Token | Suggested value | Use |
+| --- | --- | --- |
+| Institutional red | `#E31B23` | Active main navigation, thin section markers, limited institutional accents. |
+| Action blue | `#0B70D9` | Primary form action, links, active request step, keyboard focus. |
+| Success green | `#258A45` | Confirmed success or issued status only. |
+| Page background | `#F2F4F6` | Main application canvas. |
+| Surface | `#FFFFFF` | Header, cards, forms, tables, footer. |
+| Main text | `#1F2933` | Headings and body text. |
+| Secondary text | `#52606D` | Help text, dates, secondary metadata. |
+| Border | `#D5DCE2` | Inputs, cards, table dividers. |
+| Error | `#B42318` | Validation and rejection messages, always with text. |
+
+- Use a clean sans-serif interface font with good French and Arabic coverage. A practical pair is **Arial or Noto Sans** for French and **Noto Sans Arabic** for Arabic; use local/approved font assets if available.
+- Body text: about **16 px** with comfortable line spacing. Page titles: **28–32 px** on desktop, **24–28 px** on mobile. Section titles: **20–24 px**. Form labels: at least **14 px**, medium weight.
+- Use a small spacing scale consistently: **8, 16, 24, 32 px**. Keep card corners subtle (about **6–8 px**) and shadows faint. Avoid glossy buttons, heavy gradients, and dense dashboard tiles.
+- Use icons only alongside meaningful labels. Never make color or an icon the only indication of status or action.
+
+## 4. Page shell
+
+### Header
+
+- Use a **white institutional identity band**. On desktop, show the approved emblem/logo, the official ministry name, and a smaller `Portail des ressources humaines` title. The public site also uses multilingual Republic/ministry text; include the approved institutional wording when supplied, while keeping this portal header compact. Place the language switch and signed-in account control at the right.
+- Under it, use a **compact white navigation bar** with dark labels. The current section has a red accent or red underline, echoing the public ministry page. Keep the header much shorter than the public site's news header so work starts quickly.
+- For signed-out pages, show only the identity, language switch, and assistance link. For signed-in pages, show role-appropriate navigation. The account menu contains `Mon profil` and `Se déconnecter`.
+- On mobile, keep the emblem and portal name visible, collapse navigation behind a labeled `Menu` button, and keep the language switch reachable.
+
+### Main area
+
+- Use a centered content container of roughly **1,200 px maximum**, with **24 px** side padding on desktop and **16 px** on mobile.
+- Put a clear page title at the top, followed by one sentence of guidance only when needed. Use breadcrumbs on deeper RH pages, not on every employee page.
+- Forms sit in white cards. Keep employee forms about **520–600 px maximum** so labels and fields are easy to scan. RH tables can use the full container width.
+- Leave enough empty space between groups. Avoid the public site's news carousel or image-heavy layout inside the authenticated portal.
+
+### Footer
+
+- Use a **compact light footer** with a thin border or red rule above it. Include the official ministry name/copyright, `Assistance`, `Confidentialité`, `Accessibilité`, and a link to the public ministry site. The public site has larger RH and contact link groups; link to the relevant public pages instead of duplicating its full site map here.
+- Add approved contact details only after RH confirms them. Never place employee information or internal system details in the footer.
+- Keep the footer at the bottom of short pages without making it sticky over forms or tables.
+
+## 5. Navigation by audience
+
+| Employee navigation | RH navigation |
+| --- | --- |
+| `Tableau de bord` | `Tableau de bord` |
+| `Nouvelle demande` | `Demandes de documents` |
+| `Mes demandes` | `Employés` |
+| `Mes documents` | `Documents et attestations` |
+| `Mon profil` | `Congés`, `Carrières`, `Paie` when implemented and permitted |
+| `Aide` | `Historique` for authorized roles |
+
+Show only sections the signed-in user may actually open. A user who is both an employee and an RH agent can have a clearly labeled workspace switch; do not mix personal requests with the RH processing queue on one page.
+
+## 6. Employee screens
+
+### Sign-in
+
+- Center a single white card under the institutional header. Include username, password, `Se connecter`, and an assistance path for access problems.
+- Show concise field errors next to the relevant field. Do not reveal whether a username exists. Keep the form usable without a mouse.
+
+### Employee dashboard
+
+- Start with one prominent action: **`Demander un document`**.
+- Below it, show a small summary: requests awaiting RH, requests requiring attention, and recently issued documents. If there are no requests, explain what to do next and repeat the request action.
+- Do not expose salary or other sensitive details in dashboard previews unless that employee is authorized to see them.
+
+### New document request
+
+- Keep the flow to **three short steps at most**: `Choisir le document` → `Vérifier` → `Confirmation`. Use the pill/step idea from the service-form screenshot, but with fewer steps.
+- Select one available document type per request. Prefill the employee identity from the signed-in account; show it for confirmation rather than asking the user to re-enter known data.
+- The review step states the selected paper and destination employee. The final action is `Envoyer la demande`; secondary action is `Retour`.
+- After submission, show a confirmation with a request reference, submission date, and a link to `Mes demandes`. For now, format the existing numeric request ID as a readable reference such as `DEM-000123`; do not assume a separate reference column exists. Prevent accidental duplicate submissions while the request is being sent.
+- Do not add an upload, reason, or extra personal fields unless RH requires them and the data model is updated to store them.
+
+### My requests and documents
+
+- Show a simple list with **reference, paper type, submitted date, current status, and `Voir`**. Default to newest first. Add a status filter only when the list needs it.
+- Use readable French labels for the stored statuses: `Soumise`, `En cours`, `Approuvée`, `Refusée`, `Délivrée`, `Annulée`.
+- A request detail page shows its status, the dated steps recorded for it, and any RH message that the employee is allowed to read. Show `Télécharger` only after issuance and authorization checks.
+- `Mes documents` lists available issued files with type, issue date, reference, and a clear download action. Use a proper empty state when no document exists.
+
+## 7. RH screens
+
+### RH dashboard and request queue
+
+- Show counts for `Nouvelles`, `En cours`, `À délivrer`, and `Terminées`. Each count links to a filtered list.
+- The queue is a readable table: request reference, employee, document type, submission date, status, handler, and one `Ouvrir` action. Offer search by reference or employee and filters by status and date.
+- Give new and pending requests priority visually without flashing colors or noisy alerts. The queue should remain usable with many rows.
+
+### Request detail and processing
+
+- Put the employee identity and requested paper at the top, then show the current status and dated action history.
+- Show only actions valid for the current state: `Prendre en charge`, `Approuver`, `Refuser`, `Délivrer`. Ask for confirmation on rejection or final issuance; require a visible reason when rejecting.
+- For issuance, select or create the resulting document, verify its employee and reference, then mark the request `Délivrée`. Store a rejection explanation in the corresponding `workflow_actions.comments` entry. The RH view should show who performed each step and when.
+- Place sensitive actions behind server-side role checks. Hiding a button in the UI is not authorization.
+
+### Other RH modules
+
+- Reuse the same header, page-title, filter, table, detail, and form patterns for employee records, career events, leave, attestations, and payroll.
+- Show these modules in navigation only as the corresponding functionality is implemented. Payroll and audit views require narrower permissions than the general request queue.
+
+## 8. Shared components and behavior
+
+- **Buttons:** one blue primary action per form; neutral outlined secondary action; red only for a destructive or institutional accent as appropriate. A disabled button includes a short explanation if the reason is not obvious. Keep targets at least about **44 px high**.
+- **Inputs:** visible label above every field, helpful example text where needed, clear required marker, visible focus ring, and inline errors that explain how to fix the entry. Do not use placeholder text as the only label.
+- **Status chips:** include the written status. Use blue/neutral for work in progress, green for issued, and red for rejected or errors. Keep chip shapes and wording consistent across employee and RH screens.
+- **Feedback:** after submit, approval, rejection, or issuance, show a short confirmation and the next useful link. Preserve entered data after a validation error. Provide loading and empty states.
+- **Tables:** concise headers, readable row spacing, clear sorting where offered, pagination or incremental loading for long RH lists. On narrow screens, switch to labeled summary cards instead of squeezing a wide table.
+- **Files:** show type, reference, issue date, and download action. Do not expose raw storage paths or put confidential file links in public pages.
+
+## 9. Responsive, language, and accessibility requirements
+
+- Design for **desktop, tablet, and phone**. At phone width, use one content column, a compact header, full-width form actions, and cards for request lists. No horizontal scrolling for normal tasks.
+- French is the initial interface language. Provide an Arabic switch in the header, as suggested by the service screenshot. Arabic requires proper right-to-left layout and translated labels, errors, statuses, dates, and file actions; avoid mixing directions awkwardly within one control.
+- Every action must be reachable by keyboard. Provide a visible focus style, meaningful page headings, explicit field labels, text alternatives for logos, and status messages that screen readers can announce.
+- Maintain readable contrast on white and pale-gray surfaces. Never rely on red/green alone to communicate approval or rejection.
+- Keep wording direct: `Demander un document`, `Mes demandes`, `Délivrer`, `Télécharger`. Avoid internal database terms such as `entity_type` or `document_request_id` in user-facing labels; display a readable reference instead.
+
+## 10. Alignment with the current database
+
+| UI concern | Existing schema support | Implementation note |
+| --- | --- | --- |
+| Signed-in user and role | `users`, `user_roles`, `roles`, `role_permissions` | Enforce permissions on the server, including employee ownership. |
+| Employee identity | `employees` | Prefill request identity from the authenticated account. |
+| Paper request and RH handler | `document_requests` | Store one request per selected paper; keep the visible status in sync with actions. |
+| Issued file | `documents`, `attestations`, `document_requests.issued_document_id` | Verify that the delivered file belongs to the same employee. |
+| Request timeline | `workflow_actions` | Use a consistent `entity_type` value for document requests and record each meaningful transition. |
+| Security trace | `audit_logs` | Log sensitive reads, edits, approval, issuance, and downloads in application logic. |
+
+The schema currently stores a `document_type` string rather than a catalog of allowed request types. The application should present an RH-approved list and validate it on the server. The schema does not automatically write workflow or audit records.
+
+## 11. Acceptance checklist for the UI agent
+
+- [ ] Header, navigation, and footer follow one consistent institutional style on every screen.
+- [ ] Employee and RH navigation are distinct and permission aware.
+- [ ] An employee can find `Demander un document` immediately and complete the request in at most three clear steps.
+- [ ] Employees can understand request status and find issued documents without contacting RH.
+- [ ] RH staff can find, filter, open, process, and trace a request from one coherent queue.
+- [ ] Every form has labels, validation messages, keyboard focus, loading, empty, and success states.
+- [ ] French and Arabic layouts remain readable on desktop and mobile.
+- [ ] No confidential employee data or raw file path appears in public UI or another employee's view.
+
+## Reference note
+
+This brief uses the two screenshots supplied with the request and the links above. The public ministry site was checked for its navigation, multilingual identity, and footer content. MarkabatiDZ did not load through the available browsing tool, so its visual guidance comes from the supplied screenshot. The public site's news content is not a requirement for this private RH portal.
