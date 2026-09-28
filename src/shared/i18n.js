@@ -173,6 +173,11 @@ const messages = {
 
 const indexes = { fr: 0, en: 1, ar: 2 };
 export const t = (lang, key) => messages[key]?.[indexes[lang]] ?? key;
+const normalizeSearchText = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/gu, "").toLocaleLowerCase();
+export const matchesSearch = (query, ...fields) => {
+  const term = normalizeSearchText(query.trim());
+  return !term || fields.some(field => normalizeSearchText(field).includes(term));
+};
 export function dateText(lang, value) {
   return new Intl.DateTimeFormat({ fr: "fr-DZ", en: "en-GB", ar: "ar-DZ" }[lang], {
     day: "2-digit", month: "short", year: "numeric"

@@ -1,7 +1,6 @@
-import { t } from "../../shared/i18n.js";
+import { t, matchesSearch } from "../../shared/i18n.js";
 import { h, button, pageHeading, card, stat, pill, format, detailGrid } from "../../ui/components.js";
 import { assignableRoles, hasPermission } from "../../app/access.js";
-import { matchesSearch } from "../../shared/search.js";
 
 export function adminDashboard(s) {
   const pendingCount = !hasPermission(s, "accounts.review") ? "—" : s.registrationLoading ? "…" : s.registrationRequests.filter(r => r.status === "pending").length;

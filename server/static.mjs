@@ -8,7 +8,6 @@ const PUBLIC_FILES = new Map([
   ["/src/main.js", "src/main.js"],
   ["/src/views.js", "src/views.js"],
   ["/src/shared/i18n.js", "src/shared/i18n.js"],
-  ["/src/shared/search.js", "src/shared/search.js"],
   ["/src/demo/data.js", "src/demo/data.js"],
   ["/src/api/request.js", "src/api/request.js"],
   ["/src/app/state.js", "src/app/state.js"],

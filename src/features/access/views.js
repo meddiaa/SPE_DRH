@@ -1,5 +1,4 @@
-import { t } from "../../shared/i18n.js";
-import { matchesSearch } from "../../shared/search.js";
+import { t, matchesSearch } from "../../shared/i18n.js";
 import { assignableRoles } from "../../app/access.js";
 import { h, button, card, pageHeading } from "../../ui/components.js";
 
