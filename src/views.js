@@ -5,7 +5,7 @@ import { modulePreview } from "./ui/module-preview.js";
 import { employeeDashboard, requestForm, myRequests, myDocuments, profile } from "./features/employee/views.js";
 import { hrDashboard, queue } from "./features/hr/views.js";
 import { requestDetail } from "./features/documents/views.js";
-import { adminDashboard, accountRequests, accountRequestDetail } from "./features/admin/views.js";
+import { adminDashboard, accountRequests, accountRequestDetail, documentCatalog } from "./features/admin/views.js";
 import { login, registrationForm, registrationSubmitted } from "./features/auth/views.js";
 import { usersPage } from "./features/access/views.js";
 import { canPage } from "./app/access.js";
@@ -13,7 +13,7 @@ import { canPage } from "./app/access.js";
 const nav = {
   employee: ["dashboard", "newRequest", "myRequests", "myDocuments", "profile", "help"],
   hr: ["dashboard", "requests", "employees", "documents", "leave", "careers", "payroll", "history"],
-  admin: ["dashboard", "accountRequests", "users", "history", "help"]
+  admin: ["dashboard", "accountRequests", "users", "documentCatalog", "history", "help"]
 };
 
 function content(s) {
@@ -38,6 +38,7 @@ function content(s) {
   }
   if (s.role === "admin" && s.page === "dashboard") return adminDashboard(s);
   if (s.role === "admin" && s.page === "users") return usersPage(s);
+  if (s.role === "admin" && s.page === "documentCatalog") return documentCatalog(s);
   if (s.role === "admin" && s.page === "accountRequests") return accountRequests(s);
   if (s.role === "admin" && s.page === "accountRequestDetail") return accountRequestDetail(s);
   if (s.page === "help") return pageHeading(t(s.lang, "help")) + card(`<p>${t(s.lang, "assistanceText")}</p>`);

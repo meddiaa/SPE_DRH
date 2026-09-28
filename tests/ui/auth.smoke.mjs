@@ -3,8 +3,13 @@ import assert from "node:assert/strict";
 const users = {
   employee: { id: "3", username: "employee", role: "employee", roleId: "employee", permissions: ["requests.create", "requests.view_own", "documents.view_own"], displayName: "Samira Benali" },
   rh: { id: "2", username: "rh", role: "hr", roleId: "hr", permissions: ["requests.view", "requests.process", "documents.issue", "employees.view", "employees.manage", "history.view"], displayName: "Agent RH" },
-  admin: { id: "1", username: "admin", role: "admin", roleId: "admin", permissions: ["accounts.review", "users.view", "audit.view"], displayName: "Administrateur" }
+  admin: { id: "1", username: "admin", role: "admin", roleId: "admin", permissions: ["accounts.review", "users.view", "audit.view", "catalog.manage"], displayName: "Administrateur" }
 };
+const catalogTypes = [
+  { id: "workCertificate", kind: "attestation", names: { fr: "Attestation de travail", en: "Employment certificate", ar: "شهادة عمل" } },
+  { id: "salaryCertificate", kind: "attestation", names: { fr: "Attestation de salaire", en: "Salary certificate", ar: "شهادة راتب" } },
+  { id: "employmentCertificate", kind: "certificat", names: { fr: "Certificat d'emploi", en: "Employment record", ar: "إثبات التوظيف" } }
+];
 let sessionUser = null;
 let pathname = "/";
 const calls = [];
@@ -34,6 +39,14 @@ globalThis.fetch = async (path, options = {}) => {
   }
   if (path === "/api/admin/registration-requests") return response(200, { requests: [] });
   if (path === "/api/admin/users") return response(200, { users: [] });
+  if (path === "/api/document-types") return response(200, { types: catalogTypes });
+  if (path === "/api/admin/document-types") {
+    assert.equal(sessionUser?.role, "admin");
+    assert.equal(options.headers["X-CSRF-Token"], "session-csrf");
+    const type = { id: "type-new", ...JSON.parse(options.body) };
+    catalogTypes.push(type);
+    return response(201, { type });
+  }
   throw new Error(`Unexpected request: ${path}`);
 };
 
@@ -87,7 +100,10 @@ assert.ok(!app.innerHTML.includes("role-select"));
 click("navigate", { page: "users" });
 contains("Bonjour, Samira");
 
+const catalogReadsBeforeRequest = calls.filter(call => call.path === "/api/document-types").length;
 click("new-request");
+await new Promise(setImmediate);
+assert.ok(calls.filter(call => call.path === "/api/document-types").length > catalogReadsBeforeRequest);
 change({ name: "documentType", value: "workCertificate" });
 click("request-next");
 click("request-submit");
@@ -113,6 +129,18 @@ await signIn("admin");
 assert.equal(pathname, "/admin");
 contains("Demandes de comptes");
 contains("Utilisateurs");
+click("navigate", { page: "documentCatalog" });
+contains("Catalogue des documents");
+await listeners.submit({ preventDefault() {}, target: {
+  id: "catalog-form",
+  elements: {
+    kind: { value: "certificat" },
+    nameFr: { value: "Certificat de stage" },
+    nameEn: { value: "Internship certificate" },
+    nameAr: { value: "شهادة تربص" }
+  }
+} });
+contains("Certificat de stage");
 click("history");
 contains("Demande déposée");
 click("language", { lang: "ar" });
@@ -121,6 +149,14 @@ contains("وزارة المحروقات والمناجم");
 click("language", { lang: "en" });
 assert.equal(document.documentElement.dir, "ltr");
 contains("History");
+await signOut();
+await signIn("employee");
+click("new-request");
+await new Promise(setImmediate);
+contains("Internship certificate");
+click("navigate", { page: "documentCatalog" });
+contains("Internship certificate");
+assert.ok(!app.innerHTML.includes('data-page="documentCatalog"'));
 assert.ok(calls.some(call => call.path === "/api/auth/logout"));
 
 console.log("Frontend smoke test passed: login errors, server roles, employee/RH/admin routing, logout, FR/EN/AR.");

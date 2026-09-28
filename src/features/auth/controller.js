@@ -2,7 +2,7 @@ import { demoRequests } from "../../demo/data.js";
 import { rolePages } from "../../app/state.js";
 import { getSession, login, logout } from "./api.js";
 
-export function createAuthController({ state, draw, go, flash, onAdminSession }) {
+export function createAuthController({ state, draw, go, flash, onAdminSession, onSession }) {
   function clearSession() {
     state.authEpoch += 1;
     state.registrationLoadVersion += 1;
@@ -17,6 +17,11 @@ export function createAuthController({ state, draw, go, flash, onAdminSession })
     state.userSearch = "";
     state.userRole = "all";
     state.accessUsers = [];
+    state.documentCatalog = [];
+    state.catalogLoading = false;
+    state.catalogBusy = false;
+    state.catalogError = "";
+    state.catalogDraft = { kind: "attestation", nameFr: "", nameEn: "", nameAr: "" };
     state.accessError = "";
     state.accessLoading = false;
     state.selectedApprovalRoleId = "";
@@ -43,6 +48,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession })
     state.page = "dashboard";
     window.history.replaceState(null, "", `/${user.role}`);
     if (user.role === "admin") void onAdminSession();
+    void onSession();
     return true;
   }
 

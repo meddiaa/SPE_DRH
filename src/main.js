@@ -15,12 +15,12 @@ let toastTimer;
 const auth = createAuthController({ state, draw, go, flash, onAdminSession: () => {
   void registration.loadRegistrationRequests();
   void access.loadUsers();
-} });
+}, onSession: () => documents.loadCatalog() });
 const registration = createRegistrationController({
   state, draw, go, clearSession: auth.clearSession, refreshGuestToken: auth.refreshGuestToken,
   onReviewComplete: () => access.loadUsers()
 });
-const documents = createDocumentController({ state, flash });
+const documents = createDocumentController({ state, flash, draw });
 const access = createAccessController({ state, draw });
 
 function draw(focusHeading = false) {
@@ -47,6 +47,7 @@ function go(page) {
     state.formType = "";
   }
   draw(true);
+  if (page === "newRequest") void documents.loadCatalog();
 }
 
 function flash(key) {
@@ -79,6 +80,8 @@ app.addEventListener("click", event => {
     go("accountRequests");
   } else if (action === "reload-users") {
     void access.loadUsers();
+  } else if (action === "reload-catalog") {
+    void documents.loadCatalog();
   } else if (action === "reload-account-requests") {
     void registration.loadRegistrationRequests();
   } else if (action === "open-account-request") {
@@ -126,7 +129,7 @@ app.addEventListener("click", event => {
     state.confirmAction = null;
     draw(true);
   } else if (action === "request-next") {
-    if (!state.formType) { state.formError = true; draw(); return; }
+    if (!state.documentCatalog.some(type => type.id === state.formType) || state.catalogLoading || state.catalogError) { state.formError = true; draw(); return; }
     state.formError = false;
     state.step = 2;
     draw(true);
@@ -134,7 +137,8 @@ app.addEventListener("click", event => {
     state.step = 1;
     draw(true);
   } else if (action === "request-submit") {
-    if (!state.signedIn || !state.formType || state.step !== 2 || !hasPermission(state, "requests.create")) return;
+    if (!state.signedIn || !state.documentCatalog.some(type => type.id === state.formType) ||
+        state.catalogLoading || state.catalogError || state.step !== 2 || !hasPermission(state, "requests.create")) return;
     const id = Math.max(1043, ...state.requests.map(r => r.id)) + 1;
     state.requests.unshift({
       id, employee: "self", type: state.formType, status: "submitted",
@@ -175,6 +179,7 @@ app.addEventListener("click", event => {
 
 app.addEventListener("change", event => {
   if (event.target.name === "documentType") {
+    if (!state.documentCatalog.some(type => type.id === event.target.value)) return;
     state.formType = event.target.value;
     state.formError = false;
   } else if (event.target.id === "queue-status") {
@@ -193,6 +198,11 @@ app.addEventListener("change", event => {
 });
 
 app.addEventListener("submit", async event => {
+  if (event.target.id === "catalog-form") {
+    event.preventDefault();
+    await documents.createCatalogType(event.target);
+    return;
+  }
   if (event.target.id === "registration-form") {
     event.preventDefault();
     await registration.submitAccountRequest(event.target);

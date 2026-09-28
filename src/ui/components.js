@@ -5,6 +5,7 @@ import { hasPermission } from "../app/access.js";
 export const h = value => String(value ?? "").replace(/[&<>"']/g, char => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 })[char]);
+export const documentTypeLabel = (state, id) => state.documentCatalog.find(type => type.id === id)?.names[state.lang] || t(state.lang, id);
 export const personFor = (s, key) => {
   if (key !== "self" || s.role !== "employee" || s.user?.username === "employee@example.com") return people[key];
   const name = s.user?.displayName || s.user?.username || "—";
@@ -28,7 +29,7 @@ const requestRows = (s, requests, employeeView) => requests.map(r => {
   const cells = [
     [t(s.lang, "reference"), `<span class="table-reference">${requestRef(r.id)}</span>`],
     ...(!employeeView ? [[t(s.lang, "employee"), h(personFor(s, r.employee).name)]] : []),
-    [t(s.lang, "documentType"), t(s.lang, r.type)],
+    [t(s.lang, "documentType"), h(documentTypeLabel(s, r.type))],
     [t(s.lang, "submittedOn"), format(s, r.created)],
     [t(s.lang, "status"), pill(r.status, s.lang)],
     ...(!employeeView ? [[t(s.lang, "handler"), h(r.handler || t(s.lang, "unassigned"))]] : []),

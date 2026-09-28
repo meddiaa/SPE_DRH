@@ -30,10 +30,11 @@ The server is restricted to a loopback address and refuses to start with these a
 - A visitor can request an employee account using their employee number, name, birth date, work email, optional phone, and a new password. The password is hashed before the request is stored.
 - An administrator can view pending requests and approve or reject them. Approval requires confirmation of an official HR record check **and an explicit role choice**. The decision event identifies the administrator and assigned role in the server log. The admin response never contains the password or its hash.
 - Administrators have separate **Demandes de comptes** and **Utilisateurs** navigation pages. Each list has local search and a status or role filter. Approval requires choosing one of the three fixed roles: Employee, RH, or Administration. The server checks access to account review and account listings.
+- Under **Catalogue des documents**, administrators can add a requestable attestation, certificate, or other paper type with French, English, and Arabic titles. The server validates additions, enforces the administrator permission and CSRF, and records the creator in its event log. Employees select from this catalog in the existing request sketch.
 - French, English, and Arabic interface text and right-to-left Arabic layout remain available.
 - Document requests and RH actions remain a frontend demonstration and are reset on sign-out or reload.
 
-Account requests and approved accounts currently live **in server memory** and disappear when the Node process restarts. There are no notifications yet. Use fictional identity data only in this local prototype.
+Account requests, approved accounts, and added catalog types currently live **in server memory** and disappear when the Node process restarts. Document requests are still browser-only demonstrations, not submitted to the Node server. There are no notifications yet. Use fictional identity data only in this local prototype.
 
 ## Check the implementation
 

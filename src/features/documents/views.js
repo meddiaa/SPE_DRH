@@ -1,6 +1,6 @@
 import { t } from "../../shared/i18n.js";
 import { requestRef } from "../../demo/data.js";
-import { h, personFor, button, pageHeading, card, pill, format, detailGrid } from "../../ui/components.js";
+import { h, documentTypeLabel, personFor, button, pageHeading, card, pill, format, detailGrid } from "../../ui/components.js";
 import { myRequests } from "../employee/views.js";
 import { hasPermission } from "../../app/access.js";
 
@@ -10,7 +10,7 @@ export function requestDetail(s) {
   const person = personFor(s, r.employee);
   const labels = [
     [t(s.lang, "reference"), requestRef(r.id)],
-    [t(s.lang, "documentType"), t(s.lang, r.type)],
+    [t(s.lang, "documentType"), h(documentTypeLabel(s, r.type))],
     [t(s.lang, "identity"), h(person.name)],
     [t(s.lang, "direction"), h(person.direction)],
     [t(s.lang, "submittedOn"), format(s, r.created)],
@@ -32,6 +32,6 @@ function processingPanel(s, r) {
     approved: hasPermission(s, "documents.issue") ? button(t(s.lang, "issue"), "show-issue", "success") : ""
   }[r.status] || "";
   const confirm = s.confirmAction === "reject" ? `<div class="processing-panel"><h3>${t(s.lang, "confirmReject")}</h3><div class="field"><label for="reject-reason">${t(s.lang, "reason")} <span class="required-mark">*</span></label><textarea id="reject-reason" maxlength="500">${h(s.rejectReason)}</textarea></div>${s.formError ? `<p class="form-error" role="alert">${t(s.lang, "reasonRequired")}</p>` : ""}<div class="button-row">${button(t(s.lang, "confirmReject"), "confirm-reject", "danger")}${button(t(s.lang, "cancel"), "cancel-confirm", "secondary")}</div></div>` :
-    s.confirmAction === "issue" ? `<div class="processing-panel"><h3>${t(s.lang, "confirmIssue")}</h3><p>${t(s.lang, r.type)} · ${h(personFor(s, r.employee).name)} · ${requestRef(r.id)}</p><div class="button-row">${button(t(s.lang, "confirmIssue"), "confirm-issue", "success")}${button(t(s.lang, "cancel"), "cancel-confirm", "secondary")}</div></div>` : "";
+    s.confirmAction === "issue" ? `<div class="processing-panel"><h3>${t(s.lang, "confirmIssue")}</h3><p>${h(documentTypeLabel(s, r.type))} · ${h(personFor(s, r.employee).name)} · ${requestRef(r.id)}</p><div class="button-row">${button(t(s.lang, "confirmIssue"), "confirm-issue", "success")}${button(t(s.lang, "cancel"), "cancel-confirm", "secondary")}</div></div>` : "";
   return controls ? `<div class="button-row">${controls}</div>${confirm}` : r.status === "issued" ? `<div class="message-box message-box--success">${t(s.lang, "issuedNote")}</div>` : "";
 }

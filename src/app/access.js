@@ -8,7 +8,8 @@ export function canPage(state, page) {
     requests: "requests.view", employees: "employees.view", documents: "documents.issue",
     leave: "employees.manage", careers: "employees.manage", payroll: "employees.manage",
     history: state.role === "admin" ? "audit.view" : "history.view",
-    accountRequests: "accounts.review", accountRequestDetail: "accounts.review", users: "users.view"
+    accountRequests: "accounts.review", accountRequestDetail: "accounts.review", users: "users.view",
+    documentCatalog: "catalog.manage"
   };
   if (page === "detail") return hasPermission(state, state.role === "hr" ? "requests.view" : "requests.view_own");
   return !!permissions[page] && hasPermission(state, permissions[page]);

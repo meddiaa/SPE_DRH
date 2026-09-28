@@ -3,8 +3,6 @@ export const people = {
   other: { name: "Yacine Amrani", number: "EMP-00094", direction: "Direction des Finances et des Moyens", initials: "YA" }
 };
 
-export const documentTypes = ["workCertificate", "salaryCertificate", "employmentCertificate"];
-
 const seed = [
   { id: 1043, employee: "self", type: "workCertificate", status: "submitted", created: "2026-09-24T09:10:00", handler: null,
     history: [{ action: "createdAction", date: "2026-09-24T09:10:00", actor: "Samira Benali" }] },

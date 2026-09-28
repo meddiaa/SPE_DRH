@@ -11,11 +11,13 @@ export const state = {
   accountRequestSearch: "", accountRequestStatus: "all",
   userSearch: "", userRole: "all",
   accessUsers: [], accessLoading: false, accessError: "",
+  documentCatalog: [], catalogLoading: false, catalogBusy: false, catalogError: "",
+  catalogDraft: { kind: "attestation", nameFr: "", nameEn: "", nameAr: "" },
   authEpoch: 0, registrationLoadVersion: 0
 };
 
 export const rolePages = {
   employee: new Set(["dashboard", "newRequest", "myRequests", "myDocuments", "profile", "help", "detail"]),
   hr: new Set(["dashboard", "requests", "employees", "documents", "leave", "careers", "payroll", "history", "help", "detail"]),
-  admin: new Set(["dashboard", "accountRequests", "accountRequestDetail", "users", "history", "help"])
+  admin: new Set(["dashboard", "accountRequests", "accountRequestDetail", "users", "documentCatalog", "history", "help"])
 };

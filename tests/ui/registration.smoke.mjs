@@ -6,7 +6,7 @@ let verified = false;
 let selectedRole = "";
 const applications = [];
 const accounts = new Map([
-  ["admin", { password: "test-only", user: { id: "admin", username: "admin", role: "admin", roleId: "admin", permissions: ["accounts.review", "users.view", "audit.view"], displayName: "Administrator" } }]
+  ["admin", { password: "test-only", user: { id: "admin", username: "admin", role: "admin", roleId: "admin", permissions: ["accounts.review", "users.view", "audit.view", "catalog.manage"], displayName: "Administrator" } }]
 ]);
 const makeResponse = (status, body = null) => ({
   status, ok: status >= 200 && status < 300,
@@ -32,6 +32,11 @@ globalThis.fetch = async (url, options = {}) => {
     return makeResponse(200, { requests });
   }
   if (url === "/api/admin/users") return makeResponse(200, { users: [...accounts.values()].map(item => item.user) });
+  if (url === "/api/document-types") return makeResponse(200, { types: [
+    { id: "workCertificate", kind: "attestation", names: { fr: "Attestation de travail", en: "Employment certificate", ar: "شهادة عمل" } },
+    { id: "salaryCertificate", kind: "attestation", names: { fr: "Attestation de salaire", en: "Salary certificate", ar: "شهادة راتب" } },
+    { id: "employmentCertificate", kind: "certificat", names: { fr: "Certificat d'emploi", en: "Employment record", ar: "إثبات التوظيف" } }
+  ] });
   if (url === "/api/admin/registration-requests/opaque-application-id/approve") {
     assert.equal(sessionUser?.role, "admin");
     assert.equal(options.headers["X-CSRF-Token"], "session-csrf");

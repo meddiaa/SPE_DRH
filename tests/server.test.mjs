@@ -118,6 +118,40 @@ test("account listing stays protected and role-creation endpoints are absent", a
   })).status, 404);
 });
 
+test("only administrators can add requestable document types", async () => {
+  const admin = await adminSession();
+  const { response: employeeLogin, body: employeeSession } = await login("employee@example.com", "employee");
+  const employeeCookie = `portal_session=${cookieValue(employeeLogin, "portal_session")}`;
+  assert.equal((await fetch(`${baseUrl}/api/document-types`)).status, 401);
+  const initial = await fetch(`${baseUrl}/api/document-types`, { headers: { Cookie: employeeCookie } });
+  assert.equal(initial.status, 200);
+  assert.ok((await initial.json()).types.some(type => type.id === "workCertificate"));
+
+  const entry = { kind: "certificat", names: { fr: "Certificat de stage", en: "Internship certificate", ar: "شهادة تربص" } };
+  const post = (cookie, token, value = entry, requestOrigin = origin()) => fetch(`${baseUrl}/api/admin/document-types`, {
+    method: "POST", headers: { "Content-Type": "application/json", Origin: requestOrigin, "X-CSRF-Token": token, Cookie: cookie },
+    body: JSON.stringify(value)
+  });
+  assert.equal((await post("", admin.csrfToken)).status, 401);
+  assert.equal((await post(employeeCookie, employeeSession.csrfToken)).status, 403);
+  assert.equal((await post(admin.cookie, "invalid")).status, 403);
+  assert.equal((await post(admin.cookie, admin.csrfToken, entry, "http://attacker.invalid")).status, 403);
+  assert.equal((await post(admin.cookie, admin.csrfToken, { ...entry, names: { fr: "Certificat de stage" } })).status, 400);
+  assert.equal((await post(admin.cookie, admin.csrfToken, { ...entry, names: { ...entry.names, fr: "<script>" } })).status, 400);
+  assert.equal((await post(admin.cookie, admin.csrfToken, { ...entry, names: { ...entry.names, fr: "Certificat\u202Estage" } })).status, 400);
+  const created = await post(admin.cookie, admin.csrfToken);
+  assert.equal(created.status, 201);
+  const body = await created.json();
+  assert.equal(body.type.names.fr, entry.names.fr);
+  assert.equal(body.type.kind, entry.kind);
+  assert.equal((await post(admin.cookie, admin.csrfToken)).status, 409);
+  const visible = await fetch(`${baseUrl}/api/document-types`, { headers: { Cookie: employeeCookie } });
+  assert.equal(visible.status, 200);
+  assert.ok((await visible.json()).types.some(type => type.id === body.type.id));
+  assert.ok(authEvents.some(event => event.event === "document_type_created" && event.typeId === body.type.id));
+  assert.ok(!authEvents.some(event => JSON.stringify(event).includes(entry.names.fr)));
+});
+
 test("approval requires one of the three fixed roles", async () => {
   const admin = await adminSession();
   const pending = await registrationRequest(applicant({ employeeNumber: "EMP-00997", email: "limited.rh@example.com" }));

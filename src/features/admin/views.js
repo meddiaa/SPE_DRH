@@ -9,6 +9,24 @@ export function adminDashboard(s) {
     `<div class="stat-grid">${stat(pendingCount, t(s.lang, "accountRequests"), "red", hasPermission(s, "accounts.review") ? "account-requests" : "")}${stat(accountCount, t(s.lang, "users"), "blue", hasPermission(s, "users.view") ? "users" : "")}${stat(s.requests.reduce((n, r) => n + r.history.length, 0), t(s.lang, "history"), "neutral", hasPermission(s, "audit.view") ? "history" : "")}</div>`;
 }
 
+export function documentCatalog(s) {
+  const heading = pageHeading(t(s.lang, "documentCatalog"), t(s.lang, "catalogIntro"),
+    button(t(s.lang, "reload"), "reload-catalog", "secondary"));
+  if (s.catalogLoading) return heading + card(`<p role="status">${t(s.lang, "checkingSession")}</p>`);
+  if (s.catalogError === "catalogUnavailable") return heading + card(`<p class="form-error" role="alert">${t(s.lang, s.catalogError)}</p>`);
+  const draft = s.catalogDraft;
+  const form = card(`<h2 class="section-title">${t(s.lang, "addDocumentType")}</h2>
+    <form id="catalog-form">
+      <div class="field"><label for="catalog-kind">${t(s.lang, "catalogKind")}</label><select id="catalog-kind" name="kind" required>${["attestation", "certificat", "autre"].map(kind => `<option value="${kind}" ${draft.kind === kind ? "selected" : ""}>${t(s.lang, kind)}</option>`).join("")}</select></div>
+      <div class="form-grid">${[["nameFr", "catalogNameFr"], ["nameEn", "catalogNameEn"], ["nameAr", "catalogNameAr"]].map(([name, label]) => `<div class="field"><label for="catalog-${name}">${t(s.lang, label)}</label><input id="catalog-${name}" name="${name}" value="${h(draft[name])}" minlength="3" maxlength="120" required></div>`).join("")}</div>
+      ${s.catalogError ? `<p class="form-error" role="alert">${t(s.lang, s.catalogError)}</p>` : ""}
+      <div class="button-row"><button class="button button--primary" type="submit" ${s.catalogBusy ? "disabled" : ""}>${t(s.lang, "addDocumentType")}</button></div>
+    </form>`);
+  const rows = s.documentCatalog.map(type => `<tr><td data-label="${t(s.lang, "documentType")}">${h(type.names[s.lang] || type.names.fr)}</td><td data-label="${t(s.lang, "catalogKind")}">${t(s.lang, type.kind)}</td></tr>`).join("");
+  const list = card(`<h2 class="section-title">${t(s.lang, "documentCatalog")}</h2>${rows ? `<div class="table-wrap"><table><thead><tr><th scope="col">${t(s.lang, "documentType")}</th><th scope="col">${t(s.lang, "catalogKind")}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty-state">${t(s.lang, "noCatalogTypes")}</div>`}`);
+  return heading + `<div class="layout-stack">${form}${list}</div>`;
+}
+
 export function accountRequestResults(s) {
   if (!s.registrationRequests.length) return `<div class="empty-state" role="status">${t(s.lang, "noAccountRequests")}</div>`;
   const items = s.registrationRequests.filter(r =>
