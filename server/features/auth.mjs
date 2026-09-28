@@ -14,14 +14,18 @@ const SEED_USERS = [
   { id: "employee", username: "employee@example.com", password: "employee", role: "employee", displayName: "Samira Benali", employeeNumberKey: "EMP-00128" }
 ];
 
-export async function createAuthFeature({ logger }) {
+export async function createAuthFeature({ logger, access }) {
   const passwordHash = createPasswordHasher();
   const accounts = new Map();
   for (const account of SEED_USERS) {
     const salt = randomBytes(16);
     const hash = await passwordHash(account.password, salt);
     accounts.set(account.username, {
-      user: { id: account.id, username: account.username, role: account.role, displayName: account.displayName },
+      user: {
+        id: account.id, username: account.username, role: account.role, roleId: account.role,
+        roleName: access.getRole(account.role).name,
+        permissions: [...access.getRole(account.role).permissions], displayName: account.displayName
+      },
       employeeNumberKey: account.employeeNumberKey || null,
       salt,
       hash
@@ -66,13 +70,18 @@ export async function createAuthFeature({ logger }) {
     return false;
   };
 
-  const addApprovedEmployee = registration => {
+  const addApprovedEmployee = (registration, roleId) => {
     if (hasAccountIdentity(registration.email, registration.employeeNumberKey)) return false;
+    const assignedRole = access.getRole(roleId);
+    if (!assignedRole) return false;
     accounts.set(registration.email, {
       user: {
         id: `registration-${registration.requestId}`,
         username: registration.email,
-        role: "employee",
+        role: assignedRole.workspace,
+        roleId: assignedRole.id,
+        roleName: assignedRole.name,
+        permissions: [...assignedRole.permissions],
         displayName: `${registration.firstName} ${registration.lastName}`,
         employeeNumber: registration.employeeNumber
       },
@@ -240,6 +249,8 @@ export async function createAuthFeature({ logger }) {
     logAuthEvent,
     hasAccountIdentity,
     addApprovedEmployee,
+    hasPermission: (current, code) => current.session.user.permissions.includes(code),
+    listUsers: () => [...accounts.values()].map(account => ({ ...account.user, permissions: [...account.user.permissions] })),
     dispose: () => clearInterval(cleanup)
   };
 }

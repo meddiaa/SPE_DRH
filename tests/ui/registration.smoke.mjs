@@ -3,9 +3,14 @@ import assert from "node:assert/strict";
 let sessionUser = null;
 let path = "/";
 let verified = false;
+let selectedRole = "employee";
 const applications = [];
+const roles = [
+  { id: "employee", name: "Employé", workspace: "employee", permissions: ["requests.create", "requests.view_own", "documents.view_own"], builtIn: true },
+  { id: "admin", name: "Administrateur", workspace: "admin", permissions: ["accounts.review", "roles.manage", "users.view", "audit.view"], builtIn: true }
+];
 const accounts = new Map([
-  ["admin", { password: "test-only", user: { id: "admin", username: "admin", role: "admin", displayName: "Administrator" } }]
+  ["admin", { password: "test-only", user: { id: "admin", username: "admin", role: "admin", roleId: "admin", permissions: roles[1].permissions, displayName: "Administrator" } }]
 ]);
 const makeResponse = (status, body = null) => ({
   status, ok: status >= 200 && status < 300,
@@ -30,16 +35,32 @@ globalThis.fetch = async (url, options = {}) => {
     assert.ok(!JSON.stringify(requests).includes("strong-password-123"));
     return makeResponse(200, { requests });
   }
+  if (url === "/api/admin/access") return makeResponse(200, { roles, permissions: [
+    { code: "requests.create", workspace: "employee" },
+    { code: "requests.view_own", workspace: "employee" },
+    { code: "documents.view_own", workspace: "employee" },
+    { code: "accounts.review", workspace: "admin" }
+  ] });
+  if (url === "/api/admin/users") return makeResponse(200, { users: [...accounts.values()].map(item => item.user) });
+  if (url === "/api/admin/roles") {
+    assert.equal(options.headers["X-CSRF-Token"], "session-csrf");
+    const body = JSON.parse(options.body);
+    assert.deepEqual(body, { name: "Employé lecture", workspace: "employee", permissions: ["requests.view_own"] });
+    const role = { ...body, id: "role-test-employee", builtIn: false };
+    roles.push(role);
+    return makeResponse(201, { role });
+  }
   if (url === "/api/admin/registration-requests/opaque-application-id/approve") {
     assert.equal(sessionUser?.role, "admin");
     assert.equal(options.headers["X-CSRF-Token"], "session-csrf");
-    assert.deepEqual(JSON.parse(options.body), { verifiedAgainstHrRecord: true });
+    assert.deepEqual(JSON.parse(options.body), { verifiedAgainstHrRecord: true, roleId: "role-test-employee" });
     const application = applications[0];
     application.status = "approved";
     accounts.set(application.email, {
       password: application.password,
       user: {
-        id: "new-employee", username: application.email, role: "employee",
+        id: "new-employee", username: application.email, role: "employee", roleId: "role-test-employee",
+        permissions: ["requests.view_own"],
         displayName: `${application.firstName} ${application.lastName}`,
         employeeNumber: application.employeeNumber
       }
@@ -75,6 +96,7 @@ const app = {
   addEventListener(type, handler) { listeners[type] = handler; },
   querySelector(selector) {
     if (selector === "#identity-verified") return { checked: verified };
+    if (selector === "#account-role") return { value: selectedRole };
     return { focus() {} };
   }
 };
@@ -127,6 +149,19 @@ await flush();
 assert.equal(path, "/admin");
 click("account-requests");
 contains("Nadia");
+click("navigate", { page: "access" });
+contains("Gestion des accès");
+click("language", { lang: "en" });
+contains("Access management");
+click("language", { lang: "ar" });
+contains("إدارة الصلاحيات");
+click("language", { lang: "fr" });
+await submit({ id: "role-form", elements: { roleName: { value: "Employé lecture" }, workspace: { value: "employee" } },
+  querySelectorAll: () => [{ value: "requests.view_own" }] });
+await flush();
+contains("Employé lecture");
+selectedRole = "role-test-employee";
+click("account-requests");
 click("language", { lang: "ar" });
 contains("طلبات الحسابات");
 click("language", { lang: "fr" });
@@ -144,6 +179,9 @@ click("sign-out");
 await flush();
 await submit(form("login-form", { username: "nadia.test@example.com", password: "strong-password-123" }));
 assert.equal(path, "/employee");
+contains("Bonjour, Nadia Test");
+assert.ok(!app.innerHTML.includes('data-action="new-request"'));
+click("new-request");
 contains("Bonjour, Nadia Test");
 click("my-requests");
 assert.ok(!app.innerHTML.includes("DEM-001043"));

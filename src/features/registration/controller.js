@@ -1,9 +1,10 @@
 import { getSession } from "../auth/api.js";
+import { hasPermission } from "../../app/access.js";
 import { submitRegistration, getRegistrationRequests, reviewRegistration } from "./api.js";
 
-export function createRegistrationController({ state, draw, go, clearSession, refreshGuestToken }) {
+export function createRegistrationController({ state, draw, go, clearSession, refreshGuestToken, onReviewComplete }) {
   async function loadRegistrationRequests() {
-    if (!state.signedIn || state.role !== "admin") return;
+    if (!state.signedIn || !hasPermission(state, "accounts.review")) return;
     const epoch = state.authEpoch;
     const loadVersion = ++state.registrationLoadVersion;
     state.registrationLoading = true;
@@ -12,7 +13,7 @@ export function createRegistrationController({ state, draw, go, clearSession, re
     try {
       const result = await getRegistrationRequests();
       if (state.authEpoch !== epoch || state.registrationLoadVersion !== loadVersion) return;
-      if (result.status === 401 || result.status === 403) {
+      if (result.status === 401) {
         clearSession();
         state.authError = "loginUnavailable";
         try {
@@ -94,23 +95,30 @@ export function createRegistrationController({ state, draw, go, clearSession, re
   }
 
   async function reviewAccount(decision) {
-    if (state.registrationBusy || !state.signedIn || state.role !== "admin" ||
+    if (state.registrationBusy || !state.signedIn || !hasPermission(state, "accounts.review") ||
         !state.selectedRegistrationId || !["approve", "reject"].includes(decision)) return;
+    if (decision === "approve" && !state.accessRoles.some(role => role.id === state.selectedApprovalRoleId)) {
+      state.registrationRoleError = true;
+      draw();
+      return;
+    }
     const epoch = state.authEpoch;
     const selectedId = state.selectedRegistrationId;
     if (state.registrationRequests.find(item => item.requestId === selectedId)?.status !== "pending") return;
     state.registrationBusy = true;
     state.registrationError = "";
     try {
-      const result = await reviewRegistration(selectedId, decision, state.csrfToken);
+      const result = await reviewRegistration(selectedId, decision, state.csrfToken, state.selectedApprovalRoleId);
       if (state.authEpoch !== epoch || state.role !== "admin") return;
       if (!result.ok || !["approved", "rejected"].includes(result.body?.status)) throw new Error("review failed");
       const request = state.registrationRequests.find(item => item.requestId === selectedId);
       if (request) request.status = result.body.status;
       state.registrationConfirmAction = null;
       state.registrationVerificationError = false;
+      state.registrationRoleError = false;
       draw();
       await loadRegistrationRequests();
+      if (result.body.status === "approved") await onReviewComplete();
     } catch {
       if (state.authEpoch === epoch && state.role === "admin") {
         state.registrationError = "reviewUnavailable";

@@ -1,12 +1,13 @@
 import { t } from "../../shared/i18n.js";
 import { h, button, pageHeading, card, stat, pill, format, detailGrid } from "../../ui/components.js";
+import { hasPermission } from "../../app/access.js";
 
 export function adminDashboard(s) {
-  const pendingCount = s.registrationLoading ? "…" : s.registrationRequests.filter(r => r.status === "pending").length;
-  const accountCount = s.registrationLoading ? "…" : 3 + s.registrationRequests.filter(r => r.status === "approved").length;
+  const pendingCount = !hasPermission(s, "accounts.review") ? "—" : s.registrationLoading ? "…" : s.registrationRequests.filter(r => r.status === "pending").length;
+  const accountCount = !hasPermission(s, "users.view") ? "—" : s.accessLoading ? "…" : s.accessUsers.length;
   return pageHeading(t(s.lang, "dashboard"), t(s.lang, "sampleModuleText")) +
-    `<div class="stat-grid">${stat(pendingCount, t(s.lang, "accountRequests"), "red", "account-requests")}${stat(accountCount, t(s.lang, "users"), "blue", "users")}${stat(3, t(s.lang, "permissions"), "neutral", "permissions")}${stat(s.requests.reduce((n, r) => n + r.history.length, 0), t(s.lang, "history"), "neutral", "history")}</div>` +
-    card(`<h2 class="section-title">${t(s.lang, "permissions")}</h2><div class="permission-list">${["employee", "hr", "admin"].map(k => `<div class="permission-row"><strong>${t(s.lang, k)}</strong><span>${k === "employee" ? t(s.lang, "myRequests") : k === "hr" ? t(s.lang, "requests") : t(s.lang, "users")}</span></div>`).join("")}</div>`);
+    `<div class="stat-grid">${stat(pendingCount, t(s.lang, "accountRequests"), "red", hasPermission(s, "accounts.review") ? "account-requests" : "")}${stat(accountCount, t(s.lang, "users"), "blue", hasPermission(s, "users.view") ? "access" : "")}${stat(s.accessRoles.length, t(s.lang, "rolesAndPermissions"), "neutral", hasPermission(s, "roles.manage") ? "access" : "")}${stat(s.requests.reduce((n, r) => n + r.history.length, 0), t(s.lang, "history"), "neutral", hasPermission(s, "audit.view") ? "history" : "")}</div>` +
+    (hasPermission(s, "accounts.review") || hasPermission(s, "roles.manage") || hasPermission(s, "users.view") ? card(`<h2 class="section-title">${t(s.lang, "accessManagement")}</h2><p>${t(s.lang, "accessIntro")}</p>${button(t(s.lang, "accessManagement"), "access", "secondary")}`) : "");
 }
 
 export function accountRequests(s) {
@@ -45,8 +46,14 @@ export function accountRequestDetail(s) {
     [t(s.lang, "email"), h(r.email)],
     [t(s.lang, "phone"), h(r.phone || "—")]
   ];
+  if (r.roleId) {
+    const assignedRole = s.accessRoles.find(role => role.id === r.roleId);
+    fields.push([t(s.lang, "role"), assignedRole?.builtIn ? t(s.lang, assignedRole.id) : h(assignedRole?.name || r.roleId)]);
+  }
   const confirmation = s.registrationConfirmAction === "approve" ? `<div class="processing-panel">
     <h3>${t(s.lang, "confirmApproveAccount")}</h3>
+    <div class="field"><label for="account-role">${t(s.lang, "chooseRole")} <span class="required-mark">*</span></label><select id="account-role" required><option value="">${t(s.lang, "chooseRole")}</option>${s.accessRoles.map(role => `<option value="${h(role.id)}" ${s.selectedApprovalRoleId === role.id ? "selected" : ""}>${role.builtIn ? t(s.lang, role.id) : h(role.name)} (${t(s.lang, role.workspace)})</option>`).join("")}</select></div>
+    ${s.registrationRoleError ? `<p class="form-error" role="alert">${t(s.lang, "roleRequired")}</p>` : ""}
     <label class="choice-option"><input type="checkbox" id="identity-verified"><span><strong>${t(s.lang, "verifiedIdentity")}</strong></span></label>
     ${s.registrationVerificationError ? `<p class="form-error" role="alert">${t(s.lang, "verificationRequired")}</p>` : ""}
     <div class="button-row">${button(t(s.lang, "confirmApproveAccount"), "confirm-approve-account", "success")}${button(t(s.lang, "cancel"), "cancel-account-review", "secondary")}</div>

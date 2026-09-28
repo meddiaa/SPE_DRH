@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 
 const users = {
-  employee: { id: "3", username: "employee", role: "employee", displayName: "Samira Benali" },
-  rh: { id: "2", username: "rh", role: "hr", displayName: "Agent RH" },
-  admin: { id: "1", username: "admin", role: "admin", displayName: "Administrateur" }
+  employee: { id: "3", username: "employee", role: "employee", roleId: "employee", permissions: ["requests.create", "requests.view_own", "documents.view_own"], displayName: "Samira Benali" },
+  rh: { id: "2", username: "rh", role: "hr", roleId: "hr", permissions: ["requests.view", "requests.process", "documents.issue", "employees.view", "employees.manage", "history.view"], displayName: "Agent RH" },
+  admin: { id: "1", username: "admin", role: "admin", roleId: "admin", permissions: ["accounts.review", "roles.manage", "users.view", "audit.view"], displayName: "Administrateur" }
 };
 let sessionUser = null;
 let pathname = "/";
@@ -32,6 +32,9 @@ globalThis.fetch = async (path, options = {}) => {
     sessionUser = null;
     return response(204);
   }
+  if (path === "/api/admin/registration-requests") return response(200, { requests: [] });
+  if (path === "/api/admin/access") return response(200, { roles: [], permissions: [] });
+  if (path === "/api/admin/users") return response(200, { users: [] });
   throw new Error(`Unexpected request: ${path}`);
 };
 
@@ -109,7 +112,7 @@ await signOut();
 
 await signIn("admin");
 assert.equal(pathname, "/admin");
-contains("Permissions");
+contains("Gestion des accès");
 click("history");
 contains("Demande déposée");
 click("language", { lang: "ar" });

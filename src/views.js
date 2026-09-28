@@ -7,11 +7,13 @@ import { hrDashboard, queue } from "./features/hr/views.js";
 import { requestDetail } from "./features/documents/views.js";
 import { adminDashboard, accountRequests, accountRequestDetail } from "./features/admin/views.js";
 import { login, registrationForm, registrationSubmitted } from "./features/auth/views.js";
+import { accessDashboard } from "./features/access/views.js";
+import { canPage } from "./app/access.js";
 
 const nav = {
   employee: ["dashboard", "newRequest", "myRequests", "myDocuments", "profile", "help"],
   hr: ["dashboard", "requests", "employees", "documents", "leave", "careers", "payroll", "history"],
-  admin: ["dashboard", "accountRequests", "users", "permissions", "history", "help"]
+  admin: ["dashboard", "access", "history", "help"]
 };
 
 function content(s) {
@@ -35,6 +37,7 @@ function content(s) {
     if (s.page === "requests") return queue(s);
   }
   if (s.role === "admin" && s.page === "dashboard") return adminDashboard(s);
+  if (s.role === "admin" && s.page === "access") return accessDashboard(s);
   if (s.role === "admin" && s.page === "accountRequests") return accountRequests(s);
   if (s.role === "admin" && s.page === "accountRequestDetail") return accountRequestDetail(s);
   if (s.page === "help") return pageHeading(t(s.lang, "help")) + card(`<p>${t(s.lang, "assistanceText")}</p>`);
@@ -42,12 +45,12 @@ function content(s) {
 }
 
 export function render(s) {
-  const links = s.signedIn ? nav[s.role].map(key => `<button type="button" class="nav-link" data-action="navigate" data-page="${key}" ${s.page === key ? 'aria-current="page"' : ""}>${t(s.lang, key)}</button>`).join("") : "";
+  const links = s.signedIn ? nav[s.role].filter(key => canPage(s, key)).map(key => `<button type="button" class="nav-link" data-action="navigate" data-page="${key}" ${s.page === key ? 'aria-current="page"' : ""}>${t(s.lang, key)}</button>`).join("") : "";
   return `<div class="app-frame">
     <header>
       <div class="identity-band">
         <div class="brand"><img class="brand__flag" src="assets/flagpng.png" alt="${t(s.lang, "flagAlt")}"><div class="brand__copy"><div class="brand__kicker">${t(s.lang, "republic")}</div><div class="brand__title">${t(s.lang, "ministry")}</div><span class="brand__portal">${t(s.lang, "portal")}</span></div></div>
-        <div class="header-controls"><div class="control-group" aria-label="${t(s.lang, "language")}">${["fr", "en", "ar"].map(k => `<button type="button" class="language-button" data-action="language" data-lang="${k}" aria-pressed="${s.lang === k}">${k.toUpperCase()}</button>`).join("")}</div>${s.signedIn ? `<span class="account-label">${h(s.user?.displayName || s.user?.username)} · ${t(s.lang, s.role)}</span><button type="button" class="text-button" data-action="sign-out">${t(s.lang, "signOut")}</button>` : !s.loading ? `<button type="button" class="text-button" data-action="help">${t(s.lang, "help")}</button>` : ""}</div>
+        <div class="header-controls"><div class="control-group" aria-label="${t(s.lang, "language")}">${["fr", "en", "ar"].map(k => `<button type="button" class="language-button" data-action="language" data-lang="${k}" aria-pressed="${s.lang === k}">${k.toUpperCase()}</button>`).join("")}</div>${s.signedIn ? `<span class="account-label">${h(s.user?.displayName || s.user?.username)} · ${s.user?.roleId === s.role ? t(s.lang, s.role) : h(s.user?.roleName || s.role)}</span><button type="button" class="text-button" data-action="sign-out">${t(s.lang, "signOut")}</button>` : !s.loading ? `<button type="button" class="text-button" data-action="help">${t(s.lang, "help")}</button>` : ""}</div>
       </div>
       ${s.signedIn ? `<nav class="nav-band" aria-label="${t(s.lang, "menu")}"><button class="nav-toggle" type="button" data-action="menu" aria-expanded="${s.menuOpen}">${t(s.lang, "menu")}</button><div class="nav-inner ${s.menuOpen ? "is-open" : ""}">${links}</div></nav>` : ""}
     </header>

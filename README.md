@@ -28,11 +28,12 @@ The server is restricted to a loopback address and refuses to start with these a
 - The frontend opens `/admin`, `/rh`, or `/employee` from the server-returned role. There is no browser role switch.
 - Direct requests to another role's route are denied by the server.
 - A visitor can request an employee account using their employee number, name, birth date, work email, optional phone, and a new password. The password is hashed before the request is stored.
-- An administrator can view pending requests and approve or reject them. Approval requires the administrator to confirm an official HR record check and creates an employee login. The decision event identifies the administrator in the server log. The admin response never contains the password or its hash.
+- An administrator can view pending requests and approve or reject them. Approval requires confirmation of an official HR record check **and an explicit role choice**. The decision event identifies the administrator and assigned role in the server log. The admin response never contains the password or its hash.
+- Under **Gestion des accès**, administrators can create roles with permissions scoped to the Employee, RH, or Administration workspace, and see approved account roles. The server checks permissions for role creation, account review, and account listings. Roles are in memory in this prototype and cannot yet be edited or deleted.
 - French, English, and Arabic interface text and right-to-left Arabic layout remain available.
 - Document requests and RH actions remain a frontend demonstration and are reset on sign-out or reload.
 
-Account requests and approved accounts currently live **in server memory** and disappear when the Node process restarts. There are no notifications yet. Use fictional identity data only in this local prototype.
+Account requests, approved accounts, custom roles, and their assignments currently live **in server memory** and disappear when the Node process restarts. There are no notifications yet. Use fictional identity data only in this local prototype.
 
 ## Check the implementation
 

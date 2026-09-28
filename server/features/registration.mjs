@@ -15,7 +15,8 @@ const safeRegistrationRequest = requestRecord => ({
   lastName: requestRecord.lastName,
   dateOfBirth: requestRecord.dateOfBirth,
   email: requestRecord.email,
-  phone: requestRecord.phone
+  phone: requestRecord.phone,
+  roleId: requestRecord.roleId || null
 });
 
 function validateRegistration(value) {
@@ -54,7 +55,7 @@ function validateRegistration(value) {
   };
 }
 
-export function createRegistrationFeature(auth) {
+export function createRegistrationFeature(auth, access) {
   const registrationAttempts = new Map();
   const registrationRequests = new Map();
 
@@ -173,7 +174,7 @@ export function createRegistrationFeature(auth) {
       sendJson(response, 401, { error: "Authentication required" });
       return true;
     }
-    if (current.session.user.role !== "admin") {
+    if (!auth.hasPermission(current, "accounts.review")) {
       sendJson(response, 403, { error: "Forbidden" });
       return true;
     }
@@ -200,16 +201,18 @@ export function createRegistrationFeature(auth) {
 
     if (decision === "approve") {
       const verification = await readJsonBody(request);
-      if (verification.error || Object.keys(verification.value).length !== 1 ||
-          verification.value.verifiedAgainstHrRecord !== true) {
-        sendJson(response, 400, { error: "HR record verification is required" });
+      if (verification.error || Object.keys(verification.value).length !== 2 ||
+          verification.value.verifiedAgainstHrRecord !== true ||
+          typeof verification.value.roleId !== "string" || !access.getRole(verification.value.roleId)) {
+        sendJson(response, 400, { error: "HR record verification and a valid role are required" });
         return true;
       }
-      if (!auth.addApprovedEmployee(registration)) {
+      if (!auth.addApprovedEmployee(registration, verification.value.roleId)) {
         sendJson(response, 409, { error: "Registration request cannot be approved" });
         return true;
       }
       registration.status = "approved";
+      registration.roleId = verification.value.roleId;
       delete registration.salt;
       delete registration.hash;
     } else {
@@ -220,6 +223,7 @@ export function createRegistrationFeature(auth) {
 
     auth.logAuthEvent(`registration_request_${decision === "approve" ? "approved" : "rejected"}`, request, {
       requestId,
+      ...(decision === "approve" ? { assignedRoleId: registration.roleId } : {}),
       role: current.session.user.role,
       actorId: current.session.user.id
     });

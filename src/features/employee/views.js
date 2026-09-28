@@ -1,13 +1,14 @@
 import { t } from "../../shared/i18n.js";
 import { people, documentTypes, requestRef } from "../../demo/data.js";
 import { h, personFor, button, pageHeading, card, stat, pill, format, requestTable, detailGrid, personCard } from "../../ui/components.js";
+import { hasPermission } from "../../app/access.js";
 
 export function employeeDashboard(s) {
   const own = s.requests.filter(r => r.employee === "self").sort((a, b) => b.id - a.id);
   return pageHeading(`${t(s.lang, "welcome")}, ${h(s.user?.displayName || people.self.name)}`, t(s.lang, "employeeIntro")) +
-    `<section class="hero-card"><div><h2>${t(s.lang, "requestDocument")}</h2><p>${t(s.lang, "howItWorks")}</p></div>${button(t(s.lang, "newRequest"), "new-request")}</section>` +
-    `<div class="stat-grid stat-grid--after-hero">${stat(own.filter(r => ["submitted", "in_progress", "approved"].includes(r.status)).length, t(s.lang, "pending"), "blue", "my-requests")}${stat(own.filter(r => r.status === "rejected").length, t(s.lang, "attention"), "red", "my-requests")}${stat(own.filter(r => r.status === "issued").length, t(s.lang, "issuedCount"), "green", "my-documents")}</div>` +
-    card(`<div class="card-heading"><h2>${t(s.lang, "recentRequests")}</h2><button class="card-link" data-action="my-requests">${t(s.lang, "viewAll")}</button></div>${requestTable(s, own.slice(0, 3), true)}`);
+    (hasPermission(s, "requests.create") ? `<section class="hero-card"><div><h2>${t(s.lang, "requestDocument")}</h2><p>${t(s.lang, "howItWorks")}</p></div>${button(t(s.lang, "newRequest"), "new-request")}</section>` : "") +
+    (hasPermission(s, "requests.view_own") ? `<div class="stat-grid stat-grid--after-hero">${stat(own.filter(r => ["submitted", "in_progress", "approved"].includes(r.status)).length, t(s.lang, "pending"), "blue", "my-requests")}${stat(own.filter(r => r.status === "rejected").length, t(s.lang, "attention"), "red", "my-requests")}${stat(own.filter(r => r.status === "issued").length, t(s.lang, "issuedCount"), "green", "my-documents")}</div>` +
+    card(`<div class="card-heading"><h2>${t(s.lang, "recentRequests")}</h2><button class="card-link" data-action="my-requests">${t(s.lang, "viewAll")}</button></div>${requestTable(s, own.slice(0, 3), true)}`) : "");
 }
 
 export function requestForm(s) {
@@ -36,7 +37,7 @@ export function requestForm(s) {
 
 export function myRequests(s) {
   const own = s.requests.filter(r => r.employee === "self").sort((a, b) => b.id - a.id);
-  return pageHeading(t(s.lang, "myRequests"), "", button(t(s.lang, "newRequest"), "new-request")) + card(requestTable(s, own, true));
+  return pageHeading(t(s.lang, "myRequests"), "", hasPermission(s, "requests.create") ? button(t(s.lang, "newRequest"), "new-request") : "") + card(requestTable(s, own, true));
 }
 
 export function myDocuments(s) {

@@ -1,9 +1,11 @@
 import { t } from "../../shared/i18n.js";
 import { requestRef } from "../../demo/data.js";
 import { h, personFor, pageHeading, card, stat, requestTable } from "../../ui/components.js";
+import { hasPermission } from "../../app/access.js";
 
 export function hrDashboard(s) {
   const count = status => s.requests.filter(r => r.status === status).length;
+  if (!hasPermission(s, "requests.view")) return pageHeading(t(s.lang, "dashboard"), t(s.lang, "requestQueueIntro"));
   return pageHeading(t(s.lang, "dashboard"), t(s.lang, "requestQueueIntro")) +
     `<div class="stat-grid">${stat(count("submitted"), t(s.lang, "newCount"), "red", "queue-submitted")}${stat(count("in_progress"), t(s.lang, "inProgressCount"), "blue", "queue-in_progress")}${stat(count("approved"), t(s.lang, "toIssue"), "green", "queue-approved")}${stat(count("issued") + count("rejected"), t(s.lang, "completed"), "neutral", "requests")}</div>` +
     card(`<div class="card-heading"><h2>${t(s.lang, "queue")}</h2><button class="card-link" data-action="requests">${t(s.lang, "viewAll")}</button></div>${requestTable(s, s.requests.filter(r => ["submitted", "in_progress", "approved"].includes(r.status)).sort((a, b) => b.id - a.id), false)}`);

@@ -1,5 +1,6 @@
 import { t, dateText } from "../shared/i18n.js";
 import { people, requestRef } from "../demo/data.js";
+import { hasPermission } from "../app/access.js";
 
 export const h = value => String(value ?? "").replace(/[&<>"']/g, char => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -36,7 +37,7 @@ const requestRows = (s, requests, employeeView) => requests.map(r => {
   return `<tr>${cells.map(([label, value]) => `<td data-label="${h(label)}">${value}</td>`).join("")}</tr>`;
 }).join("");
 export const requestTable = (s, requests, employeeView) => {
-  if (!requests.length) return `<div class="empty-state"><strong>${t(s.lang, "noRequests")}</strong>${employeeView ? button(t(s.lang, "requestDocument"), "new-request") : ""}</div>`;
+  if (!requests.length) return `<div class="empty-state"><strong>${t(s.lang, "noRequests")}</strong>${employeeView && hasPermission(s, "requests.create") ? button(t(s.lang, "requestDocument"), "new-request") : ""}</div>`;
   const columns = ["reference", ...(!employeeView ? ["employee"] : []), "documentType", "submittedOn", "status", ...(!employeeView ? ["handler"] : []), "action"];
   return `<div class="table-wrap"><table><thead><tr>${columns.map(k => `<th scope="col">${t(s.lang, k)}</th>`).join("")}</tr></thead><tbody>${requestRows(s, requests, employeeView)}</tbody></table></div>`;
 };

@@ -3,6 +3,7 @@ import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAuthFeature } from "./features/auth.mjs";
+import { createAccessStore, createAccessHandler } from "./features/access.mjs";
 import { createRegistrationFeature } from "./features/registration.mjs";
 import { isLoopbackAddress, requestHasValidHost, sendJson, sendText, setSecurityHeaders } from "./lib/http.mjs";
 import { createStaticHandler } from "./static.mjs";
@@ -23,8 +24,10 @@ export async function createPortalServer({
   }
 
   const root = await realpath(resolve(rootDir));
-  const auth = await createAuthFeature({ logger });
-  const registration = createRegistrationFeature(auth);
+  const access = createAccessStore();
+  const auth = await createAuthFeature({ logger, access });
+  const registration = createRegistrationFeature(auth, access);
+  const handleAccess = createAccessHandler(auth, access);
   const serveStatic = createStaticHandler(root, auth.getSession);
 
   const route = async (request, response) => {
@@ -44,6 +47,7 @@ export async function createPortalServer({
 
     if (await auth.handle(request, response, url.pathname)) return;
     if (await registration.handle(request, response, url.pathname)) return;
+    if (await handleAccess(request, response, url.pathname)) return;
     if (url.pathname.startsWith("/api/")) {
       sendJson(response, 404, { error: "Not found" });
       return;

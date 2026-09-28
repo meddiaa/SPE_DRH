@@ -12,11 +12,11 @@ export function getRegistrationRequests() {
   return apiRequest("/api/admin/registration-requests");
 }
 
-export function reviewRegistration(requestId, decision, csrfToken) {
+export function reviewRegistration(requestId, decision, csrfToken, roleId) {
   if (!["approve", "reject"].includes(decision)) throw new Error("Invalid review action");
   return apiRequest(`/api/admin/registration-requests/${encodeURIComponent(requestId)}/${decision}`, {
     method: "POST",
     headers: { "X-CSRF-Token": csrfToken, ...(decision === "approve" ? { "Content-Type": "application/json" } : {}) },
-    ...(decision === "approve" ? { body: JSON.stringify({ verifiedAgainstHrRecord: true }) } : {})
+    ...(decision === "approve" ? { body: JSON.stringify({ verifiedAgainstHrRecord: true, roleId }) } : {})
   });
 }

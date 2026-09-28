@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import { request as httpRequest } from "node:http";
-import { after, before, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import { createPortalServer } from "../server/server.mjs";
 
 let server;
 let baseUrl;
 const authEvents = [];
 
-before(async () => {
+beforeEach(async () => {
   server = await createPortalServer({ environment: "development", logger: value => authEvents.push(JSON.parse(value)) });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 });
 
-after(async () => {
+afterEach(async () => {
   if (server?.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
 });
 
@@ -90,13 +90,91 @@ const applicant = (overrides = {}) => ({
   ...overrides
 });
 
-async function adminRegistrationAction(path, action, { cookie, csrfToken }, token = csrfToken, verification = action.endsWith("/approve") ? { verifiedAgainstHrRecord: true } : null) {
+async function adminRegistrationAction(path, action, { cookie, csrfToken }, token = csrfToken, verification = action.endsWith("/approve") ? { verifiedAgainstHrRecord: true, roleId: "employee" } : null) {
   return fetch(`${baseUrl}${path}/${action}`, {
     method: "POST",
     headers: { Origin: origin(), "X-CSRF-Token": token, Cookie: cookie, ...(verification ? { "Content-Type": "application/json" } : {}) },
     ...(verification ? { body: JSON.stringify(verification) } : {})
   });
 }
+
+async function adminJson(path, method, body, session) {
+  return fetch(`${baseUrl}${path}`, {
+    method,
+    headers: { Origin: origin(), Cookie: session.cookie, "X-CSRF-Token": session.csrfToken, "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+}
+
+test("admin can create a scoped role; non-admins and invalid grants are denied", async () => {
+  const admin = await adminSession();
+  const list = await fetch(`${baseUrl}/api/admin/access`, { headers: { Cookie: admin.cookie } });
+  assert.equal(list.status, 200);
+  const access = await list.json();
+  assert.ok(access.permissions.some(item => item.code === "accounts.review" && item.workspace === "admin"));
+  assert.ok(access.roles.some(item => item.id === "employee"));
+  const usersResponse = await fetch(`${baseUrl}/api/admin/users`, { headers: { Cookie: admin.cookie } });
+  assert.equal(usersResponse.status, 200);
+  const users = await usersResponse.json();
+  assert.ok(users.users.some(item => item.username === "admin"));
+  assert.doesNotMatch(JSON.stringify(users), /salt|hash|password/i);
+
+  const { response: employeeLogin } = await login("employee@example.com", "employee");
+  const employeeCookie = `portal_session=${cookieValue(employeeLogin, "portal_session")}`;
+  assert.equal((await fetch(`${baseUrl}/api/admin/access`, { headers: { Cookie: employeeCookie } })).status, 403);
+  assert.equal((await fetch(`${baseUrl}/api/admin/users`, { headers: { Cookie: employeeCookie } })).status, 403);
+  assert.equal((await adminJson("/api/admin/roles", "POST", { name: "Intruder", workspace: "hr", permissions: ["requests.process"] }, { cookie: employeeCookie, csrfToken: "invalid" })).status, 403);
+  assert.equal((await adminJson("/api/admin/roles", "POST", { name: "Bad", workspace: "hr", permissions: ["accounts.review"] }, admin)).status, 400);
+  assert.equal((await fetch(`${baseUrl}/api/admin/roles`, {
+    method: "POST", headers: { Origin: origin(), Cookie: admin.cookie, "X-CSRF-Token": "invalid", "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "No CSRF", workspace: "hr", permissions: ["requests.view"] })
+  })).status, 403);
+
+  const created = await adminJson("/api/admin/roles", "POST", { name: "RH lecture", workspace: "hr", permissions: ["requests.view"] }, admin);
+  assert.equal(created.status, 201);
+  const role = (await created.json()).role;
+  assert.equal(role.name, "RH lecture");
+  assert.deepEqual(role.permissions, ["requests.view"]);
+  assert.equal((await adminJson("/api/admin/roles", "POST", { name: "rh lecture", workspace: "hr", permissions: ["requests.view"] }, admin)).status, 409);
+});
+
+test("a custom admin role cannot review accounts without that permission", async () => {
+  const admin = await adminSession();
+  const created = await adminJson("/api/admin/roles", "POST", { name: "Gestionnaire de rôles", workspace: "admin", permissions: ["roles.manage"] }, admin);
+  assert.equal(created.status, 201);
+  const roleId = (await created.json()).role.id;
+  const pending = await registrationRequest(applicant({ employeeNumber: "EMP-00996", email: "role.manager@example.com" }));
+  const { requestId } = await pending.json();
+  assert.equal((await adminRegistrationAction("/api/admin/registration-requests", `${requestId}/approve`, admin, admin.csrfToken, { verifiedAgainstHrRecord: true, roleId })).status, 200);
+  const { response } = await login("role.manager@example.com", "a-long-demo-password-2026");
+  const cookie = `portal_session=${cookieValue(response, "portal_session")}`;
+  assert.equal((await fetch(`${baseUrl}/admin`, { headers: { Cookie: cookie } })).status, 200);
+  assert.equal((await fetch(`${baseUrl}/api/admin/registration-requests`, { headers: { Cookie: cookie } })).status, 403);
+  assert.equal((await fetch(`${baseUrl}/api/admin/access`, { headers: { Cookie: cookie } })).status, 200);
+  assert.equal((await fetch(`${baseUrl}/api/admin/users`, { headers: { Cookie: cookie } })).status, 403);
+});
+
+test("approval requires an explicit valid role and grants only its permissions", async () => {
+  const admin = await adminSession();
+  const created = await adminJson("/api/admin/roles", "POST", { name: "Accueil RH", workspace: "hr", permissions: ["requests.view"] }, admin);
+  assert.equal(created.status, 201);
+  const roleId = (await created.json()).role.id;
+  const pending = await registrationRequest(applicant({ employeeNumber: "EMP-00997", email: "limited.rh@example.com" }));
+  const { requestId } = await pending.json();
+  assert.equal((await adminRegistrationAction("/api/admin/registration-requests", `${requestId}/approve`, admin, admin.csrfToken, { verifiedAgainstHrRecord: true })).status, 400);
+  assert.equal((await adminRegistrationAction("/api/admin/registration-requests", `${requestId}/approve`, admin, admin.csrfToken, { verifiedAgainstHrRecord: true, roleId: "unknown" })).status, 400);
+  const approved = await adminRegistrationAction("/api/admin/registration-requests", `${requestId}/approve`, admin, admin.csrfToken, { verifiedAgainstHrRecord: true, roleId });
+  assert.equal(approved.status, 200);
+  const { response, body } = await login("limited.rh@example.com", "a-long-demo-password-2026");
+  assert.equal(response.status, 200);
+  assert.equal(body.user.role, "hr");
+  assert.equal(body.user.roleId, roleId);
+  assert.deepEqual(body.user.permissions, ["requests.view"]);
+  const cookie = `portal_session=${cookieValue(response, "portal_session")}`;
+  assert.equal((await fetch(`${baseUrl}/rh`, { headers: { Cookie: cookie } })).status, 200);
+  assert.equal((await fetch(`${baseUrl}/admin`, { headers: { Cookie: cookie } })).status, 403);
+  assert.equal((await fetch(`${baseUrl}/api/admin/access`, { headers: { Cookie: cookie } })).status, 403);
+});
 
 test("demo accounts authenticate into server assigned roles and role routes enforce access", async () => {
   const credentials = [
@@ -108,12 +186,12 @@ test("demo accounts authenticate into server assigned roles and role routes enfo
   for (const [username, password, role, allowedPath, deniedPath] of credentials) {
     const { response, body } = await login(username, password);
     assert.equal(response.status, 200);
-    assert.deepEqual(body.user, {
-      id: role,
-      username,
-      role,
-      displayName: role === "admin" ? "Administrator" : role === "hr" ? "Agent RH" : "Samira Benali"
-    });
+    assert.equal(body.user.id, role);
+    assert.equal(body.user.username, username);
+    assert.equal(body.user.role, role);
+    assert.equal(body.user.roleId, role);
+    assert.ok(body.user.permissions.length > 0);
+    assert.equal(body.user.displayName, role === "admin" ? "Administrator" : role === "hr" ? "Agent RH" : "Samira Benali");
     assert.equal(typeof body.csrfToken, "string");
 
     const sessionCookie = cookieValue(response, "portal_session");
@@ -208,7 +286,8 @@ test("registration requests stay pending until an admin approves, then create em
     lastName: "Test",
     dateOfBirth: "1994-03-12",
     email: "nadia.test@example.com",
-    phone: "+213555123456"
+    phone: "+213555123456",
+    roleId: null
   });
   assert.doesNotMatch(JSON.stringify(list), /password|hash|a-long-demo-password-2026/i);
 

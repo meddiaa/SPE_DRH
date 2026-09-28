@@ -1,0 +1,15 @@
+export const hasPermission = (state, code) => state.user?.permissions?.includes(code) === true;
+
+export function canPage(state, page) {
+  if (page === "dashboard" || page === "help" || page === "profile") return true;
+  const permissions = {
+    newRequest: "requests.create", myRequests: "requests.view_own", myDocuments: "documents.view_own",
+    requests: "requests.view", employees: "employees.view", documents: "documents.issue",
+    leave: "employees.manage", careers: "employees.manage", payroll: "employees.manage",
+    history: state.role === "admin" ? "audit.view" : "history.view",
+    accountRequests: "accounts.review", accountRequestDetail: "accounts.review"
+  };
+  if (page === "detail") return hasPermission(state, state.role === "hr" ? "requests.view" : "requests.view_own");
+  if (page === "access") return ["accounts.review", "roles.manage", "users.view"].some(code => hasPermission(state, code));
+  return !!permissions[page] && hasPermission(state, permissions[page]);
+}

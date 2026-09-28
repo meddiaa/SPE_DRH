@@ -2,17 +2,24 @@ import { t } from "./shared/i18n.js";
 import { people } from "./demo/data.js";
 import { render, queueResults } from "./views.js";
 import { state, rolePages } from "./app/state.js";
+import { canPage, hasPermission } from "./app/access.js";
 import { createAuthController } from "./features/auth/controller.js";
 import { createRegistrationController } from "./features/registration/controller.js";
 import { createDocumentController } from "./features/documents/controller.js";
+import { createAccessController } from "./features/access/controller.js";
 
 const app = document.getElementById("app");
 let toastTimer;
-const auth = createAuthController({ state, draw, go, flash, onAdminSession: () => registration.loadRegistrationRequests() });
+const auth = createAuthController({ state, draw, go, flash, onAdminSession: () => {
+  void registration.loadRegistrationRequests();
+  void access.loadAccess();
+} });
 const registration = createRegistrationController({
-  state, draw, go, clearSession: auth.clearSession, refreshGuestToken: auth.refreshGuestToken
+  state, draw, go, clearSession: auth.clearSession, refreshGuestToken: auth.refreshGuestToken,
+  onReviewComplete: () => access.loadAccess()
 });
 const documents = createDocumentController({ state, flash });
+const access = createAccessController({ state, draw });
 
 function draw(focusHeading = false) {
   document.documentElement.lang = state.lang;
@@ -27,7 +34,7 @@ function draw(focusHeading = false) {
 }
 
 function go(page) {
-  if (state.signedIn && !rolePages[state.role].has(page)) return;
+  if (state.signedIn && (!rolePages[state.role].has(page) || !canPage(state, page))) return;
   if (!state.signedIn && !["login", "help", "register", "registrationSubmitted"].includes(page)) return;
   state.page = page;
   state.menuOpen = false;
@@ -68,39 +75,50 @@ app.addEventListener("click", event => {
     go("login");
   } else if (action === "account-requests") {
     go("accountRequests");
+  } else if (action === "reload-access") {
+    void access.loadAccess();
   } else if (action === "reload-account-requests") {
     void registration.loadRegistrationRequests();
   } else if (action === "open-account-request") {
-    if (state.role !== "admin" || !state.signedIn) return;
+    if (!state.signedIn || !hasPermission(state, "accounts.review")) return;
     if (!state.registrationRequests.some(item => item.requestId === target.dataset.id)) return;
     state.selectedRegistrationId = target.dataset.id;
     state.registrationConfirmAction = null;
     state.registrationError = "";
+    state.selectedApprovalRoleId = "";
     go("accountRequestDetail");
   } else if (action === "show-approve-account" || action === "show-reject-account") {
     state.registrationConfirmAction = action === "show-approve-account" ? "approve" : "reject";
     state.registrationVerificationError = false;
+    state.registrationRoleError = false;
     draw();
   } else if (action === "cancel-account-review") {
     state.registrationConfirmAction = null;
     state.registrationVerificationError = false;
+    state.registrationRoleError = false;
     draw();
   } else if (action === "confirm-approve-account") {
-    if (!app.querySelector("#identity-verified")?.checked) {
+    state.selectedApprovalRoleId = app.querySelector("#account-role")?.value || "";
+    if (!state.selectedApprovalRoleId) {
+      state.registrationRoleError = true;
+      draw();
+    } else if (!app.querySelector("#identity-verified")?.checked) {
       state.registrationVerificationError = true;
       draw();
     } else void registration.reviewAccount("approve");
   } else if (action === "confirm-reject-account") {
     void registration.reviewAccount("reject");
-  } else if (["dashboard", "requests", "my-requests", "my-documents", "new-request", "help", "users", "permissions", "history"].includes(action)) {
+  } else if (["dashboard", "access", "requests", "my-requests", "my-documents", "new-request", "help", "history"].includes(action)) {
     const destinations = {
       "my-requests": "myRequests", "my-documents": "myDocuments", "new-request": "newRequest"
     };
     go(destinations[action] || action);
   } else if (action.startsWith("queue-")) {
+    if (!hasPermission(state, "requests.view")) return;
     state.filter = action.slice(6);
     go("requests");
   } else if (action === "open-request") {
+    if (!canPage(state, "detail")) return;
     state.selectedId = Number(target.dataset.id);
     state.page = "detail";
     state.confirmAction = null;
@@ -114,7 +132,7 @@ app.addEventListener("click", event => {
     state.step = 1;
     draw(true);
   } else if (action === "request-submit") {
-    if (!state.signedIn || !state.formType || state.step !== 2 || state.role !== "employee") return;
+    if (!state.signedIn || !state.formType || state.step !== 2 || !hasPermission(state, "requests.create")) return;
     const id = Math.max(1043, ...state.requests.map(r => r.id)) + 1;
     state.requests.unshift({
       id, employee: "self", type: state.formType, status: "submitted",
@@ -160,10 +178,28 @@ app.addEventListener("change", event => {
   } else if (event.target.id === "queue-status") {
     state.filter = event.target.value;
     document.getElementById("queue-results").innerHTML = queueResults(state);
+  } else if (event.target.id === "role-workspace") {
+    state.roleDraftName = app.querySelector("#role-name")?.value || "";
+    state.roleWorkspace = event.target.value;
+    state.roleDraftPermissions = [];
+    draw();
+  } else if (event.target.name === "permission") {
+    const selected = new Set(state.roleDraftPermissions);
+    if (event.target.checked) selected.add(event.target.value);
+    else selected.delete(event.target.value);
+    state.roleDraftPermissions = [...selected];
+  } else if (event.target.id === "account-role") {
+    state.selectedApprovalRoleId = event.target.value;
+    state.registrationRoleError = false;
   }
 });
 
 app.addEventListener("submit", async event => {
+  if (event.target.id === "role-form") {
+    event.preventDefault();
+    await access.submitRole(event.target);
+    return;
+  }
   if (event.target.id === "registration-form") {
     event.preventDefault();
     await registration.submitAccountRequest(event.target);
@@ -180,6 +216,8 @@ app.addEventListener("input", event => {
     document.getElementById("queue-results").innerHTML = queueResults(state);
   } else if (event.target.id === "reject-reason") {
     state.rejectReason = event.target.value;
+  } else if (event.target.id === "role-name") {
+    state.roleDraftName = event.target.value;
   }
 });
 
