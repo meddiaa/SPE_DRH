@@ -10,6 +10,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.user = null;
     state.role = null;
     state.csrfToken = null;
+    state.authDetail = "";
     state.requests = [];
     state.registrationRequests = [];
     state.accountRequestSearch = "";
@@ -22,6 +23,22 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.catalogBusy = false;
     state.catalogError = "";
     state.catalogDraft = { kind: "attestation", nameFr: "", nameEn: "", nameAr: "" };
+    state.catalogFormOpen = false;
+    state.catalogConfirmAction = null;
+    state.catalogConfirmTypeId = null;
+    state.catalogSearch = "";
+    state.catalogKindFilter = "all";
+    state.catalogStatusFilter = "active";
+    state.leaveTypes = [];
+    state.leaveLoading = false;
+    state.leaveBusy = false;
+    state.leaveError = "";
+    state.leaveDraft = { nameFr: "", nameEn: "", nameAr: "", defaultDays: "" };
+    state.leaveFormOpen = false;
+    state.leaveConfirmAction = null;
+    state.leaveConfirmTypeId = null;
+    state.leaveSearch = "";
+    state.leaveStatusFilter = "active";
     state.accessError = "";
     state.accessLoading = false;
     state.selectedApprovalRoleId = "";
@@ -42,6 +59,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.csrfToken = body.csrfToken;
     state.signedIn = true;
     state.authError = "";
+    state.authDetail = "";
     state.requests = user.role === "employee" && user.username !== "employee@example.com" ? [] : demoRequests();
     state.registrationDraft = {};
     state.registrationError = "";
@@ -83,6 +101,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     }
     clearSession();
     state.authError = "";
+    state.authDetail = "";
     try {
       const guest = await getSession();
       state.csrfToken = guest.body?.csrfToken || null;
@@ -108,7 +127,8 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
   }
 
   async function submitLogin(form) {
-    if (state.authBusy || state.signedIn) return;
+    if (state.authBusy || state.signedIn || state.page !== "login" ||
+        ["accountPendingLogin", "accountRejectedLogin"].includes(state.authError)) return;
     const username = form.elements.username.value.trim();
     const password = form.elements.password.value;
     if (!username || !password) {
@@ -119,14 +139,19 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.authBusy = true;
     state.formError = false;
     state.authError = "";
+    state.authDetail = "";
     try {
       const result = await login(username, password, state.csrfToken);
       if (result.ok && applySession(result.body)) {
         go("dashboard");
       } else {
-        if (result.status === 403) await refreshGuestToken();
+        const accountStatus = result.status === 403 && ["account_pending", "account_rejected"].includes(result.body?.error);
+        if (result.status === 403 && !accountStatus) await refreshGuestToken();
         state.authError = result.status === 429 ? "tooManyAttempts" :
-          result.status === 401 ? "invalidCredentials" : "loginUnavailable";
+          result.status === 401 ? "invalidCredentials" :
+          result.body?.error === "account_pending" ? "accountPendingLogin" :
+          result.body?.error === "account_rejected" ? "accountRejectedLogin" : "loginUnavailable";
+        state.authDetail = result.body?.error === "account_rejected" && typeof result.body.reason === "string" ? result.body.reason : "";
         draw();
       }
     } catch {
@@ -137,5 +162,12 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     }
   }
 
-  return { clearSession, initializeAuth, signOut, refreshGuestToken, submitLogin };
+  function dismissAccountStatus() {
+    if (!["accountPendingLogin", "accountRejectedLogin"].includes(state.authError)) return;
+    state.authError = "";
+    state.authDetail = "";
+    draw();
+  }
+
+  return { clearSession, initializeAuth, signOut, refreshGuestToken, submitLogin, dismissAccountStatus };
 }

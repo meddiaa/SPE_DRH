@@ -16,7 +16,8 @@ const safeRegistrationRequest = requestRecord => ({
   dateOfBirth: requestRecord.dateOfBirth,
   email: requestRecord.email,
   phone: requestRecord.phone,
-  roleId: requestRecord.roleId || null
+  roleId: requestRecord.roleId || null,
+  ...(requestRecord.status === "rejected" ? { rejectionReason: requestRecord.rejectionReason } : {})
 });
 
 function validateRegistration(value) {
@@ -58,6 +59,7 @@ function validateRegistration(value) {
 export function createRegistrationFeature(auth, access) {
   const registrationAttempts = new Map();
   const registrationRequests = new Map();
+  const latestRequestByEmail = new Map();
 
   const registrationRateLimitFor = ip => {
     const record = registrationAttempts.get(ip);
@@ -146,6 +148,11 @@ export function createRegistrationFeature(auth, access) {
       }
 
       const { password: _password, ...applicantFields } = registration;
+      const previous = registrationRequests.get(latestRequestByEmail.get(registration.email));
+      if (previous?.status === "rejected") {
+        delete previous.salt;
+        delete previous.hash;
+      }
       registrationRequests.set(requestId, {
         ...applicantFields,
         requestId,
@@ -154,6 +161,7 @@ export function createRegistrationFeature(auth, access) {
         salt,
         hash
       });
+      latestRequestByEmail.set(registration.email, requestId);
       auth.logAuthEvent("registration_request_received", request, { requestId });
       sendJson(response, 202, receipt);
       return true;
@@ -216,9 +224,17 @@ export function createRegistrationFeature(auth, access) {
       delete registration.salt;
       delete registration.hash;
     } else {
+      const details = await readJsonBody(request);
+      const reason = details.value?.reason;
+      if (details.error || Object.keys(details.value).length !== 1 ||
+          typeof reason !== "string" || reason !== reason.trim() ||
+          [...reason].length < 5 || [...reason].length > 500 ||
+          /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]/u.test(reason)) {
+        sendJson(response, 400, { error: "A rejection reason is required" });
+        return true;
+      }
       registration.status = "rejected";
-      delete registration.salt;
-      delete registration.hash;
+      registration.rejectionReason = reason;
     }
 
     auth.logAuthEvent(`registration_request_${decision === "approve" ? "approved" : "rejected"}`, request, {
@@ -239,5 +255,12 @@ export function createRegistrationFeature(auth, access) {
   }, 60 * 1000);
   cleanup.unref();
 
-  return { handle, dispose: () => clearInterval(cleanup) };
+  return {
+    handle,
+    loginCandidate: username => {
+      const registration = registrationRequests.get(latestRequestByEmail.get(username));
+      return registration && ["pending", "rejected"].includes(registration.status) ? registration : null;
+    },
+    dispose: () => clearInterval(cleanup)
+  };
 }

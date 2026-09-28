@@ -22,8 +22,9 @@ export function createDocumentController({ state, flash, draw }) {
     }
   }
 
-  async function createCatalogType(form) {
-    if (!state.signedIn || state.role !== "admin" || !hasPermission(state, "catalog.manage") || state.catalogBusy) return;
+  function prepareCatalogType(form) {
+    if (!state.signedIn || state.role !== "admin" || state.page !== "documentCatalog" || !hasPermission(state, "catalog.manage") ||
+        !state.catalogFormOpen || state.catalogBusy || state.catalogConfirmAction) return;
     const draft = {
       kind: form.elements.kind.value,
       nameFr: form.elements.nameFr.value.trim(),
@@ -37,26 +38,72 @@ export function createDocumentController({ state, flash, draw }) {
       draw();
       return;
     }
+    state.catalogError = "";
+    state.catalogConfirmAction = "create";
+    state.catalogConfirmTypeId = null;
+    draw();
+  }
+
+  function prepareCatalogRetirement(id) {
+    if (!state.signedIn || state.role !== "admin" || state.page !== "documentCatalog" || !hasPermission(state, "catalog.manage") ||
+        state.catalogFormOpen || state.catalogBusy) return;
+    if (!state.documentCatalog.some(type => type.id === id && type.active !== false)) return;
+    state.catalogError = "";
+    state.catalogConfirmAction = "retire";
+    state.catalogConfirmTypeId = id;
+    draw();
+  }
+
+  function cancelCatalogConfirmation() {
+    if (state.catalogBusy) return;
+    state.catalogConfirmAction = null;
+    state.catalogConfirmTypeId = null;
+    draw();
+  }
+
+  async function confirmCatalogAction() {
+    if (!state.signedIn || state.role !== "admin" || !hasPermission(state, "catalog.manage") || state.catalogBusy) return;
+    const action = state.catalogConfirmAction;
+    if (!["create", "retire"].includes(action)) return;
+    const draft = { ...state.catalogDraft };
+    const retireId = state.catalogConfirmTypeId;
+    if (action === "retire" && !state.documentCatalog.some(type => type.id === retireId && type.active !== false)) return;
     const epoch = state.authEpoch;
     state.catalogBusy = true;
     state.catalogError = "";
     draw();
     try {
-      const result = await apiRequest("/api/admin/document-types", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken },
+      const result = await apiRequest(action === "create" ? "/api/admin/document-types" :
+        `/api/admin/document-types/${encodeURIComponent(retireId)}`, action === "create" ? {
+        method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken },
         body: JSON.stringify({ kind: draft.kind, names: { fr: draft.nameFr, en: draft.nameEn, ar: draft.nameAr } })
-      });
+      } : { method: "DELETE", headers: { "X-CSRF-Token": state.csrfToken } });
       if (state.authEpoch !== epoch) return;
       if (!result.ok || !result.body?.type) {
-        state.catalogError = result.status === 409 ? "catalogDuplicate" : result.status === 400 ? "catalogInvalid" : "catalogUnavailable";
+        state.catalogError = action === "create" && result.status === 409 ? "catalogDuplicate" :
+          result.status === 400 ? "catalogInvalid" : "catalogUnavailable";
+        state.catalogConfirmAction = null;
+        state.catalogConfirmTypeId = null;
         return;
       }
-      state.documentCatalog.push(result.body.type);
-      state.catalogDraft = { kind: "attestation", nameFr: "", nameEn: "", nameAr: "" };
-      flash("catalogCreated");
+      if (action === "create") {
+        state.documentCatalog.push(result.body.type);
+        state.catalogDraft = { kind: "attestation", nameFr: "", nameEn: "", nameAr: "" };
+        state.catalogFormOpen = false;
+      } else {
+        const index = state.documentCatalog.findIndex(type => type.id === retireId);
+        if (index !== -1) state.documentCatalog[index] = result.body.type;
+        if (state.formType === retireId) state.formType = "";
+      }
+      state.catalogConfirmAction = null;
+      state.catalogConfirmTypeId = null;
+      flash(action === "create" ? "catalogCreated" : "catalogRetired");
     } catch {
-      if (state.authEpoch === epoch) state.catalogError = "catalogUnavailable";
+      if (state.authEpoch === epoch) {
+        state.catalogError = "catalogUnavailable";
+        state.catalogConfirmAction = null;
+        state.catalogConfirmTypeId = null;
+      }
     } finally {
       if (state.authEpoch === epoch) { state.catalogBusy = false; draw(); }
     }
@@ -107,5 +154,6 @@ export function createDocumentController({ state, flash, draw }) {
     flash("demoDownload");
   }
 
-  return { transition, downloadDemo, loadCatalog, createCatalogType };
+  return { transition, downloadDemo, loadCatalog, prepareCatalogType, prepareCatalogRetirement,
+    cancelCatalogConfirmation, confirmCatalogAction };
 }

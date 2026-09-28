@@ -6,6 +6,7 @@ import { createAuthFeature } from "./features/auth.mjs";
 import { createAccessStore, createAccessHandler } from "./features/access.mjs";
 import { createRegistrationFeature } from "./features/registration.mjs";
 import { createCatalogFeature } from "./features/catalog.mjs";
+import { createLeaveFeature } from "./features/leaves.mjs";
 import { isLoopbackAddress, requestHasValidHost, sendJson, sendText, setSecurityHeaders } from "./lib/http.mjs";
 import { createStaticHandler } from "./static.mjs";
 
@@ -28,7 +29,9 @@ export async function createPortalServer({
   const access = createAccessStore();
   const auth = await createAuthFeature({ logger, access });
   const registration = createRegistrationFeature(auth, access);
+  auth.setRegistrationLookup(registration.loginCandidate);
   const catalog = createCatalogFeature(auth);
+  const leaves = createLeaveFeature(auth);
   const handleAccess = createAccessHandler(auth);
   const serveStatic = createStaticHandler(root, auth.getSession);
 
@@ -50,6 +53,7 @@ export async function createPortalServer({
     if (await auth.handle(request, response, url.pathname)) return;
     if (await registration.handle(request, response, url.pathname)) return;
     if (await catalog.handle(request, response, url.pathname)) return;
+    if (await leaves.handle(request, response, url.pathname)) return;
     if (await handleAccess(request, response, url.pathname)) return;
     if (url.pathname.startsWith("/api/")) {
       sendJson(response, 404, { error: "Not found" });

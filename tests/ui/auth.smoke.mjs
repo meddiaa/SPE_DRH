@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 const users = {
   employee: { id: "3", username: "employee", role: "employee", roleId: "employee", permissions: ["requests.create", "requests.view_own", "documents.view_own"], displayName: "Samira Benali" },
   rh: { id: "2", username: "rh", role: "hr", roleId: "hr", permissions: ["requests.view", "requests.process", "documents.issue", "employees.view", "employees.manage", "history.view"], displayName: "Agent RH" },
-  admin: { id: "1", username: "admin", role: "admin", roleId: "admin", permissions: ["accounts.review", "users.view", "audit.view", "catalog.manage"], displayName: "Administrateur" }
+  admin: { id: "1", username: "admin", role: "admin", roleId: "admin", permissions: ["accounts.review", "users.view", "audit.view", "catalog.manage", "leave_types.manage"], displayName: "Administrateur" }
 };
 const catalogTypes = [
   { id: "workCertificate", kind: "attestation", names: { fr: "Attestation de travail", en: "Employment certificate", ar: "شهادة عمل" } },
   { id: "salaryCertificate", kind: "attestation", names: { fr: "Attestation de salaire", en: "Salary certificate", ar: "شهادة راتب" } },
   { id: "employmentCertificate", kind: "certificat", names: { fr: "Certificat d'emploi", en: "Employment record", ar: "إثبات التوظيف" } }
 ];
+const leaveTypes = [];
 let sessionUser = null;
 let pathname = "/";
 const calls = [];
@@ -40,12 +41,38 @@ globalThis.fetch = async (path, options = {}) => {
   if (path === "/api/admin/registration-requests") return response(200, { requests: [] });
   if (path === "/api/admin/users") return response(200, { users: [] });
   if (path === "/api/document-types") return response(200, { types: catalogTypes });
+  if (path === "/api/leave-types") return response(200, { types: leaveTypes });
+  if (path === "/api/admin/leave-types") {
+    assert.equal(options.method, "POST");
+    assert.equal(sessionUser?.role, "admin");
+    assert.equal(options.headers["X-CSRF-Token"], "session-csrf");
+    const type = { id: "leave-new", ...JSON.parse(options.body), active: true };
+    leaveTypes.push(type);
+    return response(201, { type });
+  }
+  if (path === "/api/admin/leave-types/leave-new") {
+    assert.equal(options.method, "DELETE");
+    assert.equal(sessionUser?.role, "admin");
+    assert.equal(options.headers["X-CSRF-Token"], "session-csrf");
+    const type = leaveTypes.find(item => item.id === "leave-new");
+    type.active = false;
+    return response(200, { type });
+  }
   if (path === "/api/admin/document-types") {
+    assert.equal(options.method, "POST");
     assert.equal(sessionUser?.role, "admin");
     assert.equal(options.headers["X-CSRF-Token"], "session-csrf");
     const type = { id: "type-new", ...JSON.parse(options.body) };
     catalogTypes.push(type);
     return response(201, { type });
+  }
+  if (path === "/api/admin/document-types/type-new") {
+    assert.equal(options.method, "DELETE");
+    assert.equal(sessionUser?.role, "admin");
+    assert.equal(options.headers["X-CSRF-Token"], "session-csrf");
+    const type = catalogTypes.find(item => item.id === "type-new");
+    type.active = false;
+    return response(200, { type });
   }
   throw new Error(`Unexpected request: ${path}`);
 };
@@ -131,6 +158,14 @@ contains("Demandes de comptes");
 contains("Utilisateurs");
 click("navigate", { page: "documentCatalog" });
 contains("Catalogue des documents");
+assert.ok(app.innerHTML.includes('id="catalog-results"'));
+assert.ok(!app.innerHTML.includes('id="catalog-form"'));
+click("show-catalog-form");
+assert.ok(app.innerHTML.includes('role="dialog" aria-modal="true"'));
+assert.ok(app.innerHTML.indexOf('id="catalog-results"') < app.innerHTML.indexOf('id="catalog-form"'));
+click("cancel-catalog-form");
+assert.ok(!app.innerHTML.includes('id="catalog-form"'));
+click("show-catalog-form");
 await listeners.submit({ preventDefault() {}, target: {
   id: "catalog-form",
   elements: {
@@ -140,7 +175,95 @@ await listeners.submit({ preventDefault() {}, target: {
     nameAr: { value: "شهادة تربص" }
   }
 } });
+contains("Confirmer l’ajout");
+assert.equal(calls.filter(call => call.path === "/api/admin/document-types").length, 0);
+click("cancel-catalog-confirm");
+assert.equal(calls.filter(call => call.path === "/api/admin/document-types").length, 0);
+assert.ok(app.innerHTML.includes('id="catalog-form"'));
+await listeners.submit({ preventDefault() {}, target: {
+  id: "catalog-form", elements: {
+    kind: { value: "certificat" }, nameFr: { value: "Certificat de stage" },
+    nameEn: { value: "Internship certificate" }, nameAr: { value: "شهادة تربص" }
+  }
+} });
+click("confirm-catalog-action");
+await new Promise(setImmediate);
 contains("Certificat de stage");
+assert.ok(!app.innerHTML.includes('id="catalog-form"'));
+assert.equal(calls.filter(call => call.path === "/api/admin/document-types").length, 1);
+listeners.input({ target: { id: "catalog-search", value: "absent" } });
+click("language", { lang: "fr" });
+contains("Aucun document ne correspond aux filtres.");
+listeners.input({ target: { id: "catalog-search", value: "stage" } });
+change({ id: "catalog-kind-filter", value: "attestation" });
+click("language", { lang: "fr" });
+contains("Aucun document ne correspond aux filtres.");
+change({ id: "catalog-kind-filter", value: "all" });
+click("language", { lang: "fr" });
+contains("Certificat de stage");
+click("delete-catalog-type", { id: "type-new" });
+contains("Confirmer la suppression");
+listeners.keydown({ key: "Escape", preventDefault() {} });
+assert.ok(!app.innerHTML.includes('id="catalog-confirm-title"'));
+assert.equal(calls.filter(call => call.path === "/api/admin/document-types/type-new").length, 0);
+click("delete-catalog-type", { id: "type-new" });
+click("confirm-catalog-action");
+await new Promise(setImmediate);
+assert.equal(calls.filter(call => call.path === "/api/admin/document-types/type-new").length, 1);
+change({ id: "catalog-status", value: "retired" });
+click("language", { lang: "fr" });
+contains("Certificat de stage");
+click("navigate", { page: "leaveTypes" });
+await new Promise(setImmediate);
+contains("Types de congés");
+assert.ok(app.innerHTML.includes('id="leave-results"'));
+assert.ok(!app.innerHTML.includes('id="leave-form"'));
+click("confirm-leave-action");
+assert.equal(calls.filter(call => call.path === "/api/admin/leave-types").length, 0);
+click("show-leave-form");
+assert.ok(app.innerHTML.includes('role="dialog" aria-modal="true"'));
+assert.ok(app.innerHTML.includes('id="leave-form"'));
+click("cancel-leave-form");
+assert.ok(!app.innerHTML.includes('id="leave-form"'));
+click("show-leave-form");
+await listeners.submit({ preventDefault() {}, target: {
+  id: "leave-form", elements: {
+    nameFr: { value: "Congé annuel" }, nameEn: { value: "Annual leave" },
+    nameAr: { value: "عطلة سنوية" }, defaultDays: { value: "30" }
+  }
+} });
+contains("Confirmer l’ajout du congé");
+assert.equal(calls.filter(call => call.path === "/api/admin/leave-types").length, 0);
+click("cancel-leave-confirm");
+assert.ok(app.innerHTML.includes('id="leave-form"'));
+await listeners.submit({ preventDefault() {}, target: {
+  id: "leave-form", elements: {
+    nameFr: { value: "Congé annuel" }, nameEn: { value: "Annual leave" },
+    nameAr: { value: "عطلة سنوية" }, defaultDays: { value: "30" }
+  }
+} });
+click("confirm-leave-action");
+await new Promise(setImmediate);
+contains("Congé annuel");
+contains("30 jours");
+assert.equal(calls.filter(call => call.path === "/api/admin/leave-types").length, 1);
+listeners.input({ target: { id: "leave-search", value: "absent" } });
+click("language", { lang: "fr" });
+contains("Aucun type de congé ne correspond aux filtres.");
+listeners.input({ target: { id: "leave-search", value: "annuel" } });
+click("language", { lang: "fr" });
+contains("Congé annuel");
+click("delete-leave-type", { id: "leave-new" });
+contains("Confirmer la suppression du congé");
+click("cancel-leave-confirm");
+assert.equal(calls.filter(call => call.path === "/api/admin/leave-types/leave-new").length, 0);
+click("delete-leave-type", { id: "leave-new" });
+click("confirm-leave-action");
+await new Promise(setImmediate);
+assert.equal(calls.filter(call => call.path === "/api/admin/leave-types/leave-new").length, 1);
+change({ id: "leave-status", value: "retired" });
+click("language", { lang: "fr" });
+contains("Congé annuel");
 click("history");
 contains("Demande déposée");
 click("language", { lang: "ar" });
@@ -153,10 +276,11 @@ await signOut();
 await signIn("employee");
 click("new-request");
 await new Promise(setImmediate);
-contains("Internship certificate");
+assert.ok(!app.innerHTML.includes("Internship certificate"));
 click("navigate", { page: "documentCatalog" });
-contains("Internship certificate");
 assert.ok(!app.innerHTML.includes('data-page="documentCatalog"'));
+click("navigate", { page: "leaveTypes" });
+assert.ok(!app.innerHTML.includes('data-page="leaveTypes"'));
 assert.ok(calls.some(call => call.path === "/api/auth/logout"));
 
 console.log("Frontend smoke test passed: login errors, server roles, employee/RH/admin routing, logout, FR/EN/AR.");

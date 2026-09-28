@@ -20,6 +20,8 @@ const PUBLIC_FILES = new Map([
   ["/src/features/registration/api.js", "src/features/registration/api.js"],
   ["/src/features/registration/controller.js", "src/features/registration/controller.js"],
   ["/src/features/admin/views.js", "src/features/admin/views.js"],
+  ["/src/features/admin/leave-views.js", "src/features/admin/leave-views.js"],
+  ["/src/features/leaves/controller.js", "src/features/leaves/controller.js"],
   ["/src/features/access/api.js", "src/features/access/api.js"],
   ["/src/features/access/controller.js", "src/features/access/controller.js"],
   ["/src/features/access/views.js", "src/features/access/views.js"],

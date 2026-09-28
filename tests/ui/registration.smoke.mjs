@@ -57,15 +57,22 @@ globalThis.fetch = async (url, options = {}) => {
   if (url === "/api/admin/registration-requests/opaque-rejection-id/reject") {
     assert.equal(sessionUser?.role, "admin");
     assert.equal(options.headers["X-CSRF-Token"], "session-csrf");
+    assert.deepEqual(JSON.parse(options.body), { reason: "Dossier RH incomplet" });
     const application = applications.find(item => item.requestId === "opaque-rejection-id");
     application.status = "rejected";
+    application.rejectionReason = "Dossier RH incomplet";
     return makeResponse(200, { requestId: application.requestId, status: "rejected" });
   }
   if (url === "/api/auth/login") {
     assert.equal(options.headers["X-CSRF-Token"], "guest-csrf");
     const { username, password } = JSON.parse(options.body);
     const account = accounts.get(username);
-    if (!account || account.password !== password) return makeResponse(401, { error: "Invalid username or password" });
+    if (!account || account.password !== password) {
+      const application = [...applications].reverse().find(item => item.email === username);
+      if (application?.password === password) return application.status === "pending" ? makeResponse(403, { error: "account_pending" }) :
+        makeResponse(403, { error: "account_rejected", reason: application.rejectionReason });
+      return makeResponse(401, { error: "Invalid username or password" });
+    }
     sessionUser = account.user;
     return makeResponse(200, { user: sessionUser, csrfToken: "session-csrf" });
   }
@@ -82,10 +89,16 @@ const resultNodes = new Map([
   ["account-request-results", { innerHTML: "" }],
   ["user-results", { innerHTML: "" }]
 ]);
+const passwordInputs = new Map([
+  ["#password", { type: "password", value: "login-secret" }],
+  ["#reg-password", { type: "password", value: "registration-secret" }],
+  ["#reg-confirmPassword", { type: "password", value: "registration-secret" }]
+]);
 const app = {
   innerHTML: "",
   addEventListener(type, handler) { listeners[type] = handler; },
   querySelector(selector) {
+    if (passwordInputs.has(selector)) return passwordInputs.get(selector);
     if (selector === "#identity-verified") return { checked: verified };
     if (selector === "#account-role") return { value: selectedRole };
     return { focus() {} };
@@ -105,9 +118,15 @@ await import("../../src/main.js");
 await new Promise(setImmediate);
 
 const contains = value => assert.ok(app.innerHTML.includes(value), `Expected: ${value}`);
-const click = (action, dataset = {}) => listeners.click({
-  target: { dataset: { action, ...dataset }, closest() { return this; } }
-});
+const click = (action, dataset = {}) => {
+  const target = {
+    dataset: { action, ...dataset }, attributes: {},
+    closest() { return this; },
+    setAttribute(name, value) { this.attributes[name] = value; }
+  };
+  listeners.click({ target });
+  return target;
+};
 const form = (id, values) => ({
   id,
   elements: Object.fromEntries(Object.entries(values).map(([key, value]) => [key, { value }]))
@@ -116,10 +135,44 @@ const submit = target => listeners.submit({ preventDefault() {}, target });
 const flush = () => new Promise(setImmediate);
 
 contains("Créer un compte");
+contains('data-action="toggle-password" data-field="password"');
+contains('aria-controls="password" aria-pressed="false"');
+contains('class="password-toggle__slash"');
+const shownLogin = click("toggle-password", { field: "password" });
+assert.equal(passwordInputs.get("#password").type, "text");
+assert.equal(passwordInputs.get("#password").value, "login-secret");
+assert.equal(shownLogin.attributes["aria-pressed"], "true");
+assert.equal(shownLogin.attributes["aria-label"], "Masquer le mot de passe");
+click("toggle-password", { field: "password" });
+assert.equal(passwordInputs.get("#password").type, "password");
+click("language", { lang: "en" });
+contains('aria-label="Show password"');
+click("language", { lang: "fr" });
 click("create-account");
 contains("Matricule");
+assert.ok(app.innerHTML.includes('role="dialog" aria-modal="true"'));
+assert.ok(app.innerHTML.includes('id="registration-form"'));
+contains('data-action="toggle-password" data-field="reg-password"');
+contains('data-action="toggle-password" data-field="reg-confirmPassword"');
+const shownRegistration = click("toggle-password", { field: "reg-password" });
+assert.equal(passwordInputs.get("#reg-password").type, "text");
+assert.equal(passwordInputs.get("#reg-confirmPassword").type, "password");
+assert.equal(passwordInputs.get("#reg-password").value, "registration-secret");
+assert.equal(shownRegistration.attributes["aria-pressed"], "true");
+click("toggle-password", { field: "reg-confirmPassword" });
+assert.equal(passwordInputs.get("#reg-confirmPassword").type, "text");
+click("toggle-password", { field: "reg-password" });
+click("toggle-password", { field: "reg-confirmPassword" });
+assert.equal(passwordInputs.get("#reg-password").type, "password");
+assert.equal(passwordInputs.get("#reg-confirmPassword").type, "password");
+await submit(form("login-form", { username: "admin", password: "test-only" }));
+assert.equal(path, "/");
+listeners.keydown({ key: "Escape", preventDefault() {} });
+assert.ok(!app.innerHTML.includes('id="registration-form"'));
+click("create-account");
 click("language", { lang: "ar" });
 contains("إنشاء حساب");
+contains('aria-label="إظهار كلمة المرور"');
 assert.equal(document.documentElement.dir, "rtl");
 click("language", { lang: "fr" });
 const registration = form("registration-form", {
@@ -134,7 +187,18 @@ assert.ok(!app.innerHTML.includes("opaque-application-id"));
 assert.equal(registration.elements.password.value, "");
 click("login");
 await submit(form("login-form", { username: "nadia.test@example.com", password: "strong-password-123" }));
+assert.ok(app.innerHTML.includes('role="dialog" aria-modal="true" aria-labelledby="account-status-title"'));
+contains('id="account-status-title"');
+contains("Demande en attente");
+contains("Votre demande de compte attend encore la validation");
+assert.ok(!app.innerHTML.includes("Motif communiqué par l’administrateur"));
+click("create-account");
+assert.ok(app.innerHTML.includes('id="account-status-title"'));
+click("dismiss-account-status");
+assert.ok(!app.innerHTML.includes('id="account-status-title"'));
+await submit(form("login-form", { username: "nadia.test@example.com", password: "wrong-password" }));
 contains("Identifiant ou mot de passe incorrect");
+assert.ok(!app.innerHTML.includes('id="account-status-title"'));
 await submit(form("login-form", { username: "admin", password: "test-only" }));
 await flush();
 assert.equal(path, "/admin");
@@ -175,6 +239,10 @@ click("language", { lang: "fr" });
 click("open-account-request", { id: "opaque-application-id" });
 contains("EMP-00888");
 assert.ok(app.innerHTML.includes('data-page="accountRequests" aria-current="page"'));
+click("show-approve-account");
+assert.ok(app.innerHTML.includes('role="dialog" aria-modal="true"'));
+click("cancel-account-review");
+assert.ok(!app.innerHTML.includes('role="dialog" aria-modal="true"'));
 click("show-approve-account");
 contains('<option value="employee"');
 contains('<option value="hr"');
@@ -219,12 +287,25 @@ contains("&lt;img src=x onerror=alert(1)&gt;");
 assert.ok(!app.innerHTML.includes("<img src=x onerror=alert(1)>"));
 click("open-account-request", { id: "opaque-rejection-id" });
 click("show-reject-account");
-click("confirm-reject-account");
+assert.ok(app.innerHTML.includes('role="dialog" aria-modal="true"'));
+assert.ok(app.innerHTML.includes('id="account-reject-form"'));
+await submit(form("account-reject-form", { reason: "" }));
+contains("Indiquez un motif de 5 à 500 caractères");
+await submit(form("account-reject-form", { reason: "Dossier RH incomplet" }));
 await flush();
 contains("Refusée");
+contains("Dossier RH incomplet");
 click("sign-out");
 await flush();
 await submit(form("login-form", { username: "rejected@example.com", password: "another-strong-password" }));
+assert.ok(app.innerHTML.includes('role="dialog" aria-modal="true" aria-labelledby="account-status-title"'));
+contains("Demande refusée");
+contains("Votre demande de compte a été refusée");
+contains("Dossier RH incomplet");
+listeners.keydown({ key: "Escape", preventDefault() {} });
+assert.ok(!app.innerHTML.includes("Dossier RH incomplet"));
+await submit(form("login-form", { username: "rejected@example.com", password: "wrong-password" }));
 contains("Identifiant ou mot de passe incorrect");
+assert.ok(!app.innerHTML.includes('id="account-status-title"'));
 
 console.log("Registration UI smoke test passed: request, pending login denial, admin verification, approval, rejection, new employee identity.");

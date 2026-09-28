@@ -9,22 +9,46 @@ export function adminDashboard(s) {
     `<div class="stat-grid">${stat(pendingCount, t(s.lang, "accountRequests"), "red", hasPermission(s, "accounts.review") ? "account-requests" : "")}${stat(accountCount, t(s.lang, "users"), "blue", hasPermission(s, "users.view") ? "users" : "")}${stat(s.requests.reduce((n, r) => n + r.history.length, 0), t(s.lang, "history"), "neutral", hasPermission(s, "audit.view") ? "history" : "")}</div>`;
 }
 
+export function catalogResults(s) {
+  if (!s.documentCatalog.length) return `<div class="empty-state" role="status">${t(s.lang, "noCatalogTypes")}</div>`;
+  const items = s.documentCatalog.filter(type =>
+    (s.catalogKindFilter === "all" || type.kind === s.catalogKindFilter) &&
+    (s.catalogStatusFilter === "all" || (type.active === false ? "retired" : "active") === s.catalogStatusFilter) &&
+    matchesSearch(s.catalogSearch, ...Object.values(type.names)));
+  if (!items.length) return `<div class="empty-state" role="status">${t(s.lang, "noMatchingCatalogTypes")}</div>`;
+  return `<p class="filter-count" role="status">${t(s.lang, "resultCount").replace("{count}", items.length)}</p>
+    <div class="table-wrap"><table><thead><tr>${["documentType", "catalogKind", "status", "action"].map(key => `<th scope="col">${t(s.lang, key)}</th>`).join("")}</tr></thead><tbody>${items.map(type => `<tr>
+      <td data-label="${t(s.lang, "documentType")}">${h(type.names[s.lang] || type.names.fr)}</td>
+      <td data-label="${t(s.lang, "catalogKind")}">${t(s.lang, type.kind)}</td>
+      <td data-label="${t(s.lang, "status")}"><span class="status-pill ${type.active === false ? "status--cancelled" : "status--approved"}">${t(s.lang, type.active === false ? "catalogRetiredStatus" : "catalogActive")}</span></td>
+      <td data-label="${t(s.lang, "action")}">${type.active === false ? "—" : `<button type="button" class="text-button text-button--danger" data-action="delete-catalog-type" data-id="${h(type.id)}">${t(s.lang, "deleteDocumentType")}</button>`}</td>
+    </tr>`).join("")}</tbody></table></div>`;
+}
+
 export function documentCatalog(s) {
   const heading = pageHeading(t(s.lang, "documentCatalog"), t(s.lang, "catalogIntro"),
-    button(t(s.lang, "reload"), "reload-catalog", "secondary"));
+    button(t(s.lang, "addDocumentType"), "show-catalog-form", "primary", s.catalogLoading ? "disabled" : ""));
   if (s.catalogLoading) return heading + card(`<p role="status">${t(s.lang, "checkingSession")}</p>`);
-  if (s.catalogError === "catalogUnavailable") return heading + card(`<p class="form-error" role="alert">${t(s.lang, s.catalogError)}</p>`);
   const draft = s.catalogDraft;
-  const form = card(`<h2 class="section-title">${t(s.lang, "addDocumentType")}</h2>
+  const filters = `<div class="filters"><div class="field field--search"><label for="catalog-search">${t(s.lang, "search")}</label><input class="filter-input" id="catalog-search" type="search" value="${h(s.catalogSearch)}" placeholder="${t(s.lang, "catalogSearchHint")}"></div>
+    <div class="field"><label for="catalog-kind-filter">${t(s.lang, "catalogKind")}</label><select class="filter-input" id="catalog-kind-filter">${["all", "attestation", "certificat", "autre"].map(kind => `<option value="${kind}" ${s.catalogKindFilter === kind ? "selected" : ""}>${t(s.lang, kind === "all" ? "catalogAllKinds" : kind)}</option>`).join("")}</select></div>
+    <div class="field"><label for="catalog-status">${t(s.lang, "status")}</label><select class="filter-input" id="catalog-status">${["active", "retired", "all"].map(status => `<option value="${status}" ${s.catalogStatusFilter === status ? "selected" : ""}>${t(s.lang, status === "all" ? "catalogAllStatuses" : status === "active" ? "catalogActive" : "catalogRetiredStatus")}</option>`).join("")}</select></div></div>`;
+  const list = card(`<div class="card-heading"><h2>${t(s.lang, "documentCatalog")}</h2>${button(t(s.lang, "reload"), "reload-catalog", "secondary")}</div>${filters}<div id="catalog-results">${catalogResults(s)}</div>`);
+  const form = s.catalogFormOpen && !s.catalogConfirmAction ? `<div class="modal-backdrop"><section class="confirm-dialog confirm-dialog--form" role="dialog" aria-modal="true" aria-labelledby="catalog-form-title"><h2 id="catalog-form-title">${t(s.lang, "addDocumentType")}</h2>
     <form id="catalog-form">
       <div class="field"><label for="catalog-kind">${t(s.lang, "catalogKind")}</label><select id="catalog-kind" name="kind" required>${["attestation", "certificat", "autre"].map(kind => `<option value="${kind}" ${draft.kind === kind ? "selected" : ""}>${t(s.lang, kind)}</option>`).join("")}</select></div>
       <div class="form-grid">${[["nameFr", "catalogNameFr"], ["nameEn", "catalogNameEn"], ["nameAr", "catalogNameAr"]].map(([name, label]) => `<div class="field"><label for="catalog-${name}">${t(s.lang, label)}</label><input id="catalog-${name}" name="${name}" value="${h(draft[name])}" minlength="3" maxlength="120" required></div>`).join("")}</div>
       ${s.catalogError ? `<p class="form-error" role="alert">${t(s.lang, s.catalogError)}</p>` : ""}
-      <div class="button-row"><button class="button button--primary" type="submit" ${s.catalogBusy ? "disabled" : ""}>${t(s.lang, "addDocumentType")}</button></div>
-    </form>`);
-  const rows = s.documentCatalog.map(type => `<tr><td data-label="${t(s.lang, "documentType")}">${h(type.names[s.lang] || type.names.fr)}</td><td data-label="${t(s.lang, "catalogKind")}">${t(s.lang, type.kind)}</td></tr>`).join("");
-  const list = card(`<h2 class="section-title">${t(s.lang, "documentCatalog")}</h2>${rows ? `<div class="table-wrap"><table><thead><tr><th scope="col">${t(s.lang, "documentType")}</th><th scope="col">${t(s.lang, "catalogKind")}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty-state">${t(s.lang, "noCatalogTypes")}</div>`}`);
-  return heading + `<div class="layout-stack">${form}${list}</div>`;
+      <div class="button-row"><button class="button button--primary" type="submit" ${s.catalogBusy ? "disabled" : ""}>${t(s.lang, "addDocumentType")}</button>${button(t(s.lang, "cancel"), "cancel-catalog-form", "secondary")}</div>
+    </form></section></div>` : "";
+  const selected = s.documentCatalog.find(type => type.id === s.catalogConfirmTypeId);
+  const name = s.catalogConfirmAction === "create" ? draft.nameFr : selected?.names[s.lang] || selected?.names.fr;
+  const confirmation = s.catalogConfirmAction && name ? `<div class="modal-backdrop"><section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="catalog-confirm-title" aria-describedby="catalog-confirm-description">
+    <h2 id="catalog-confirm-title">${t(s.lang, s.catalogConfirmAction === "create" ? "confirmCatalogCreate" : "confirmCatalogDelete")}</h2>
+    <p id="catalog-confirm-description">${t(s.lang, s.catalogConfirmAction === "create" ? "confirmCatalogCreateText" : "confirmCatalogDeleteText").replace("{name}", h(name))}</p>
+    <div class="button-row button-row--end">${button(t(s.lang, "cancel"), "cancel-catalog-confirm", "secondary", s.catalogBusy ? "disabled" : "")}${button(t(s.lang, s.catalogConfirmAction === "create" ? "confirmCatalogCreate" : "confirmCatalogDelete"), "confirm-catalog-action", s.catalogConfirmAction === "create" ? "primary" : "danger", s.catalogBusy ? "disabled" : "")}</div>
+  </section></div>` : "";
+  return heading + `<div class="layout-stack">${s.catalogError === "catalogUnavailable" ? `<p class="form-error" role="alert">${t(s.lang, "catalogUnavailable")}</p>` : ""}${list}</div>${form}${confirmation}`;
 }
 
 export function accountRequestResults(s) {
@@ -66,18 +90,18 @@ export function accountRequestDetail(s) {
     [t(s.lang, "phone"), h(r.phone || "—")]
   ];
   if (r.roleId) fields.push([t(s.lang, "role"), assignableRoles.includes(r.roleId) ? t(s.lang, r.roleId) : h(r.roleId)]);
-  const confirmation = s.registrationConfirmAction === "approve" ? `<div class="processing-panel">
-    <h3>${t(s.lang, "confirmApproveAccount")}</h3>
+  if (r.rejectionReason) fields.push([t(s.lang, "reason"), h(r.rejectionReason)]);
+  const confirmation = s.registrationConfirmAction === "approve" ? `<div class="modal-backdrop"><section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="account-confirm-title">
+    <h2 id="account-confirm-title">${t(s.lang, "confirmApproveAccount")}</h2>
     <div class="field"><label for="account-role">${t(s.lang, "chooseRole")} <span class="required-mark">*</span></label><select id="account-role" required><option value="">${t(s.lang, "chooseRole")}</option>${assignableRoles.map(role => `<option value="${role}" ${s.selectedApprovalRoleId === role ? "selected" : ""}>${t(s.lang, role)}</option>`).join("")}</select></div>
     ${s.registrationRoleError ? `<p class="form-error" role="alert">${t(s.lang, "roleRequired")}</p>` : ""}
     <label class="choice-option"><input type="checkbox" id="identity-verified"><span><strong>${t(s.lang, "verifiedIdentity")}</strong></span></label>
     ${s.registrationVerificationError ? `<p class="form-error" role="alert">${t(s.lang, "verificationRequired")}</p>` : ""}
-    <div class="button-row">${button(t(s.lang, "confirmApproveAccount"), "confirm-approve-account", "success")}${button(t(s.lang, "cancel"), "cancel-account-review", "secondary")}</div>
-  </div>` : s.registrationConfirmAction === "reject" ? `<div class="processing-panel"><h3>${t(s.lang, "confirmRejectAccount")}</h3><div class="button-row">${button(t(s.lang, "confirmRejectAccount"), "confirm-reject-account", "danger")}${button(t(s.lang, "cancel"), "cancel-account-review", "secondary")}</div></div>` : "";
+    <div class="button-row">${button(t(s.lang, "confirmApproveAccount"), "confirm-approve-account", "success", s.registrationBusy ? "disabled" : "")}${button(t(s.lang, "cancel"), "cancel-account-review", "secondary", s.registrationBusy ? "disabled" : "")}</div>
+  </section></div>` : s.registrationConfirmAction === "reject" ? `<div class="modal-backdrop"><section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="account-confirm-title"><h2 id="account-confirm-title">${t(s.lang, "confirmRejectAccount")}</h2><p>${h(r.firstName)} ${h(r.lastName)}</p><form id="account-reject-form" novalidate><div class="field"><label for="account-rejection-reason">${t(s.lang, "reason")} <span class="required-mark">*</span></label><textarea id="account-rejection-reason" name="reason" minlength="5" maxlength="500" rows="4" required>${h(s.registrationRejectReason)}</textarea></div>${s.registrationRejectReasonError ? `<p class="form-error" role="alert">${t(s.lang, "accountRejectReasonRequired")}</p>` : ""}<div class="button-row"><button type="submit" class="button button--danger" ${s.registrationBusy ? "disabled" : ""}>${t(s.lang, "confirmRejectAccount")}</button>${button(t(s.lang, "cancel"), "cancel-account-review", "secondary", s.registrationBusy ? "disabled" : "")}</div></form></section></div>` : "";
   return `<div class="breadcrumbs"><button type="button" data-action="account-requests">${t(s.lang, "accountRequests")}</button><span>›</span>${h(r.requestId)}</div>` +
     pageHeading(t(s.lang, "accountRequestDetails")) +
     card(`<p class="section-note">${t(s.lang, "accountRequestsIntro")}</p>${detailGrid(fields)}
       ${r.status === "pending" ? `<div class="button-row">${button(t(s.lang, "approveAccount"), "show-approve-account", "success")}${button(t(s.lang, "rejectAccount"), "show-reject-account", "danger")}</div>` : ""}
-      ${confirmation}
-      ${s.registrationError ? `<p class="form-error module-content" role="alert">${t(s.lang, s.registrationError)}</p>` : ""}`);
+      ${s.registrationError ? `<p class="form-error module-content" role="alert">${t(s.lang, s.registrationError)}</p>` : ""}`) + confirmation;
 }

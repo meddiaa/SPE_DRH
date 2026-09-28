@@ -10,14 +10,16 @@ The project uses Node.js and browser JavaScript without a framework or build ste
 | `src/api/request.js` | Same-origin, no-store API request defaults and JSON response parsing. |
 | `src/features/auth/` | Login/session/logout API, controller, and login view. |
 | `src/features/registration/` | Account application API and browser controller. |
-| `src/features/admin/`, `employee/`, `hr/`, `documents/` | Screens and prototype actions for each work area; the documents controller loads the requestable catalog. |
+| `src/features/admin/`, `employee/`, `hr/`, `documents/`, `leaves/` | Screens and prototype actions for each work area; the documents and leaves controllers load their catalogs. |
 | `src/ui/` | Shared HTML components and escaping for values shown in pages. |
 | `src/shared/i18n.js` | French, English, and Arabic text, date formatting, and shared local search matching. |
 | `src/demo/data.js` | Fictional records and document actions only. Never use them as real employee data. |
 | `server/server.mjs` | Node server composition and development-only startup checks. |
-| `server/features/` | Authentication and account-request HTTP handlers with per-server state. |
+| `server/features/` | Authentication and account-request HTTP handlers with per-server state. The login handler verifies pending or rejected applicant credentials before returning a status or rejection reason. |
 | `server/features/access.mjs` | Three fixed roles with server permissions and the protected account-list endpoint. |
-| `server/features/catalog.mjs` | Per-server requestable document catalog with administrator-only creation, validation, and audit events. |
+| `server/features/catalog.mjs` | Per-server document catalog with administrator-only creation and retirement, validation, CSRF checks, and audit events. Retired titles remain available for historical request labels. |
+| `server/features/leaves.mjs` | Per-server leave type catalog with administrator-only creation and retirement, proposed days, validation, CSRF checks, and audit events. |
+| `server/lib/catalog-validation.mjs` | Shared validation for French, English, and Arabic catalog names. |
 | `server/lib/` | Shared HTTP validation, security headers, cookies, tokens, and password hashing. |
 | `server/static.mjs` | Role-gated pages and the explicit public-file allowlist. Server modules and database files are not public. |
 | `database/reference/BDD.sql` | Versioned copy of the original SQL sketch; not connected to the prototype. |
@@ -33,6 +35,6 @@ The project uses Node.js and browser JavaScript without a framework or build ste
 4. Add API and UI tests for the new behavior. Run `npm.cmd test` in Windows PowerShell before committing (`npm test` works in shells where the npm script is available).
 5. Add database changes as versioned migrations. Keep credentials and real personnel data out of Git.
 
-Account requests, approved accounts, catalog additions, and sessions are still in memory. The three sample passwords are development-only; the server binds to loopback and refuses to start with them in production mode. A real deployment also needs persistent identity and catalog records, official HR verification, TLS, MFA, and durable audit logs.
+Account requests, rejection reasons, approved accounts, catalog changes, and sessions are still in memory. The three sample passwords are development-only; the server binds to loopback and refuses to start with them in production mode. A real deployment also needs persistent identity and catalog records, official HR verification, TLS, MFA, and durable audit logs.
 
 The server checks permissions on the account-review and account-list APIs. Role choices are limited to Employee, RH, and Administration. Document, employee-record, and history modules are still browser demonstrations; their UI permissions are not a substitute for server authorization when those APIs are built.

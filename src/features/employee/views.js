@@ -21,8 +21,8 @@ export function requestForm(s) {
   if (step === 1) {
     const choices = s.catalogLoading ? `<p role="status">${t(s.lang, "checkingSession")}</p>` :
       s.catalogError ? `<p class="form-error" role="alert">${t(s.lang, s.catalogError)}</p>${button(t(s.lang, "reload"), "reload-catalog", "secondary")}` :
-      s.documentCatalog.length ? `<div class="choice-list">${s.documentCatalog.map(type => `<label class="choice-option"><input type="radio" name="documentType" value="${h(type.id)}" ${s.formType === type.id ? "checked" : ""}><span><strong>${h(documentTypeLabel(s, type.id))}</strong></span></label>`).join("")}</div>` : `<div class="empty-state">${t(s.lang, "noCatalogTypes")}</div>`;
-    content = `<h2 class="section-title">${t(s.lang, "chooseDocument")}</h2>${choices}${s.formError ? `<p class="form-error" role="alert">${t(s.lang, "missingType")}</p>` : ""}${!s.catalogLoading && !s.catalogError && s.documentCatalog.length ? `<div class="button-row button-row--end">${button(t(s.lang, "next"), "request-next")}</div>` : ""}`;
+      s.documentCatalog.some(type => type.active !== false) ? `<div class="choice-list">${s.documentCatalog.filter(type => type.active !== false).map(type => `<label class="choice-option"><input type="radio" name="documentType" value="${h(type.id)}" ${s.formType === type.id ? "checked" : ""}><span><strong>${h(documentTypeLabel(s, type.id))}</strong></span></label>`).join("")}</div>` : `<div class="empty-state">${t(s.lang, "noCatalogTypes")}</div>`;
+    content = `<h2 class="section-title">${t(s.lang, "chooseDocument")}</h2>${choices}${s.formError ? `<p class="form-error" role="alert">${t(s.lang, "missingType")}</p>` : ""}${!s.catalogLoading && !s.catalogError && s.documentCatalog.some(type => type.active !== false) ? `<div class="button-row button-row--end">${button(t(s.lang, "next"), "request-next")}</div>` : ""}`;
   } else if (step === 2) {
     content = `<h2 class="section-title">${t(s.lang, "review")}</h2>${detailGrid([
       [t(s.lang, "identity"), h(person.name)],

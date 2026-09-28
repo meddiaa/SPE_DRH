@@ -7,7 +7,9 @@ import { createAuthController } from "./features/auth/controller.js";
 import { createRegistrationController } from "./features/registration/controller.js";
 import { createDocumentController } from "./features/documents/controller.js";
 import { createAccessController } from "./features/access/controller.js";
-import { accountRequestResults } from "./features/admin/views.js";
+import { createLeaveController } from "./features/leaves/controller.js";
+import { accountRequestResults, catalogResults } from "./features/admin/views.js";
+import { leaveResults } from "./features/admin/leave-views.js";
 import { userResults } from "./features/access/views.js";
 
 const app = document.getElementById("app");
@@ -15,6 +17,7 @@ let toastTimer;
 const auth = createAuthController({ state, draw, go, flash, onAdminSession: () => {
   void registration.loadRegistrationRequests();
   void access.loadUsers();
+  void leaves.loadTypes();
 }, onSession: () => documents.loadCatalog() });
 const registration = createRegistrationController({
   state, draw, go, clearSession: auth.clearSession, refreshGuestToken: auth.refreshGuestToken,
@@ -22,13 +25,25 @@ const registration = createRegistrationController({
 });
 const documents = createDocumentController({ state, flash, draw });
 const access = createAccessController({ state, draw });
+const leaves = createLeaveController({ state, flash, draw });
 
 function draw(focusHeading = false) {
   document.documentElement.lang = state.lang;
   document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
   document.title = `${t(state.lang, "portal")} · ${t(state.lang, "ministry")}`;
   app.innerHTML = render(state);
-  if (focusHeading) {
+  if (!state.signedIn && ["accountPendingLogin", "accountRejectedLogin"].includes(state.authError)) {
+    app.querySelector('[data-action="dismiss-account-status"]')?.focus({ preventScroll: true });
+  } else if (state.page === "register") {
+    app.querySelector("#reg-employeeNumber")?.focus({ preventScroll: true });
+  } else if (state.catalogConfirmAction || state.leaveConfirmAction || state.registrationConfirmAction) {
+    app.querySelector(".confirm-dialog [data-action^='cancel-']")?.focus({ preventScroll: true });
+  } else if (state.catalogFormOpen) {
+    app.querySelector("#catalog-kind")?.focus({ preventScroll: true });
+  } else if (state.leaveFormOpen) {
+    app.querySelector("#leave-nameFr")?.focus({ preventScroll: true });
+  }
+  if (focusHeading && state.page !== "register") {
     const heading = app.querySelector("main h1");
     if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -42,12 +57,22 @@ function go(page) {
   state.menuOpen = false;
   state.formError = false;
   state.confirmAction = null;
+  state.catalogConfirmAction = null;
+  state.catalogConfirmTypeId = null;
+  state.catalogFormOpen = false;
+  state.leaveConfirmAction = null;
+  state.leaveConfirmTypeId = null;
+  state.leaveFormOpen = false;
+  state.registrationConfirmAction = null;
+  state.registrationRejectReason = "";
+  state.registrationRejectReasonError = false;
   if (page === "newRequest") {
     state.step = 1;
     state.formType = "";
   }
   draw(true);
   if (page === "newRequest") void documents.loadCatalog();
+  if (page === "leaveTypes") void leaves.loadTypes();
 }
 
 function flash(key) {
@@ -57,11 +82,39 @@ function flash(key) {
   toastTimer = setTimeout(() => { state.toast = ""; draw(); }, 3400);
 }
 
+function dismissAccountStatus() {
+  auth.dismissAccountStatus();
+  app.querySelector("#username")?.focus({ preventScroll: true });
+}
+
 app.addEventListener("click", event => {
   const target = event.target.closest("[data-action]");
   if (!target) return;
   const action = target.dataset.action;
-  if (action === "language") {
+  if (!state.signedIn && ["accountPendingLogin", "accountRejectedLogin"].includes(state.authError) && action !== "dismiss-account-status") return;
+  if (state.catalogConfirmAction && !["cancel-catalog-confirm", "confirm-catalog-action"].includes(action)) return;
+  if (state.catalogFormOpen && !state.catalogConfirmAction && action !== "cancel-catalog-form") return;
+  if (state.leaveConfirmAction && !["cancel-leave-confirm", "confirm-leave-action"].includes(action)) return;
+  if (state.leaveFormOpen && !state.leaveConfirmAction && action !== "cancel-leave-form") return;
+  if (state.registrationConfirmAction && !["cancel-account-review", "confirm-approve-account", "confirm-reject-account"].includes(action)) return;
+  if (!state.signedIn && state.page === "register" && !["login", "language", "toggle-password"].includes(action)) return;
+  if (action === "dismiss-account-status") {
+    dismissAccountStatus();
+  } else if (action === "toggle-password") {
+    const field = target.dataset.field;
+    if (state.signedIn || !(
+      (state.page === "login" && field === "password") ||
+      (state.page === "register" && ["reg-password", "reg-confirmPassword"].includes(field))
+    )) return;
+    const password = app.querySelector(`#${field}`);
+    if (!password) return;
+    const visible = password.type === "password";
+    password.type = visible ? "text" : "password";
+    target.setAttribute("aria-pressed", String(visible));
+    const label = t(state.lang, visible ? "hidePassword" : "showPassword");
+    target.setAttribute("aria-label", label);
+    target.setAttribute("title", label);
+  } else if (action === "language") {
     state.lang = target.dataset.lang;
     draw();
   } else if (action === "menu") {
@@ -73,6 +126,8 @@ app.addEventListener("click", event => {
     void auth.signOut();
   } else if (action === "create-account") {
     state.registrationError = "";
+    state.authError = "";
+    state.authDetail = "";
     go("register");
   } else if (action === "login") {
     go("login");
@@ -82,6 +137,39 @@ app.addEventListener("click", event => {
     void access.loadUsers();
   } else if (action === "reload-catalog") {
     void documents.loadCatalog();
+  } else if (action === "show-catalog-form") {
+    if (!state.signedIn || state.page !== "documentCatalog" || state.catalogLoading || !hasPermission(state, "catalog.manage")) return;
+    state.catalogFormOpen = true;
+    state.catalogError = "";
+    draw();
+    app.querySelector("#catalog-kind")?.focus();
+  } else if (action === "cancel-catalog-form") {
+    state.catalogFormOpen = false;
+    state.catalogError = "";
+    draw();
+  } else if (action === "delete-catalog-type") {
+    documents.prepareCatalogRetirement(target.dataset.id);
+  } else if (action === "cancel-catalog-confirm") {
+    documents.cancelCatalogConfirmation();
+  } else if (action === "confirm-catalog-action") {
+    void documents.confirmCatalogAction();
+  } else if (action === "reload-leave-types") {
+    void leaves.loadTypes();
+  } else if (action === "show-leave-form") {
+    if (!state.signedIn || state.page !== "leaveTypes" || state.leaveLoading || !hasPermission(state, "leave_types.manage")) return;
+    state.leaveFormOpen = true;
+    state.leaveError = "";
+    draw();
+  } else if (action === "cancel-leave-form") {
+    state.leaveFormOpen = false;
+    state.leaveError = "";
+    draw();
+  } else if (action === "delete-leave-type") {
+    leaves.prepareRetirement(target.dataset.id);
+  } else if (action === "cancel-leave-confirm") {
+    leaves.cancelConfirmation();
+  } else if (action === "confirm-leave-action") {
+    void leaves.confirmAction();
   } else if (action === "reload-account-requests") {
     void registration.loadRegistrationRequests();
   } else if (action === "open-account-request") {
@@ -91,18 +179,26 @@ app.addEventListener("click", event => {
     state.registrationConfirmAction = null;
     state.registrationError = "";
     state.selectedApprovalRoleId = "";
+    state.registrationRejectReason = "";
+    state.registrationRejectReasonError = false;
     go("accountRequestDetail");
   } else if (action === "show-approve-account" || action === "show-reject-account") {
     state.registrationConfirmAction = action === "show-approve-account" ? "approve" : "reject";
     state.registrationVerificationError = false;
     state.registrationRoleError = false;
+    state.registrationRejectReason = "";
+    state.registrationRejectReasonError = false;
     draw();
   } else if (action === "cancel-account-review") {
+    if (state.registrationBusy) return;
     state.registrationConfirmAction = null;
     state.registrationVerificationError = false;
     state.registrationRoleError = false;
+    state.registrationRejectReason = "";
+    state.registrationRejectReasonError = false;
     draw();
   } else if (action === "confirm-approve-account") {
+    if (state.registrationConfirmAction !== "approve") return;
     state.selectedApprovalRoleId = app.querySelector("#account-role")?.value || "";
     if (!state.selectedApprovalRoleId) {
       state.registrationRoleError = true;
@@ -111,8 +207,6 @@ app.addEventListener("click", event => {
       state.registrationVerificationError = true;
       draw();
     } else void registration.reviewAccount("approve");
-  } else if (action === "confirm-reject-account") {
-    void registration.reviewAccount("reject");
   } else if (["dashboard", "users", "requests", "my-requests", "my-documents", "new-request", "help", "history"].includes(action)) {
     const destinations = {
       "my-requests": "myRequests", "my-documents": "myDocuments", "new-request": "newRequest"
@@ -129,7 +223,7 @@ app.addEventListener("click", event => {
     state.confirmAction = null;
     draw(true);
   } else if (action === "request-next") {
-    if (!state.documentCatalog.some(type => type.id === state.formType) || state.catalogLoading || state.catalogError) { state.formError = true; draw(); return; }
+    if (!state.documentCatalog.some(type => type.id === state.formType && type.active !== false) || state.catalogLoading || state.catalogError) { state.formError = true; draw(); return; }
     state.formError = false;
     state.step = 2;
     draw(true);
@@ -137,7 +231,7 @@ app.addEventListener("click", event => {
     state.step = 1;
     draw(true);
   } else if (action === "request-submit") {
-    if (!state.signedIn || !state.documentCatalog.some(type => type.id === state.formType) ||
+    if (!state.signedIn || !state.documentCatalog.some(type => type.id === state.formType && type.active !== false) ||
         state.catalogLoading || state.catalogError || state.step !== 2 || !hasPermission(state, "requests.create")) return;
     const id = Math.max(1043, ...state.requests.map(r => r.id)) + 1;
     state.requests.unshift({
@@ -179,7 +273,7 @@ app.addEventListener("click", event => {
 
 app.addEventListener("change", event => {
   if (event.target.name === "documentType") {
-    if (!state.documentCatalog.some(type => type.id === event.target.value)) return;
+    if (!state.documentCatalog.some(type => type.id === event.target.value && type.active !== false)) return;
     state.formType = event.target.value;
     state.formError = false;
   } else if (event.target.id === "queue-status") {
@@ -194,13 +288,34 @@ app.addEventListener("change", event => {
   } else if (event.target.id === "user-role") {
     state.userRole = event.target.value;
     document.getElementById("user-results").innerHTML = userResults(state);
+  } else if (event.target.id === "catalog-kind-filter" || event.target.id === "catalog-status") {
+    if (event.target.id === "catalog-kind-filter") state.catalogKindFilter = event.target.value;
+    else state.catalogStatusFilter = event.target.value;
+    document.getElementById("catalog-results").innerHTML = catalogResults(state);
+  } else if (event.target.id === "leave-status") {
+    state.leaveStatusFilter = event.target.value;
+    document.getElementById("leave-results").innerHTML = leaveResults(state);
   }
 });
 
 app.addEventListener("submit", async event => {
+  if (event.target.id === "account-reject-form") {
+    event.preventDefault();
+    if (state.registrationConfirmAction !== "reject") return;
+    state.registrationRejectReason = event.target.elements.reason.value.trim().replace(/\s+/gu, " ");
+    state.registrationRejectReasonError = false;
+    await registration.reviewAccount("reject");
+    if (state.registrationRejectReasonError) app.querySelector("#account-rejection-reason")?.focus();
+    return;
+  }
   if (event.target.id === "catalog-form") {
     event.preventDefault();
-    await documents.createCatalogType(event.target);
+    documents.prepareCatalogType(event.target);
+    return;
+  }
+  if (event.target.id === "leave-form") {
+    event.preventDefault();
+    leaves.prepareType(event.target);
     return;
   }
   if (event.target.id === "registration-form") {
@@ -223,8 +338,43 @@ app.addEventListener("input", event => {
   } else if (event.target.id === "user-search") {
     state.userSearch = event.target.value;
     document.getElementById("user-results").innerHTML = userResults(state);
+  } else if (event.target.id === "catalog-search") {
+    state.catalogSearch = event.target.value;
+    document.getElementById("catalog-results").innerHTML = catalogResults(state);
+  } else if (event.target.id === "leave-search") {
+    state.leaveSearch = event.target.value;
+    document.getElementById("leave-results").innerHTML = leaveResults(state);
+  } else if (event.target.id === "account-rejection-reason") {
+    state.registrationRejectReason = event.target.value;
+    state.registrationRejectReasonError = false;
+  } else if (event.target.id?.startsWith("reg-") &&
+      ["employeeNumber", "firstName", "lastName", "dateOfBirth", "email", "phone"].includes(event.target.name)) {
+    state.registrationDraft[event.target.name] = event.target.value;
   } else if (event.target.id === "reject-reason") {
     state.rejectReason = event.target.value;
+  }
+});
+
+app.addEventListener("keydown", event => {
+  const accountStatusOpen = !state.signedIn && ["accountPendingLogin", "accountRejectedLogin"].includes(state.authError);
+  if (!accountStatusOpen && !state.catalogConfirmAction && !state.catalogFormOpen && !state.leaveConfirmAction && !state.leaveFormOpen && !state.registrationConfirmAction && state.page !== "register") return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    if (accountStatusOpen) dismissAccountStatus();
+    else if (state.catalogConfirmAction) documents.cancelCatalogConfirmation();
+    else if (state.catalogFormOpen && !state.catalogBusy) { state.catalogFormOpen = false; draw(); }
+    else if (state.leaveConfirmAction) leaves.cancelConfirmation();
+    else if (state.leaveFormOpen && !state.leaveBusy) { state.leaveFormOpen = false; draw(); }
+    else if (state.page === "register" && !state.registrationBusy) go("login");
+    else if (!state.registrationBusy) {
+      state.registrationConfirmAction = null;
+      draw();
+    }
+  } else if (event.key === "Tab") {
+    const controls = [...(app.querySelectorAll?.(".confirm-dialog button:not(:disabled), .confirm-dialog input:not(:disabled), .confirm-dialog select:not(:disabled), .confirm-dialog textarea:not(:disabled)") || [])];
+    if (!controls.length) return;
+    if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls.at(-1).focus(); }
+    else if (!event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0].focus(); }
   }
 });
 

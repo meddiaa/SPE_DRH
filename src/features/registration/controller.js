@@ -102,20 +102,31 @@ export function createRegistrationController({ state, draw, go, clearSession, re
       draw();
       return;
     }
+    if (decision === "reject" && ([...state.registrationRejectReason].length < 5 ||
+        [...state.registrationRejectReason].length > 500 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]/u.test(state.registrationRejectReason))) {
+      state.registrationRejectReasonError = true;
+      draw();
+      return;
+    }
     const epoch = state.authEpoch;
     const selectedId = state.selectedRegistrationId;
     if (state.registrationRequests.find(item => item.requestId === selectedId)?.status !== "pending") return;
     state.registrationBusy = true;
     state.registrationError = "";
     try {
-      const result = await reviewRegistration(selectedId, decision, state.csrfToken, state.selectedApprovalRoleId);
+      const result = await reviewRegistration(selectedId, decision, state.csrfToken, state.selectedApprovalRoleId, state.registrationRejectReason);
       if (state.authEpoch !== epoch || state.role !== "admin") return;
       if (!result.ok || !["approved", "rejected"].includes(result.body?.status)) throw new Error("review failed");
       const request = state.registrationRequests.find(item => item.requestId === selectedId);
-      if (request) request.status = result.body.status;
+      if (request) {
+        request.status = result.body.status;
+        if (decision === "reject") request.rejectionReason = state.registrationRejectReason;
+      }
       state.registrationConfirmAction = null;
       state.registrationVerificationError = false;
       state.registrationRoleError = false;
+      state.registrationRejectReason = "";
+      state.registrationRejectReasonError = false;
       draw();
       await loadRegistrationRequests();
       if (result.body.status === "approved") await onReviewComplete();

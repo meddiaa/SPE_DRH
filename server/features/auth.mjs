@@ -34,6 +34,7 @@ export async function createAuthFeature({ logger, access }) {
   const dummySalt = randomBytes(16);
   const dummyHash = await passwordHash(newToken(), dummySalt);
   const dummyRecord = { salt: dummySalt, hash: dummyHash };
+  let registrationLookup = () => null;
   const sessions = new Map();
   const failures = new Map();
   const productionSecureCookies = false;
@@ -165,7 +166,8 @@ export async function createAuthFeature({ logger, access }) {
       let normalizedUsername = username.trim().toLowerCase();
       if (!normalizedUsername) normalizedUsername = "\u0000";
       const account = accounts.get(normalizedUsername);
-      const record = account || dummyRecord;
+      const registration = account ? null : registrationLookup(normalizedUsername);
+      const record = account || registration || dummyRecord;
       let candidateHash;
       try {
         candidateHash = await passwordHash(password, record.salt);
@@ -177,7 +179,7 @@ export async function createAuthFeature({ logger, access }) {
         throw error;
       }
       const validPassword = timingSafeEqual(candidateHash, record.hash);
-      if (!account || !validPassword) {
+      if ((!account && !registration) || !validPassword) {
         const now = Date.now();
         const currentFailure = rateLimitFor(ip);
         failures.set(ip, currentFailure ? { ...currentFailure, attempts: currentFailure.attempts + 1 } : { startedAt: now, attempts: 1 });
@@ -187,6 +189,12 @@ export async function createAuthFeature({ logger, access }) {
       }
 
       failures.delete(ip);
+      if (registration) {
+        logAuthEvent("login_registration_status", request, { username: normalizedUsername, status: registration.status });
+        sendJson(response, 403, registration.status === "pending" ? { error: "account_pending" } :
+          { error: "account_rejected", reason: registration.rejectionReason });
+        return true;
+      }
       logAuthEvent("login_success", request, { username: account.user.username, role: account.user.role });
       if (currentSession) sessions.delete(currentSession.key);
       const sessionToken = newToken();
@@ -249,6 +257,7 @@ export async function createAuthFeature({ logger, access }) {
     logAuthEvent,
     hasAccountIdentity,
     addApprovedEmployee,
+    setRegistrationLookup: lookup => { registrationLookup = lookup; },
     hasPermission: (current, code) => current.session.user.permissions.includes(code),
     listUsers: () => [...accounts.values()].map(account => ({ ...account.user, permissions: [...account.user.permissions] })),
     dispose: () => clearInterval(cleanup)

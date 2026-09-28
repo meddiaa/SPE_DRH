@@ -6,6 +6,7 @@ import { employeeDashboard, requestForm, myRequests, myDocuments, profile } from
 import { hrDashboard, queue } from "./features/hr/views.js";
 import { requestDetail } from "./features/documents/views.js";
 import { adminDashboard, accountRequests, accountRequestDetail, documentCatalog } from "./features/admin/views.js";
+import { leaveTypes } from "./features/admin/leave-views.js";
 import { login, registrationForm, registrationSubmitted } from "./features/auth/views.js";
 import { usersPage } from "./features/access/views.js";
 import { canPage } from "./app/access.js";
@@ -13,13 +14,13 @@ import { canPage } from "./app/access.js";
 const nav = {
   employee: ["dashboard", "newRequest", "myRequests", "myDocuments", "profile", "help"],
   hr: ["dashboard", "requests", "employees", "documents", "leave", "careers", "payroll", "history"],
-  admin: ["dashboard", "accountRequests", "users", "documentCatalog", "history", "help"]
+  admin: ["dashboard", "accountRequests", "users", "documentCatalog", "leaveTypes", "history", "help"]
 };
 
 function content(s) {
   if (s.loading) return `<div class="login-layout">${card(`<p role="status">${t(s.lang, "checkingSession")}</p>`, "login-card")}</div>`;
   if (!s.signedIn) {
-    if (s.page === "register") return registrationForm(s);
+    if (s.page === "register") return login(s) + registrationForm(s);
     if (s.page === "registrationSubmitted") return registrationSubmitted(s);
     if (s.page === "help") return pageHeading(t(s.lang, "help")) + card(`<p>${t(s.lang, "assistanceText")}</p>${button(t(s.lang, "signIn"), "login", "secondary")}`);
     return login(s);
@@ -39,6 +40,7 @@ function content(s) {
   if (s.role === "admin" && s.page === "dashboard") return adminDashboard(s);
   if (s.role === "admin" && s.page === "users") return usersPage(s);
   if (s.role === "admin" && s.page === "documentCatalog") return documentCatalog(s);
+  if (s.role === "admin" && s.page === "leaveTypes") return leaveTypes(s);
   if (s.role === "admin" && s.page === "accountRequests") return accountRequests(s);
   if (s.role === "admin" && s.page === "accountRequestDetail") return accountRequestDetail(s);
   if (s.page === "help") return pageHeading(t(s.lang, "help")) + card(`<p>${t(s.lang, "assistanceText")}</p>`);
@@ -56,7 +58,7 @@ export function render(s) {
       </div>
       ${s.signedIn ? `<nav class="nav-band" aria-label="${t(s.lang, "menu")}"><button class="nav-toggle" type="button" data-action="menu" aria-expanded="${s.menuOpen}">${t(s.lang, "menu")}</button><div class="nav-inner ${s.menuOpen ? "is-open" : ""}">${links}</div></nav>` : ""}
     </header>
-    <main class="main-shell ${s.loading || (!s.signedIn && ["login", "registrationSubmitted"].includes(s.page)) ? "main-shell--login" : ""}" id="main">${content(s)}</main>
+    <main class="main-shell ${s.loading || (!s.signedIn && ["login", "register", "registrationSubmitted"].includes(s.page)) ? "main-shell--login" : ""}" id="main">${content(s)}</main>
     <footer class="footer"><div class="footer-inner"><span>© 2026 ${t(s.lang, "ministry")} · ${t(s.lang, "footerDemo")}</span><div class="footer-links"><button type="button" class="text-button" data-action="help">${t(s.lang, "help")}</button><span>${t(s.lang, "privacy")}</span><span>${t(s.lang, "accessibility")}</span><a href="https://www.oilmines.gov.dz/" target="_blank" rel="noopener noreferrer">${t(s.lang, "publicSite")}</a></div></div></footer>
     ${s.toast ? `<div class="toast" role="status">${t(s.lang, s.toast)}</div>` : ""}
   </div>`;
