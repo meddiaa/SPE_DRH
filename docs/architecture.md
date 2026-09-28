@@ -6,7 +6,7 @@ The project uses Node.js and browser JavaScript without a framework or build ste
 | --- | --- |
 | `src/main.js` | Browser entry point, page navigation, and delegated DOM events. |
 | `src/app/state.js` | Temporary page state and the pages allowed for each role in the UI. Server routes enforce actual access. |
-| `src/app/access.js`, `src/features/access/` | UI permission checks and the admin access-management screen/API client. |
+| `src/app/access.js`, `src/features/access/` | UI permission checks and the admin account-management screen/API client. |
 | `src/api/request.js` | Same-origin, no-store API request defaults and JSON response parsing. |
 | `src/features/auth/` | Login/session/logout API, controller, and login view. |
 | `src/features/registration/` | Account application API and browser controller. |
@@ -16,7 +16,7 @@ The project uses Node.js and browser JavaScript without a framework or build ste
 | `src/demo/data.js` | Fictional records and document actions only. Never use them as real employee data. |
 | `server/server.mjs` | Node server composition and development-only startup checks. |
 | `server/features/` | Authentication and account-request HTTP handlers with per-server state. |
-| `server/features/access.mjs` | Fixed permission catalog, in-memory roles, and protected role/account-list endpoints. |
+| `server/features/access.mjs` | Three fixed roles with server permissions and the protected account-list endpoint. |
 | `server/lib/` | Shared HTTP validation, security headers, cookies, tokens, and password hashing. |
 | `server/static.mjs` | Role-gated pages and the explicit public-file allowlist. Server modules and database files are not public. |
 | `database/reference/BDD.sql` | Versioned copy of the original SQL sketch; not connected to the prototype. |
@@ -34,4 +34,4 @@ The project uses Node.js and browser JavaScript without a framework or build ste
 
 Account requests, approved accounts, and sessions are still in memory. The three sample passwords are development-only; the server binds to loopback and refuses to start with them in production mode. A real deployment also needs persistent identity records, official HR verification, TLS, MFA, and durable audit logs.
 
-Custom roles and assignments are also in memory. The server checks permissions on the account-review, role-management, and account-list APIs. Document, employee-record, and history modules are still browser demonstrations; their UI permissions are not a substitute for server authorization when those APIs are built.
+The server checks permissions on the account-review and account-list APIs. Role choices are limited to Employee, RH, and Administration. Document, employee-record, and history modules are still browser demonstrations; their UI permissions are not a substitute for server authorization when those APIs are built.

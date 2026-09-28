@@ -12,16 +12,11 @@ export function createAuthController({ state, draw, go, flash, onAdminSession })
     state.csrfToken = null;
     state.requests = [];
     state.registrationRequests = [];
-    state.accessRoles = [];
-    state.permissionCatalog = [];
     state.accessUsers = [];
     state.accessError = "";
     state.accessLoading = false;
     state.selectedApprovalRoleId = "";
     state.registrationRoleError = false;
-    state.roleDraftName = "";
-    state.roleDraftPermissions = [];
-    state.roleWorkspace = "employee";
     state.registrationLoading = false;
     state.selectedId = null;
     state.selectedRegistrationId = null;

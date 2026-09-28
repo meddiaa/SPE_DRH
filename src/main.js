@@ -12,11 +12,11 @@ const app = document.getElementById("app");
 let toastTimer;
 const auth = createAuthController({ state, draw, go, flash, onAdminSession: () => {
   void registration.loadRegistrationRequests();
-  void access.loadAccess();
+  void access.loadUsers();
 } });
 const registration = createRegistrationController({
   state, draw, go, clearSession: auth.clearSession, refreshGuestToken: auth.refreshGuestToken,
-  onReviewComplete: () => access.loadAccess()
+  onReviewComplete: () => access.loadUsers()
 });
 const documents = createDocumentController({ state, flash });
 const access = createAccessController({ state, draw });
@@ -76,7 +76,7 @@ app.addEventListener("click", event => {
   } else if (action === "account-requests") {
     go("accountRequests");
   } else if (action === "reload-access") {
-    void access.loadAccess();
+    void access.loadUsers();
   } else if (action === "reload-account-requests") {
     void registration.loadRegistrationRequests();
   } else if (action === "open-account-request") {
@@ -178,16 +178,6 @@ app.addEventListener("change", event => {
   } else if (event.target.id === "queue-status") {
     state.filter = event.target.value;
     document.getElementById("queue-results").innerHTML = queueResults(state);
-  } else if (event.target.id === "role-workspace") {
-    state.roleDraftName = app.querySelector("#role-name")?.value || "";
-    state.roleWorkspace = event.target.value;
-    state.roleDraftPermissions = [];
-    draw();
-  } else if (event.target.name === "permission") {
-    const selected = new Set(state.roleDraftPermissions);
-    if (event.target.checked) selected.add(event.target.value);
-    else selected.delete(event.target.value);
-    state.roleDraftPermissions = [...selected];
   } else if (event.target.id === "account-role") {
     state.selectedApprovalRoleId = event.target.value;
     state.registrationRoleError = false;
@@ -195,11 +185,6 @@ app.addEventListener("change", event => {
 });
 
 app.addEventListener("submit", async event => {
-  if (event.target.id === "role-form") {
-    event.preventDefault();
-    await access.submitRole(event.target);
-    return;
-  }
   if (event.target.id === "registration-form") {
     event.preventDefault();
     await registration.submitAccountRequest(event.target);
@@ -216,8 +201,6 @@ app.addEventListener("input", event => {
     document.getElementById("queue-results").innerHTML = queueResults(state);
   } else if (event.target.id === "reject-reason") {
     state.rejectReason = event.target.value;
-  } else if (event.target.id === "role-name") {
-    state.roleDraftName = event.target.value;
   }
 });
 

@@ -8,8 +8,7 @@ export const state = {
   registrationRequests: [], registrationLoading: false, selectedRegistrationId: null,
   registrationConfirmAction: null, registrationVerificationError: false,
   selectedApprovalRoleId: "", registrationRoleError: false,
-  accessRoles: [], permissionCatalog: [], accessUsers: [], accessLoading: false,
-  accessBusy: false, accessError: "", roleDraftName: "", roleDraftPermissions: [], roleWorkspace: "employee",
+  accessUsers: [], accessLoading: false, accessError: "",
   authEpoch: 0, registrationLoadVersion: 0
 };
 

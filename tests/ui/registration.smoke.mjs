@@ -3,14 +3,10 @@ import assert from "node:assert/strict";
 let sessionUser = null;
 let path = "/";
 let verified = false;
-let selectedRole = "employee";
+let selectedRole = "";
 const applications = [];
-const roles = [
-  { id: "employee", name: "Employé", workspace: "employee", permissions: ["requests.create", "requests.view_own", "documents.view_own"], builtIn: true },
-  { id: "admin", name: "Administrateur", workspace: "admin", permissions: ["accounts.review", "roles.manage", "users.view", "audit.view"], builtIn: true }
-];
 const accounts = new Map([
-  ["admin", { password: "test-only", user: { id: "admin", username: "admin", role: "admin", roleId: "admin", permissions: roles[1].permissions, displayName: "Administrator" } }]
+  ["admin", { password: "test-only", user: { id: "admin", username: "admin", role: "admin", roleId: "admin", permissions: ["accounts.review", "users.view", "audit.view"], displayName: "Administrator" } }]
 ]);
 const makeResponse = (status, body = null) => ({
   status, ok: status >= 200 && status < 300,
@@ -35,32 +31,18 @@ globalThis.fetch = async (url, options = {}) => {
     assert.ok(!JSON.stringify(requests).includes("strong-password-123"));
     return makeResponse(200, { requests });
   }
-  if (url === "/api/admin/access") return makeResponse(200, { roles, permissions: [
-    { code: "requests.create", workspace: "employee" },
-    { code: "requests.view_own", workspace: "employee" },
-    { code: "documents.view_own", workspace: "employee" },
-    { code: "accounts.review", workspace: "admin" }
-  ] });
   if (url === "/api/admin/users") return makeResponse(200, { users: [...accounts.values()].map(item => item.user) });
-  if (url === "/api/admin/roles") {
-    assert.equal(options.headers["X-CSRF-Token"], "session-csrf");
-    const body = JSON.parse(options.body);
-    assert.deepEqual(body, { name: "Employé lecture", workspace: "employee", permissions: ["requests.view_own"] });
-    const role = { ...body, id: "role-test-employee", builtIn: false };
-    roles.push(role);
-    return makeResponse(201, { role });
-  }
   if (url === "/api/admin/registration-requests/opaque-application-id/approve") {
     assert.equal(sessionUser?.role, "admin");
     assert.equal(options.headers["X-CSRF-Token"], "session-csrf");
-    assert.deepEqual(JSON.parse(options.body), { verifiedAgainstHrRecord: true, roleId: "role-test-employee" });
+    assert.deepEqual(JSON.parse(options.body), { verifiedAgainstHrRecord: true, roleId: "employee" });
     const application = applications[0];
     application.status = "approved";
     accounts.set(application.email, {
       password: application.password,
       user: {
-        id: "new-employee", username: application.email, role: "employee", roleId: "role-test-employee",
-        permissions: ["requests.view_own"],
+        id: "new-employee", username: application.email, role: "employee", roleId: "employee",
+        permissions: ["requests.create", "requests.view_own", "documents.view_own"],
         displayName: `${application.firstName} ${application.lastName}`,
         employeeNumber: application.employeeNumber
       }
@@ -150,17 +132,13 @@ assert.equal(path, "/admin");
 click("account-requests");
 contains("Nadia");
 click("navigate", { page: "access" });
-contains("Gestion des accès");
+contains("Gestion des comptes");
+assert.ok(!app.innerHTML.includes('id="role-form"'));
 click("language", { lang: "en" });
-contains("Access management");
+contains("Account management");
 click("language", { lang: "ar" });
-contains("إدارة الصلاحيات");
+contains("إدارة الحسابات");
 click("language", { lang: "fr" });
-await submit({ id: "role-form", elements: { roleName: { value: "Employé lecture" }, workspace: { value: "employee" } },
-  querySelectorAll: () => [{ value: "requests.view_own" }] });
-await flush();
-contains("Employé lecture");
-selectedRole = "role-test-employee";
 click("account-requests");
 click("language", { lang: "ar" });
 contains("طلبات الحسابات");
@@ -168,6 +146,12 @@ click("language", { lang: "fr" });
 click("open-account-request", { id: "opaque-application-id" });
 contains("EMP-00888");
 click("show-approve-account");
+contains('<option value="employee"');
+contains('<option value="hr"');
+contains('<option value="admin"');
+click("confirm-approve-account");
+contains("Choisissez un rôle avant");
+selectedRole = "employee";
 click("confirm-approve-account");
 contains("Confirmez la vérification");
 verified = true;
@@ -180,9 +164,7 @@ await flush();
 await submit(form("login-form", { username: "nadia.test@example.com", password: "strong-password-123" }));
 assert.equal(path, "/employee");
 contains("Bonjour, Nadia Test");
-assert.ok(!app.innerHTML.includes('data-action="new-request"'));
-click("new-request");
-contains("Bonjour, Nadia Test");
+assert.ok(app.innerHTML.includes('data-action="new-request"'));
 click("my-requests");
 assert.ok(!app.innerHTML.includes("DEM-001043"));
 click("navigate", { page: "profile" });

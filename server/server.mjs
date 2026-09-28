@@ -27,7 +27,7 @@ export async function createPortalServer({
   const access = createAccessStore();
   const auth = await createAuthFeature({ logger, access });
   const registration = createRegistrationFeature(auth, access);
-  const handleAccess = createAccessHandler(auth, access);
+  const handleAccess = createAccessHandler(auth);
   const serveStatic = createStaticHandler(root, auth.getSession);
 
   const route = async (request, response) => {

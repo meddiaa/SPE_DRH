@@ -1,5 +1,5 @@
 import { getSession } from "../auth/api.js";
-import { hasPermission } from "../../app/access.js";
+import { assignableRoles, hasPermission } from "../../app/access.js";
 import { submitRegistration, getRegistrationRequests, reviewRegistration } from "./api.js";
 
 export function createRegistrationController({ state, draw, go, clearSession, refreshGuestToken, onReviewComplete }) {
@@ -97,7 +97,7 @@ export function createRegistrationController({ state, draw, go, clearSession, re
   async function reviewAccount(decision) {
     if (state.registrationBusy || !state.signedIn || !hasPermission(state, "accounts.review") ||
         !state.selectedRegistrationId || !["approve", "reject"].includes(decision)) return;
-    if (decision === "approve" && !state.accessRoles.some(role => role.id === state.selectedApprovalRoleId)) {
+    if (decision === "approve" && !assignableRoles.includes(state.selectedApprovalRoleId)) {
       state.registrationRoleError = true;
       draw();
       return;
