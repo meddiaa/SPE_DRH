@@ -73,6 +73,10 @@ globalThis.fetch = async (url, options = {}) => {
 };
 
 const listeners = {};
+const resultNodes = new Map([
+  ["account-request-results", { innerHTML: "" }],
+  ["user-results", { innerHTML: "" }]
+]);
 const app = {
   innerHTML: "",
   addEventListener(type, handler) { listeners[type] = handler; },
@@ -85,7 +89,7 @@ const app = {
 globalThis.document = {
   documentElement: { lang: "", dir: "" },
   title: "",
-  getElementById(id) { return id === "app" ? app : { innerHTML: "" }; }
+  getElementById(id) { return id === "app" ? app : resultNodes.get(id) || { innerHTML: "" }; }
 };
 globalThis.window = {
   scrollTo() {},
@@ -131,13 +135,33 @@ await flush();
 assert.equal(path, "/admin");
 click("account-requests");
 contains("Nadia");
-click("navigate", { page: "access" });
-contains("Gestion des comptes");
+assert.ok(app.innerHTML.includes('data-page="accountRequests" aria-current="page"'));
+assert.ok(app.innerHTML.includes('data-page="users"'));
+assert.ok(!app.innerHTML.includes('data-page="access"'));
+listeners.change({ target: { id: "account-request-status", value: "approved" } });
+assert.ok(!resultNodes.get("account-request-results").innerHTML.includes("Nadia"));
+listeners.change({ target: { id: "account-request-status", value: "pending" } });
+assert.ok(resultNodes.get("account-request-results").innerHTML.includes("Nadia"));
+listeners.input({ target: { id: "account-request-search", value: "nomatch" } });
+assert.ok(!resultNodes.get("account-request-results").innerHTML.includes("Nadia"));
+listeners.input({ target: { id: "account-request-search", value: "NÁDIA" } });
+assert.ok(resultNodes.get("account-request-results").innerHTML.includes("Nadia"));
+click("navigate", { page: "users" });
+contains("Utilisateurs");
+assert.ok(app.innerHTML.includes('data-page="users" aria-current="page"'));
 assert.ok(!app.innerHTML.includes('id="role-form"'));
+listeners.change({ target: { id: "user-role", value: "employee" } });
+assert.ok(!resultNodes.get("user-results").innerHTML.includes("Administrator"));
+listeners.change({ target: { id: "user-role", value: "admin" } });
+assert.ok(resultNodes.get("user-results").innerHTML.includes("Administrator"));
+listeners.input({ target: { id: "user-search", value: "nomatch" } });
+assert.ok(!resultNodes.get("user-results").innerHTML.includes("Administrator"));
+listeners.input({ target: { id: "user-search", value: "ADMIN" } });
+assert.ok(resultNodes.get("user-results").innerHTML.includes("Administrator"));
 click("language", { lang: "en" });
-contains("Account management");
+contains("Users");
 click("language", { lang: "ar" });
-contains("إدارة الحسابات");
+contains("المستخدمون");
 click("language", { lang: "fr" });
 click("account-requests");
 click("language", { lang: "ar" });
@@ -145,6 +169,7 @@ contains("طلبات الحسابات");
 click("language", { lang: "fr" });
 click("open-account-request", { id: "opaque-application-id" });
 contains("EMP-00888");
+assert.ok(app.innerHTML.includes('data-page="accountRequests" aria-current="page"'));
 click("show-approve-account");
 contains('<option value="employee"');
 contains('<option value="hr"');

@@ -12,6 +12,10 @@ export function createAuthController({ state, draw, go, flash, onAdminSession })
     state.csrfToken = null;
     state.requests = [];
     state.registrationRequests = [];
+    state.accountRequestSearch = "";
+    state.accountRequestStatus = "all";
+    state.userSearch = "";
+    state.userRole = "all";
     state.accessUsers = [];
     state.accessError = "";
     state.accessLoading = false;

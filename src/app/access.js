@@ -8,9 +8,8 @@ export function canPage(state, page) {
     requests: "requests.view", employees: "employees.view", documents: "documents.issue",
     leave: "employees.manage", careers: "employees.manage", payroll: "employees.manage",
     history: state.role === "admin" ? "audit.view" : "history.view",
-    accountRequests: "accounts.review", accountRequestDetail: "accounts.review"
+    accountRequests: "accounts.review", accountRequestDetail: "accounts.review", users: "users.view"
   };
   if (page === "detail") return hasPermission(state, state.role === "hr" ? "requests.view" : "requests.view_own");
-  if (page === "access") return ["accounts.review", "users.view"].some(code => hasPermission(state, code));
   return !!permissions[page] && hasPermission(state, permissions[page]);
 }

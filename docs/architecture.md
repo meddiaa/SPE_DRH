@@ -6,13 +6,13 @@ The project uses Node.js and browser JavaScript without a framework or build ste
 | --- | --- |
 | `src/main.js` | Browser entry point, page navigation, and delegated DOM events. |
 | `src/app/state.js` | Temporary page state and the pages allowed for each role in the UI. Server routes enforce actual access. |
-| `src/app/access.js`, `src/features/access/` | UI permission checks and the admin account-management screen/API client. |
+| `src/app/access.js`, `src/features/access/` | UI permission checks and the admin users page/API client. Account requests are in `src/features/admin/`. |
 | `src/api/request.js` | Same-origin, no-store API request defaults and JSON response parsing. |
 | `src/features/auth/` | Login/session/logout API, controller, and login view. |
 | `src/features/registration/` | Account application API and browser controller. |
 | `src/features/admin/`, `employee/`, `hr/`, `documents/` | Screens and prototype actions for each work area. |
 | `src/ui/` | Shared HTML components and escaping for values shown in pages. |
-| `src/shared/i18n.js` | French, English, and Arabic text and date formatting. |
+| `src/shared/i18n.js`, `src/shared/search.js` | French, English, and Arabic text, date formatting, and shared local search matching. |
 | `src/demo/data.js` | Fictional records and document actions only. Never use them as real employee data. |
 | `server/server.mjs` | Node server composition and development-only startup checks. |
 | `server/features/` | Authentication and account-request HTTP handlers with per-server state. |

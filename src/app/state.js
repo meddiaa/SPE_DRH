@@ -8,6 +8,8 @@ export const state = {
   registrationRequests: [], registrationLoading: false, selectedRegistrationId: null,
   registrationConfirmAction: null, registrationVerificationError: false,
   selectedApprovalRoleId: "", registrationRoleError: false,
+  accountRequestSearch: "", accountRequestStatus: "all",
+  userSearch: "", userRole: "all",
   accessUsers: [], accessLoading: false, accessError: "",
   authEpoch: 0, registrationLoadVersion: 0
 };
@@ -15,5 +17,5 @@ export const state = {
 export const rolePages = {
   employee: new Set(["dashboard", "newRequest", "myRequests", "myDocuments", "profile", "help", "detail"]),
   hr: new Set(["dashboard", "requests", "employees", "documents", "leave", "careers", "payroll", "history", "help", "detail"]),
-  admin: new Set(["dashboard", "access", "accountRequests", "accountRequestDetail", "history", "help"])
+  admin: new Set(["dashboard", "accountRequests", "accountRequestDetail", "users", "history", "help"])
 };

@@ -1,26 +1,23 @@
 import { t } from "../../shared/i18n.js";
 import { h, button, pageHeading, card, stat, pill, format, detailGrid } from "../../ui/components.js";
 import { assignableRoles, hasPermission } from "../../app/access.js";
+import { matchesSearch } from "../../shared/search.js";
 
 export function adminDashboard(s) {
   const pendingCount = !hasPermission(s, "accounts.review") ? "—" : s.registrationLoading ? "…" : s.registrationRequests.filter(r => r.status === "pending").length;
   const accountCount = !hasPermission(s, "users.view") ? "—" : s.accessLoading ? "…" : s.accessUsers.length;
   return pageHeading(t(s.lang, "dashboard"), t(s.lang, "sampleModuleText")) +
-    `<div class="stat-grid">${stat(pendingCount, t(s.lang, "accountRequests"), "red", hasPermission(s, "accounts.review") ? "account-requests" : "")}${stat(accountCount, t(s.lang, "users"), "blue", hasPermission(s, "users.view") ? "access" : "")}${stat(s.requests.reduce((n, r) => n + r.history.length, 0), t(s.lang, "history"), "neutral", hasPermission(s, "audit.view") ? "history" : "")}</div>` +
-    (hasPermission(s, "accounts.review") || hasPermission(s, "users.view") ? card(`<h2 class="section-title">${t(s.lang, "access")}</h2><p>${t(s.lang, "accessIntro")}</p>${button(t(s.lang, "access"), "access", "secondary")}`) : "");
+    `<div class="stat-grid">${stat(pendingCount, t(s.lang, "accountRequests"), "red", hasPermission(s, "accounts.review") ? "account-requests" : "")}${stat(accountCount, t(s.lang, "users"), "blue", hasPermission(s, "users.view") ? "users" : "")}${stat(s.requests.reduce((n, r) => n + r.history.length, 0), t(s.lang, "history"), "neutral", hasPermission(s, "audit.view") ? "history" : "")}</div>`;
 }
 
-export function accountRequests(s) {
-  let content;
-  if (s.registrationLoading) {
-    content = `<p role="status">${t(s.lang, "checkingSession")}</p>`;
-  } else if (s.registrationError) {
-    content = `<p class="form-error" role="alert">${t(s.lang, s.registrationError)}</p>${button(t(s.lang, "reload"), "reload-account-requests", "secondary")}`;
-  } else if (!s.registrationRequests.length) {
-    content = `<div class="empty-state">${t(s.lang, "noAccountRequests")}</div>`;
-  } else {
-    const items = [...s.registrationRequests].sort((a, b) => new Date(b.submittedAt) - new Date(a.submittedAt));
-    content = `<div class="table-wrap"><table><thead><tr>${["applicant", "employeeNumber", "email", "receivedOn", "status", "action"].map(k => `<th scope="col">${t(s.lang, k)}</th>`).join("")}</tr></thead><tbody>${items.map(r => `<tr>
+export function accountRequestResults(s) {
+  if (!s.registrationRequests.length) return `<div class="empty-state" role="status">${t(s.lang, "noAccountRequests")}</div>`;
+  const items = s.registrationRequests.filter(r =>
+    (s.accountRequestStatus === "all" || r.status === s.accountRequestStatus) &&
+    matchesSearch(s.accountRequestSearch, r.firstName, r.lastName, `${r.firstName} ${r.lastName}`, r.employeeNumber, r.email))
+    .sort((a, b) => new Date(b.submittedAt) - new Date(a.submittedAt));
+  if (!items.length) return `<div class="empty-state" role="status">${t(s.lang, "noMatchingAccountRequests")}</div>`;
+  return `<p class="filter-count" role="status">${t(s.lang, "resultCount").replace("{count}", items.length)}</p><div class="table-wrap"><table><thead><tr>${["applicant", "employeeNumber", "email", "receivedOn", "status", "action"].map(k => `<th scope="col">${t(s.lang, k)}</th>`).join("")}</tr></thead><tbody>${items.map(r => `<tr>
       <td data-label="${t(s.lang, "applicant")}">${h(r.firstName)} ${h(r.lastName)}</td>
       <td data-label="${t(s.lang, "employeeNumber")}">${h(r.employeeNumber)}</td>
       <td data-label="${t(s.lang, "email")}">${h(r.email)}</td>
@@ -28,7 +25,12 @@ export function accountRequests(s) {
       <td data-label="${t(s.lang, "status")}">${pill(r.status, s.lang)}</td>
       <td data-label="${t(s.lang, "action")}"><button type="button" class="text-button" data-action="open-account-request" data-id="${h(r.requestId)}">${t(s.lang, "reviewApplication")}</button></td>
     </tr>`).join("")}</tbody></table></div>`;
-  }
+}
+
+export function accountRequests(s) {
+  const content = s.registrationLoading ? `<p role="status">${t(s.lang, "checkingSession")}</p>` :
+    s.registrationError ? `<p class="form-error" role="alert">${t(s.lang, s.registrationError)}</p>${button(t(s.lang, "reload"), "reload-account-requests", "secondary")}` :
+    `<div class="filters"><div class="field field--search"><label for="account-request-search">${t(s.lang, "search")}</label><input class="filter-input" id="account-request-search" type="search" value="${h(s.accountRequestSearch)}" placeholder="${t(s.lang, "accountSearchHint")}"></div><div class="field"><label for="account-request-status">${t(s.lang, "status")}</label><select id="account-request-status" class="filter-input">${["all", "pending", "approved", "rejected"].map(key => `<option value="${key}" ${s.accountRequestStatus === key ? "selected" : ""}>${t(s.lang, key === "all" ? "allStatuses" : key === "pending" ? "pendingReview" : key)}</option>`).join("")}</select></div></div><div id="account-request-results">${accountRequestResults(s)}</div>`;
   return pageHeading(t(s.lang, "accountRequests"), t(s.lang, "accountRequestsIntro"), button(t(s.lang, "reload"), "reload-account-requests", "secondary")) + card(content);
 }
 

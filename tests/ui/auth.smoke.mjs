@@ -111,7 +111,8 @@ await signOut();
 
 await signIn("admin");
 assert.equal(pathname, "/admin");
-contains("Gestion des comptes");
+contains("Demandes de comptes");
+contains("Utilisateurs");
 click("history");
 contains("Demande déposée");
 click("language", { lang: "ar" });

@@ -7,6 +7,8 @@ import { createAuthController } from "./features/auth/controller.js";
 import { createRegistrationController } from "./features/registration/controller.js";
 import { createDocumentController } from "./features/documents/controller.js";
 import { createAccessController } from "./features/access/controller.js";
+import { accountRequestResults } from "./features/admin/views.js";
+import { userResults } from "./features/access/views.js";
 
 const app = document.getElementById("app");
 let toastTimer;
@@ -75,7 +77,7 @@ app.addEventListener("click", event => {
     go("login");
   } else if (action === "account-requests") {
     go("accountRequests");
-  } else if (action === "reload-access") {
+  } else if (action === "reload-users") {
     void access.loadUsers();
   } else if (action === "reload-account-requests") {
     void registration.loadRegistrationRequests();
@@ -108,7 +110,7 @@ app.addEventListener("click", event => {
     } else void registration.reviewAccount("approve");
   } else if (action === "confirm-reject-account") {
     void registration.reviewAccount("reject");
-  } else if (["dashboard", "access", "requests", "my-requests", "my-documents", "new-request", "help", "history"].includes(action)) {
+  } else if (["dashboard", "users", "requests", "my-requests", "my-documents", "new-request", "help", "history"].includes(action)) {
     const destinations = {
       "my-requests": "myRequests", "my-documents": "myDocuments", "new-request": "newRequest"
     };
@@ -181,6 +183,12 @@ app.addEventListener("change", event => {
   } else if (event.target.id === "account-role") {
     state.selectedApprovalRoleId = event.target.value;
     state.registrationRoleError = false;
+  } else if (event.target.id === "account-request-status") {
+    state.accountRequestStatus = event.target.value;
+    document.getElementById("account-request-results").innerHTML = accountRequestResults(state);
+  } else if (event.target.id === "user-role") {
+    state.userRole = event.target.value;
+    document.getElementById("user-results").innerHTML = userResults(state);
   }
 });
 
@@ -199,6 +207,12 @@ app.addEventListener("input", event => {
   if (event.target.id === "queue-search") {
     state.search = event.target.value;
     document.getElementById("queue-results").innerHTML = queueResults(state);
+  } else if (event.target.id === "account-request-search") {
+    state.accountRequestSearch = event.target.value;
+    document.getElementById("account-request-results").innerHTML = accountRequestResults(state);
+  } else if (event.target.id === "user-search") {
+    state.userSearch = event.target.value;
+    document.getElementById("user-results").innerHTML = userResults(state);
   } else if (event.target.id === "reject-reason") {
     state.rejectReason = event.target.value;
   }

@@ -7,13 +7,13 @@ import { hrDashboard, queue } from "./features/hr/views.js";
 import { requestDetail } from "./features/documents/views.js";
 import { adminDashboard, accountRequests, accountRequestDetail } from "./features/admin/views.js";
 import { login, registrationForm, registrationSubmitted } from "./features/auth/views.js";
-import { accessDashboard } from "./features/access/views.js";
+import { usersPage } from "./features/access/views.js";
 import { canPage } from "./app/access.js";
 
 const nav = {
   employee: ["dashboard", "newRequest", "myRequests", "myDocuments", "profile", "help"],
   hr: ["dashboard", "requests", "employees", "documents", "leave", "careers", "payroll", "history"],
-  admin: ["dashboard", "access", "history", "help"]
+  admin: ["dashboard", "accountRequests", "users", "history", "help"]
 };
 
 function content(s) {
@@ -37,7 +37,7 @@ function content(s) {
     if (s.page === "requests") return queue(s);
   }
   if (s.role === "admin" && s.page === "dashboard") return adminDashboard(s);
-  if (s.role === "admin" && s.page === "access") return accessDashboard(s);
+  if (s.role === "admin" && s.page === "users") return usersPage(s);
   if (s.role === "admin" && s.page === "accountRequests") return accountRequests(s);
   if (s.role === "admin" && s.page === "accountRequestDetail") return accountRequestDetail(s);
   if (s.page === "help") return pageHeading(t(s.lang, "help")) + card(`<p>${t(s.lang, "assistanceText")}</p>`);
@@ -45,7 +45,8 @@ function content(s) {
 }
 
 export function render(s) {
-  const links = s.signedIn ? nav[s.role].filter(key => canPage(s, key)).map(key => `<button type="button" class="nav-link" data-action="navigate" data-page="${key}" ${s.page === key ? 'aria-current="page"' : ""}>${t(s.lang, key)}</button>`).join("") : "";
+  const currentNavPage = s.page === "accountRequestDetail" ? "accountRequests" : s.page;
+  const links = s.signedIn ? nav[s.role].filter(key => canPage(s, key)).map(key => `<button type="button" class="nav-link" data-action="navigate" data-page="${key}" ${currentNavPage === key ? 'aria-current="page"' : ""}>${t(s.lang, key)}</button>`).join("") : "";
   return `<div class="app-frame">
     <header>
       <div class="identity-band">
