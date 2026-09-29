@@ -60,6 +60,11 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.registrationLoading = false;
     state.selectedId = null;
     state.selectedRegistrationId = null;
+    state.careerSearch = "";
+    state.careerSelectedEmployeeId = null;
+    state.payrollSearch = "";
+    state.payrollPeriod = "2026-08";
+    state.payrollSelectedRecordId = null;
     state.page = "login";
     window.history.replaceState(null, "", "/");
   }

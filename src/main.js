@@ -1,6 +1,7 @@
 import { t } from "./shared/i18n.js";
 import { people } from "./demo/data.js";
 import { render, queueResults } from "./views.js";
+import { careerResults, payrollResults, normalizePayrollPeriod } from "./features/hr/views.js";
 import { state, rolePages } from "./app/state.js";
 import { canPage, hasPermission } from "./app/access.js";
 import { createAuthController } from "./features/auth/controller.js";
@@ -56,6 +57,8 @@ function draw(focusHeading = false) {
 function go(page) {
   if (state.signedIn && (!rolePages[state.role].has(page) || !canPage(state, page))) return;
   if (!state.signedIn && !["login", "help", "register", "registrationSubmitted"].includes(page)) return;
+  state.careerSelectedEmployeeId = null;
+  state.payrollSelectedRecordId = null;
   state.page = page;
   state.menuOpen = false;
   state.formError = false;
@@ -145,6 +148,22 @@ app.addEventListener("click", event => {
     draw();
   } else if (action === "navigate") {
     go(target.dataset.page);
+  } else if (action === "career-open") {
+    if (!state.signedIn || state.role !== "hr" || state.page !== "careers" || !canPage(state, "careers") || !/^emp-\d{5}$/u.test(target.dataset.employeeId || "")) return;
+    state.careerSelectedEmployeeId = target.dataset.employeeId;
+    draw(true);
+  } else if (action === "career-back") {
+    if (!state.signedIn || state.role !== "hr" || state.page !== "careers" || !canPage(state, "careers")) return;
+    state.careerSelectedEmployeeId = null;
+    draw(true);
+  } else if (action === "payroll-open") {
+    if (!state.signedIn || state.role !== "hr" || state.page !== "payroll" || !canPage(state, "payroll") || !/^payroll-\d{4}-\d{2}-\d{2}$/u.test(target.dataset.recordId || "")) return;
+    state.payrollSelectedRecordId = target.dataset.recordId;
+    draw(true);
+  } else if (action === "payroll-back") {
+    if (!state.signedIn || state.role !== "hr" || state.page !== "payroll" || !canPage(state, "payroll")) return;
+    state.payrollSelectedRecordId = null;
+    draw(true);
   } else if (action === "sign-out") {
     void auth.signOut();
   } else if (action === "create-account") {
@@ -363,6 +382,11 @@ app.addEventListener("change", event => {
   } else if (event.target.id === "leave-status") {
     state.leaveStatusFilter = event.target.value;
     document.getElementById("leave-results").innerHTML = leaveResults(state);
+  } else if (event.target.id === "payroll-period" && state.signedIn && state.role === "hr" && state.page === "payroll" && canPage(state, "payroll")) {
+    state.payrollPeriod = normalizePayrollPeriod(event.target.value);
+    state.payrollSelectedRecordId = null;
+    draw();
+    app.querySelector("#payroll-period")?.focus({ preventScroll: true });
   }
 });
 
@@ -405,6 +429,14 @@ app.addEventListener("input", event => {
   if (event.target.id === "queue-search") {
     state.search = event.target.value;
     document.getElementById("queue-results").innerHTML = queueResults(state);
+  } else if (event.target.id === "career-search" && state.signedIn && state.role === "hr" && state.page === "careers" && canPage(state, "careers")) {
+    state.careerSearch = event.target.value;
+    const results = app.querySelector("#career-results");
+    if (results) results.innerHTML = careerResults(state);
+  } else if (event.target.id === "payroll-search" && state.signedIn && state.role === "hr" && state.page === "payroll" && canPage(state, "payroll")) {
+    state.payrollSearch = event.target.value;
+    const results = app.querySelector("#payroll-results");
+    if (results) results.innerHTML = payrollResults(state);
   } else if (event.target.id === "account-request-search") {
     state.accountRequestSearch = event.target.value;
     document.getElementById("account-request-results").innerHTML = accountRequestResults(state);

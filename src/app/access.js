@@ -6,7 +6,7 @@ export function canPage(state, page) {
   const permissions = {
     newRequest: "requests.create", leaveRequest: "requests.create", myRequests: "requests.view_own", myDocuments: "documents.view_own",
     requests: "requests.view", employees: "employees.view", documents: "documents.issue",
-    leave: "employees.manage", careers: "employees.manage", payroll: "employees.manage",
+    leave: "employees.manage", careers: "employees.manage", payroll: "payroll.view",
     history: state.role === "admin" ? "audit.view" : "history.view",
     accountRequests: "accounts.review", accountRequestDetail: "accounts.review", users: "users.view",
     documentCatalog: "catalog.manage", leaveTypes: "leave_types.manage"

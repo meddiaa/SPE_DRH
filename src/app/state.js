@@ -24,6 +24,8 @@ export const state = {
   employeeLeaveDraft: { typeId: "", startDate: "", endDate: "", reason: "" },
   employeeLeaveRequests: [], employeeLeaveStep: 1, employeeLeaveCreatedId: null,
   employeeLeaveSubmitBusy: false, employeeLeaveError: "", employeeLeaveFlowVersion: 0,
+  careerSearch: "", careerSelectedEmployeeId: null,
+  payrollSearch: "", payrollPeriod: "2026-08", payrollSelectedRecordId: null,
   authEpoch: 0, registrationLoadVersion: 0
 };
 

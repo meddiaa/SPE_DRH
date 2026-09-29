@@ -15,7 +15,7 @@ The current data model is in `../../BDD.sql`. This brief defines the UI; it does
 
 | Reference | Visible traits to carry forward |
 | --- | --- |
-| [Public ministry page](https://www.oilmines.gov.dz/) | White institutional navigation, dark text, red active item and small red section markers, restrained white content panels on a pale gray background. The live site also presents a multilingual institutional identity and footer groups for RH information and contact. |
+| [Public ministry page](https://www.oilmines.gov.dz/) | White institutional navigation, dark text, restrained white content panels on a pale gray background, multilingual identity, and footer groups for RH information and contact. The public site's red accents are a reference only; use the portal's institutional blue for those accents. |
 | [MarkabatiDZ service form](https://markabatidz.energy.gov.dz/) | White identity header with official emblems, pale gray page background, centered white form card, short step indicator, clear labels and generous field spacing. Blue identifies the current step and forward action in the supplied screenshot. |
 
 The browser tabs, address bar, taskbar, news photography, and advertising-like content are **not** part of the portal's design. The screenshots do not show a footer, so the footer below is a proposed portal component. Color values are approximate visual matches, not official brand specifications; replace them with approved brand tokens if the ministry supplies them.
@@ -26,19 +26,21 @@ The browser tabs, address bar, taskbar, news photography, and advertising-like c
 
 | Token | Suggested value | Use |
 | --- | --- | --- |
-| Institutional red | `#E31B23` | Active main navigation, thin section markers, limited institutional accents. |
-| Action blue | `#0B70D9` | Primary form action, links, active request step, keyboard focus. |
+| Institutional blue | `#185A82` | Active navigation, hover accents, card borders and markers, dialog decoration, footer rule, and other noncritical accents. |
+| Institutional blue hover | `#124768` | Hover or pressed state for institutional blue; use a pale blue such as `#EAF3F8` behind dark text. |
+| Action blue | `#0B70D9` | Primary form buttons, links, active request step, keyboard focus. Keep it visually distinct from institutional blue. |
 | Success green | `#258A45` | Confirmed success or issued status only. |
 | Page background | `#F2F4F6` | Main application canvas. |
 | Surface | `#FFFFFF` | Header, cards, forms, tables, footer. |
 | Main text | `#1F2933` | Headings and body text. |
 | Secondary text | `#52606D` | Help text, dates, secondary metadata. |
 | Border | `#D5DCE2` | Inputs, cards, table dividers. |
-| Error | `#B42318` | Validation and rejection messages, always with text. |
+| Critical red | `#B42318` | Destructive actions, critical errors, and explicit rejection feedback only; always pair it with text. Never use red for decoration. |
 
 - Use a clean sans-serif interface font with good French and Arabic coverage. A practical pair is **Arial or Noto Sans** for French and **Noto Sans Arabic** for Arabic; use local/approved font assets if available.
 - Body text: about **16 px** with comfortable line spacing. Page titles: **28–32 px** on desktop, **24–28 px** on mobile. Section titles: **20–24 px**. Form labels: at least **14 px**, medium weight.
 - Use a small spacing scale consistently: **8, 16, 24, 32 px**. Keep card corners subtle (about **6–8 px**) and shadows faint. Avoid glossy buttons, heavy gradients, and dense dashboard tiles.
+- Use institutional blue consistently across the shell and cards. Red must not appear in ordinary navigation, section markers, language selection, routine confirmation dialogs, or the footer.
 - Use icons only alongside meaningful labels. Never make color or an icon the only indication of status or action.
 
 ## 4. Page shell
@@ -46,7 +48,7 @@ The browser tabs, address bar, taskbar, news photography, and advertising-like c
 ### Header
 
 - Use a **white institutional identity band**. On desktop, show the approved emblem/logo, the official ministry name, and a smaller `Portail des ressources humaines` title. The public site also uses multilingual Republic/ministry text; include the approved institutional wording when supplied, while keeping this portal header compact. Place the language switch and signed-in account control at the right.
-- Under it, use a **compact white navigation bar** with dark labels. The current section has a red accent or red underline, echoing the public ministry page. Keep the header much shorter than the public site's news header so work starts quickly.
+- Under it, use a **compact white navigation bar** with dark labels. Mark the current section with institutional blue and white text; use a pale blue hover state with dark blue text. Keep the header much shorter than the public site's news header so work starts quickly.
 - For signed-out pages, show only the identity, language switch, and assistance link. For signed-in pages, show role-appropriate navigation. The account menu contains `Mon profil` and `Se déconnecter`.
 - On mobile, keep the emblem and portal name visible, collapse navigation behind a labeled `Menu` button, and keep the language switch reachable.
 
@@ -59,7 +61,7 @@ The browser tabs, address bar, taskbar, news photography, and advertising-like c
 
 ### Footer
 
-- Use a **compact light footer** with a thin border or red rule above it. Include the official ministry name/copyright, `Assistance`, `Confidentialité`, `Accessibilité`, and a link to the public ministry site. The public site has larger RH and contact link groups; link to the relevant public pages instead of duplicating its full site map here.
+- Use a **compact light footer** with a thin neutral border or institutional blue rule above it. Include the official ministry name/copyright, `Assistance`, `Confidentialité`, `Accessibilité`, and a link to the public ministry site. The public site has larger RH and contact link groups; link to the relevant public pages instead of duplicating its full site map here.
 - Add approved contact details only after RH confirms them. Never place employee information or internal system details in the footer.
 - Keep the footer at the bottom of short pages without making it sticky over forms or tables.
 
@@ -126,9 +128,9 @@ Show only sections the signed-in user may actually open. A user who is both an e
 
 ## 8. Shared components and behavior
 
-- **Buttons:** one blue primary action per form; neutral outlined secondary action; red only for a destructive or institutional accent as appropriate. A disabled button includes a short explanation if the reason is not obvious. Keep targets at least about **44 px high**.
+- **Buttons:** one action-blue primary action per form; neutral outlined secondary action. Use critical red only for destructive actions such as deletion or rejection, never for a routine button. A disabled button includes a short explanation if the reason is not obvious. Keep targets at least about **44 px high**.
 - **Inputs:** visible label above every field, helpful example text where needed, clear required marker, visible focus ring, and inline errors that explain how to fix the entry. Do not use placeholder text as the only label.
-- **Status chips:** include the written status. Use blue/neutral for work in progress, green for issued, and red for rejected or errors. Keep chip shapes and wording consistent across employee and RH screens.
+- **Status chips:** include the written status. Use blue/neutral for work in progress, green for issued, and critical red only for rejected or severe error states. Keep chip shapes and wording consistent across employee and RH screens.
 - **Feedback:** after submit, approval, rejection, or issuance, show a short confirmation and the next useful link. Preserve entered data after a validation error. Provide loading and empty states.
 - **Tables:** concise headers, readable row spacing, clear sorting where offered, pagination or incremental loading for long RH lists. On narrow screens, switch to labeled summary cards instead of squeezing a wide table.
 - **Files:** show type, reference, issue date, and download action. Do not expose raw storage paths or put confidential file links in public pages.
@@ -138,7 +140,7 @@ Show only sections the signed-in user may actually open. A user who is both an e
 - Design for **desktop, tablet, and phone**. At phone width, use one content column, a compact header, full-width form actions, and cards for request lists. No horizontal scrolling for normal tasks.
 - French is the initial interface language. Provide an Arabic switch in the header, as suggested by the service screenshot. Arabic requires proper right-to-left layout and translated labels, errors, statuses, dates, and file actions; avoid mixing directions awkwardly within one control.
 - Every action must be reachable by keyboard. Provide a visible focus style, meaningful page headings, explicit field labels, text alternatives for logos, and status messages that screen readers can announce.
-- Maintain readable contrast on white and pale-gray surfaces. Never rely on red/green alone to communicate approval or rejection.
+- Maintain readable contrast on white and pale-gray surfaces. Keep institutional blue and action blue distinguishable, including on mobile and in Arabic layout. Never rely on color alone to communicate approval or rejection.
 - Keep wording direct: `Demander un document`, `Mes demandes`, `Délivrer`, `Télécharger`. Avoid internal database terms such as `entity_type` or `document_request_id` in user-facing labels; display a readable reference instead.
 
 ## 10. Alignment with the current database
@@ -157,6 +159,7 @@ The schema currently stores a `document_type` string rather than a catalog of al
 ## 11. Acceptance checklist for the UI agent
 
 - [ ] Header, navigation, and footer follow one consistent institutional style on every screen.
+- [ ] Navigation, card accents, ordinary dialogs, language selection, and footer use institutional blue rather than decorative red; red is limited to destructive or critical feedback.
 - [ ] Employee and RH navigation are distinct and permission aware.
 - [ ] An employee can find `Demander un document` immediately and complete the request in at most three clear steps.
 - [ ] Employees can understand request status and find issued documents without contacting RH.

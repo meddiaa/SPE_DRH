@@ -9,7 +9,7 @@ function passwordToggle(s, field) {
 
 export function login(s) {
   const accountStatus = s.authError === "accountPendingLogin" || s.authError === "accountRejectedLogin";
-  const statusDialog = accountStatus ? `<div class="modal-backdrop"><section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="account-status-title" aria-describedby="account-status-description">
+  const statusDialog = accountStatus ? `<div class="modal-backdrop"><section class="confirm-dialog ${s.authError === "accountRejectedLogin" ? "confirm-dialog--danger" : ""}" role="dialog" aria-modal="true" aria-labelledby="account-status-title" aria-describedby="account-status-description">
     <h2 id="account-status-title">${t(s.lang, s.authError === "accountPendingLogin" ? "accountPendingTitle" : "accountRejectedTitle")}</h2>
     <p id="account-status-description">${t(s.lang, s.authError)}</p>
     ${s.authError === "accountRejectedLogin" && s.authDetail ? `<div class="message-box message-box--warning"><h3>${t(s.lang, "accountRejectionReason")}</h3><p>${h(s.authDetail)}</p></div>` : ""}

@@ -3,7 +3,7 @@ import { sendJson } from "../lib/http.mjs";
 // Fixed access policy for the three workspaces in this prototype.
 const ROLE_PERMISSIONS = new Map([
   ["employee", ["requests.create", "requests.view_own", "documents.view_own"]],
-  ["hr", ["requests.view", "requests.process", "documents.issue", "employees.view", "employees.manage", "history.view"]],
+  ["hr", ["requests.view", "requests.process", "documents.issue", "employees.view", "employees.manage", "payroll.view", "history.view"]],
   ["admin", ["accounts.review", "users.view", "audit.view", "catalog.manage", "leave_types.manage"]]
 ]);
 

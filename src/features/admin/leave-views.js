@@ -34,7 +34,7 @@ export function leaveTypes(s) {
   const selected = s.leaveTypes.find(type => type.id === s.leaveConfirmTypeId);
   const name = s.leaveConfirmAction === "create" ? draft.nameFr : selected?.names[s.lang] || selected?.names.fr;
   const messageKey = s.leaveConfirmAction === "create" ? "confirmLeaveCreateText" : "confirmLeaveDeleteText";
-  const confirmation = s.leaveConfirmAction && name ? `<div class="modal-backdrop"><section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="leave-confirm-title" aria-describedby="leave-confirm-description">
+  const confirmation = s.leaveConfirmAction && name ? `<div class="modal-backdrop"><section class="confirm-dialog ${s.leaveConfirmAction === "retire" ? "confirm-dialog--danger" : ""}" role="dialog" aria-modal="true" aria-labelledby="leave-confirm-title" aria-describedby="leave-confirm-description">
     <h2 id="leave-confirm-title">${t(s.lang, s.leaveConfirmAction === "create" ? "confirmLeaveCreate" : "confirmLeaveDelete")}</h2>
     <p id="leave-confirm-description">${t(s.lang, messageKey).replace("{name}", h(name)).replace("{days}", h(draft.defaultDays))}</p>
     <div class="button-row button-row--end">${button(t(s.lang, "cancel"), "cancel-leave-confirm", "secondary", s.leaveBusy ? "disabled" : "")}${button(t(s.lang, s.leaveConfirmAction === "create" ? "confirmLeaveCreate" : "confirmLeaveDelete"), "confirm-leave-action", s.leaveConfirmAction === "create" ? "primary" : "danger", s.leaveBusy ? "disabled" : "")}</div>

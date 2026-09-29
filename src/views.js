@@ -3,7 +3,7 @@ import { people, requestRef } from "./demo/data.js";
 import { h, button, pageHeading, card, requestTable } from "./ui/components.js";
 import { modulePreview } from "./ui/module-preview.js";
 import { employeeDashboard, requestForm, myRequests, myDocuments, profile, employeeLeaveRequest } from "./features/employee/views.js";
-import { hrDashboard, queue } from "./features/hr/views.js";
+import { hrDashboard, queue, careers, payroll } from "./features/hr/views.js";
 import { requestDetail } from "./features/documents/views.js";
 import { adminDashboard, accountRequests, accountRequestDetail, documentCatalog } from "./features/admin/views.js";
 import { leaveTypes } from "./features/admin/leave-views.js";
@@ -37,6 +37,8 @@ function content(s) {
   if (s.role === "hr") {
     if (s.page === "dashboard") return hrDashboard(s);
     if (s.page === "requests") return queue(s);
+    if (s.page === "careers") return careers(s);
+    if (s.page === "payroll") return payroll(s);
   }
   if (s.role === "admin" && s.page === "dashboard") return adminDashboard(s);
   if (s.role === "admin" && s.page === "users") return usersPage(s);
