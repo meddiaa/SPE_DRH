@@ -4,7 +4,7 @@ export const assignableRoles = Object.freeze(["employee", "hr", "admin"]);
 export function canPage(state, page) {
   if (page === "dashboard" || page === "help" || page === "profile") return true;
   const permissions = {
-    newRequest: "requests.create", myRequests: "requests.view_own", myDocuments: "documents.view_own",
+    newRequest: "requests.create", leaveRequest: "requests.create", myRequests: "requests.view_own", myDocuments: "documents.view_own",
     requests: "requests.view", employees: "employees.view", documents: "documents.issue",
     leave: "employees.manage", careers: "employees.manage", payroll: "employees.manage",
     history: state.role === "admin" ? "audit.view" : "history.view",

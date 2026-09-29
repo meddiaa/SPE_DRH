@@ -8,12 +8,14 @@ import { createRegistrationController } from "./features/registration/controller
 import { createDocumentController } from "./features/documents/controller.js";
 import { createAccessController } from "./features/access/controller.js";
 import { createLeaveController } from "./features/leaves/controller.js";
+import { createEmployeeLeaveController } from "./features/leaves/employee-request-controller.js";
 import { accountRequestResults, catalogResults } from "./features/admin/views.js";
 import { leaveResults } from "./features/admin/leave-views.js";
 import { userResults } from "./features/access/views.js";
 
 const app = document.getElementById("app");
 let toastTimer;
+const requestKinds = new Set(["attestation", "certificat", "autre"]);
 const auth = createAuthController({ state, draw, go, flash, onAdminSession: () => {
   void registration.loadRegistrationRequests();
   void access.loadUsers();
@@ -26,6 +28,7 @@ const registration = createRegistrationController({
 const documents = createDocumentController({ state, flash, draw });
 const access = createAccessController({ state, draw });
 const leaves = createLeaveController({ state, flash, draw });
+const employeeLeaves = createEmployeeLeaveController({ state, draw });
 
 function draw(focusHeading = false) {
   document.documentElement.lang = state.lang;
@@ -68,11 +71,31 @@ function go(page) {
   state.registrationRejectReasonError = false;
   if (page === "newRequest") {
     state.step = 1;
+    state.formKind = "";
     state.formType = "";
+    state.createdId = null;
+    state.formError = false;
+  }
+  if (page === "leaveRequest") {
+    state.employeeLeaveFlowVersion += 1;
+    state.employeeLeaveStep = 1;
+    state.employeeLeaveDraft = { typeId: "", startDate: "", endDate: "", reason: "" };
+    state.employeeLeaveCreatedId = null;
+    state.employeeLeaveError = "";
+    state.employeeLeaveCatalog = [];
+    state.employeeLeaveCatalogLoading = false;
+    state.employeeLeaveCatalogError = "";
+    state.employeeLeaveSubmitBusy = false;
   }
   draw(true);
   if (page === "newRequest") void documents.loadCatalog();
+  if (page === "leaveRequest") void employeeLeaves.loadCatalog();
   if (page === "leaveTypes") void leaves.loadTypes();
+}
+
+function selectedRequestType() {
+  return state.documentCatalog.find(type => type.id === state.formType &&
+    type.kind === state.formKind && requestKinds.has(type.kind) && type.active !== false);
 }
 
 function flash(key) {
@@ -155,6 +178,8 @@ app.addEventListener("click", event => {
     void documents.confirmCatalogAction();
   } else if (action === "reload-leave-types") {
     void leaves.loadTypes();
+  } else if (action === "reload-employee-leave-types") {
+    void employeeLeaves.loadCatalog();
   } else if (action === "show-leave-form") {
     if (!state.signedIn || state.page !== "leaveTypes" || state.leaveLoading || !hasPermission(state, "leave_types.manage")) return;
     state.leaveFormOpen = true;
@@ -207,6 +232,10 @@ app.addEventListener("click", event => {
       state.registrationVerificationError = true;
       draw();
     } else void registration.reviewAccount("approve");
+  } else if (action === "document-catalog") {
+    go("documentCatalog");
+  } else if (action === "leave-types") {
+    go("leaveTypes");
   } else if (["dashboard", "users", "requests", "my-requests", "my-documents", "new-request", "help", "history"].includes(action)) {
     const destinations = {
       "my-requests": "myRequests", "my-documents": "myDocuments", "new-request": "newRequest"
@@ -223,25 +252,43 @@ app.addEventListener("click", event => {
     state.confirmAction = null;
     draw(true);
   } else if (action === "request-next") {
-    if (!state.documentCatalog.some(type => type.id === state.formType && type.active !== false) || state.catalogLoading || state.catalogError) { state.formError = true; draw(); return; }
+    if (state.step !== 1) return;
+    if (!selectedRequestType() || state.catalogLoading || state.catalogError) { state.formError = true; draw(); return; }
     state.formError = false;
     state.step = 2;
     draw(true);
   } else if (action === "request-back") {
+    if (state.step !== 2) return;
     state.step = 1;
     draw(true);
   } else if (action === "request-submit") {
-    if (!state.signedIn || !state.documentCatalog.some(type => type.id === state.formType && type.active !== false) ||
-        state.catalogLoading || state.catalogError || state.step !== 2 || !hasPermission(state, "requests.create")) return;
+    if (!state.signedIn || state.step !== 2 || !hasPermission(state, "requests.create")) return;
+    if (!selectedRequestType() || state.catalogLoading || state.catalogError) {
+      state.step = 1;
+      state.formKind = "";
+      state.formType = "";
+      state.formError = true;
+      draw(true);
+      return;
+    }
     const id = Math.max(1043, ...state.requests.map(r => r.id)) + 1;
+    const created = new Date().toISOString();
     state.requests.unshift({
       id, employee: "self", type: state.formType, status: "submitted",
-      created: new Date().toISOString(), handler: null,
-      history: [{ action: "createdAction", date: new Date().toISOString(), actor: state.user?.displayName || people.self.name }]
+      created, handler: null,
+      history: [{ action: "createdAction", date: created, actor: state.user?.displayName || people.self.name }]
     });
     state.createdId = id;
     state.step = 3;
     draw(true);
+  } else if (action === "leave-next") {
+    employeeLeaves.next();
+  } else if (action === "leave-back") {
+    employeeLeaves.back();
+  } else if (action === "leave-submit") {
+    void employeeLeaves.submit();
+  } else if (action === "new-leave-request") {
+    employeeLeaves.startNewRequest();
   } else if (action === "take") {
     documents.transition("in_progress");
   } else if (action === "approve") {
@@ -272,9 +319,30 @@ app.addEventListener("click", event => {
 });
 
 app.addEventListener("change", event => {
-  if (event.target.name === "documentType") {
-    if (!state.documentCatalog.some(type => type.id === event.target.value && type.active !== false)) return;
-    state.formType = event.target.value;
+  if (event.target.id === "leave-type") {
+    employeeLeaves.chooseType(event.target.value);
+    app.querySelector("#leave-type")?.focus({ preventScroll: true });
+  } else if (event.target.id === "leave-start-date" || event.target.id === "leave-end-date") {
+    employeeLeaves.updateField(event.target.id === "leave-start-date" ? "startDate" : "endDate", event.target.value);
+  } else if (event.target.id === "request-category") {
+    const value = event.target.value;
+    if (value && (!requestKinds.has(value) || !state.documentCatalog.some(type => type.kind === value && type.active !== false))) return;
+    if (state.formKind === value) return;
+    state.formKind = value;
+    state.formType = "";
+    state.formError = false;
+    draw();
+    app.querySelector("#request-category")?.focus({ preventScroll: true });
+  } else if (event.target.name === "documentType") {
+    const value = event.target.value;
+    if (!value) {
+      state.formType = "";
+      state.formError = false;
+      return;
+    }
+    const type = state.documentCatalog.find(item => item.id === value && item.active !== false && item.kind === state.formKind);
+    if (!type) return;
+    state.formType = value;
     state.formError = false;
   } else if (event.target.id === "queue-status") {
     state.filter = event.target.value;
@@ -299,6 +367,11 @@ app.addEventListener("change", event => {
 });
 
 app.addEventListener("submit", async event => {
+  if (event.target.id === "employee-leave-form") {
+    event.preventDefault();
+    employeeLeaves.next();
+    return;
+  }
   if (event.target.id === "account-reject-form") {
     event.preventDefault();
     if (state.registrationConfirmAction !== "reject") return;
@@ -347,6 +420,8 @@ app.addEventListener("input", event => {
   } else if (event.target.id === "account-rejection-reason") {
     state.registrationRejectReason = event.target.value;
     state.registrationRejectReasonError = false;
+  } else if (event.target.id === "leave-reason") {
+    employeeLeaves.updateField("reason", event.target.value);
   } else if (event.target.id?.startsWith("reg-") &&
       ["employeeNumber", "firstName", "lastName", "dateOfBirth", "email", "phone"].includes(event.target.name)) {
     state.registrationDraft[event.target.name] = event.target.value;

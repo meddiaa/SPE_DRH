@@ -2,7 +2,7 @@ import { t } from "./shared/i18n.js";
 import { people, requestRef } from "./demo/data.js";
 import { h, button, pageHeading, card, requestTable } from "./ui/components.js";
 import { modulePreview } from "./ui/module-preview.js";
-import { employeeDashboard, requestForm, myRequests, myDocuments, profile } from "./features/employee/views.js";
+import { employeeDashboard, requestForm, myRequests, myDocuments, profile, employeeLeaveRequest } from "./features/employee/views.js";
 import { hrDashboard, queue } from "./features/hr/views.js";
 import { requestDetail } from "./features/documents/views.js";
 import { adminDashboard, accountRequests, accountRequestDetail, documentCatalog } from "./features/admin/views.js";
@@ -12,7 +12,7 @@ import { usersPage } from "./features/access/views.js";
 import { canPage } from "./app/access.js";
 
 const nav = {
-  employee: ["dashboard", "newRequest", "myRequests", "myDocuments", "profile", "help"],
+  employee: ["dashboard", "newRequest", "leaveRequest", "myRequests", "myDocuments", "profile", "help"],
   hr: ["dashboard", "requests", "employees", "documents", "leave", "careers", "payroll", "history"],
   admin: ["dashboard", "accountRequests", "users", "documentCatalog", "leaveTypes", "history", "help"]
 };
@@ -29,6 +29,7 @@ function content(s) {
   if (s.role === "employee") {
     if (s.page === "dashboard") return employeeDashboard(s);
     if (s.page === "newRequest") return requestForm(s);
+    if (s.page === "leaveRequest") return employeeLeaveRequest(s);
     if (s.page === "myRequests") return myRequests(s);
     if (s.page === "myDocuments") return myDocuments(s);
     if (s.page === "profile") return profile(s);

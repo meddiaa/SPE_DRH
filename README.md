@@ -12,6 +12,8 @@ npm.cmd start
 
 Open `http://127.0.0.1:3000/`. Use this Node server rather than a generic static server: the login page needs its authentication API.
 
+After changing server files, stop and restart `npm.cmd start` before refreshing the browser. The server loads its list of allowed browser modules at startup; an older process can return 404 for a newly added module and leave the page blank. Restarting discards the prototype data held only in server memory.
+
 The following accounts are **development-only** and use the exact credentials requested for the sketch:
 
 | Role | Username | Password |

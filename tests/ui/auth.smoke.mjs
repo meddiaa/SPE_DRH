@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 const users = {
-  employee: { id: "3", username: "employee", role: "employee", roleId: "employee", permissions: ["requests.create", "requests.view_own", "documents.view_own"], displayName: "Samira Benali" },
+  employee: { id: "3", username: "employee@example.com", role: "employee", roleId: "employee", permissions: ["requests.create", "requests.view_own", "documents.view_own"], displayName: "Samira Benali", employeeNumber: "EMP-00128" },
   rh: { id: "2", username: "rh", role: "hr", roleId: "hr", permissions: ["requests.view", "requests.process", "documents.issue", "employees.view", "employees.manage", "history.view"], displayName: "Agent RH" },
   admin: { id: "1", username: "admin", role: "admin", roleId: "admin", permissions: ["accounts.review", "users.view", "audit.view", "catalog.manage", "leave_types.manage"], displayName: "Administrateur" }
 };
@@ -10,9 +10,11 @@ const catalogTypes = [
   { id: "salaryCertificate", kind: "attestation", names: { fr: "Attestation de salaire", en: "Salary certificate", ar: "شهادة راتب" } },
   { id: "employmentCertificate", kind: "certificat", names: { fr: "Certificat d'emploi", en: "Employment record", ar: "إثبات التوظيف" } }
 ];
+catalogTypes.push({ id: "retiredAttestation", kind: "attestation", active: false, names: { fr: "Ancienne attestation", en: "Retired certificate", ar: "retired" } });
 const leaveTypes = [];
 let sessionUser = null;
 let pathname = "/";
+let catalogMode = "ready";
 const calls = [];
 const response = (status, body = null) => ({
   status,
@@ -40,7 +42,10 @@ globalThis.fetch = async (path, options = {}) => {
   }
   if (path === "/api/admin/registration-requests") return response(200, { requests: [] });
   if (path === "/api/admin/users") return response(200, { users: [] });
-  if (path === "/api/document-types") return response(200, { types: catalogTypes });
+  if (path === "/api/document-types") {
+    if (catalogMode === "error") return response(503, { error: "catalog_unavailable" });
+    return response(200, { types: catalogMode === "empty" ? [] : catalogTypes });
+  }
   if (path === "/api/leave-types") return response(200, { types: leaveTypes });
   if (path === "/api/admin/leave-types") {
     assert.equal(options.method, "POST");
@@ -102,6 +107,12 @@ function click(action, dataset = {}) {
 }
 function change(target) { listeners.change({ target }); }
 function contains(text) { assert.ok(app.innerHTML.includes(text), `Expected rendered page to contain: ${text}`); }
+function assertFormError() { assert.match(app.innerHTML, /class="form-error" role="alert"/); }
+function optionValues(id) {
+  const select = app.innerHTML.match(new RegExp(`<select[^>]*id="${id}"[^>]*>([\\s\\S]*?)<\\/select>`));
+  assert.ok(select, `Expected select #${id}`);
+  return [...select[1].matchAll(/<option\b[^>]*value="([^"]*)"/g)].map(match => match[1]);
+}
 async function signIn(username, password = "test") {
   await listeners.submit({
     preventDefault() {},
@@ -129,12 +140,76 @@ contains("Bonjour, Samira");
 
 const catalogReadsBeforeRequest = calls.filter(call => call.path === "/api/document-types").length;
 click("new-request");
+assert.ok(app.innerHTML.includes('data-action="dashboard"'));
 await new Promise(setImmediate);
 assert.ok(calls.filter(call => call.path === "/api/document-types").length > catalogReadsBeforeRequest);
+click("dashboard");
+catalogMode = "empty";
+click("new-request");
+await new Promise(setImmediate);
+assert.ok(app.innerHTML.includes('data-action="dashboard"'));
+assert.ok(!app.innerHTML.includes('id="request-category"'));
+click("dashboard");
+catalogMode = "error";
+click("new-request");
+await new Promise(setImmediate);
+assert.ok(app.innerHTML.includes('data-action="dashboard"'));
+assert.ok(app.innerHTML.includes('data-action="reload-catalog"'));
+catalogMode = "ready";
+click("reload-catalog");
+await new Promise(setImmediate);
+contains('id="request-category"');
+contains('id="request-document-type"');
+assert.ok(!app.innerHTML.includes('type="radio"'));
+assert.ok(!app.innerHTML.includes("retiredAttestation"));
+assert.ok(optionValues("request-category").includes("attestation"));
+click("request-next");
+assertFormError();
+change({ id: "request-category", value: "attestation" });
+assert.deepEqual(optionValues("request-document-type"), ["", "workCertificate", "salaryCertificate"]);
+change({ name: "documentType", value: "employmentCertificate" });
+click("request-next");
+assertFormError();
 change({ name: "documentType", value: "workCertificate" });
+click("request-next");
+contains("EMP-00128");
+contains("Direction des Ressources Humaines");
+contains("Attestation");
+contains("Attestation de travail");
+click("request-back");
+change({ id: "request-category", value: "certificat" });
+assert.deepEqual(optionValues("request-document-type"), ["", "employmentCertificate"]);
+assert.ok(!app.innerHTML.includes('value="workCertificate" selected'));
+click("request-next");
+assertFormError();
+change({ name: "documentType", value: "employmentCertificate" });
+click("request-next");
+contains("Certificat");
+contains("Certificat d&#39;emploi");
+catalogTypes.find(type => type.id === "employmentCertificate").active = false;
+click("request-submit");
+assertFormError();
+assert.ok(!app.innerHTML.includes('value="employmentCertificate"'));
+catalogTypes.find(type => type.id === "employmentCertificate").active = true;
+change({ id: "request-category", value: "certificat" });
+change({ name: "documentType", value: "employmentCertificate" });
 click("request-next");
 click("request-submit");
 contains("DEM-001044");
+assert.ok(app.innerHTML.includes('data-action="dashboard"'));
+assert.ok(app.innerHTML.includes('data-action="my-requests"'));
+click("my-requests");
+contains("DEM-001044");
+assert.ok(app.innerHTML.includes('data-action="new-request"'));
+click("new-request");
+await new Promise(setImmediate);
+change({ id: "request-category", value: "certificat" });
+change({ name: "documentType", value: "employmentCertificate" });
+click("request-next");
+click("request-submit");
+contains("DEM-001045");
+click("dashboard");
+contains("Demander un document");
 await signOut();
 assert.equal(pathname, "/");
 contains("Se connecter");

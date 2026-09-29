@@ -124,6 +124,7 @@ a { color: var(--blue-dark); text-underline-offset: 2px; }
 .layout-two { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr); gap: 20px; align-items: start; }
 .layout-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
+.stat-grid--admin { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .stat-grid--after-hero { margin-top: 20px; }
 .form-column { max-width: 620px; }
 .module-content { margin-top: 18px; }
@@ -291,6 +292,7 @@ html[dir="rtl"] .stepper li:last-child { border-radius: 5px 0 0 5px; }
   .nav-inner { padding-inline: 12px; overflow-x: auto; }
   .nav-link { padding-inline: 12px; white-space: nowrap; }
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat-grid--admin { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .layout-three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

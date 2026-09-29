@@ -8,6 +8,6 @@
   },
   "scripts": {
     "start": "node server/server.mjs",
-    "test": "node --test tests/server.test.mjs && node tests/ui/auth.smoke.mjs && node tests/ui/registration.smoke.mjs"
+    "test": "node --test tests/server.test.mjs tests/ui/admin-dashboard.test.mjs && node tests/ui/auth.smoke.mjs && node tests/ui/leave-request.smoke.mjs && node tests/ui/registration.smoke.mjs"
   }
 }

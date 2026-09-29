@@ -2,11 +2,40 @@ import { t, matchesSearch } from "../../shared/i18n.js";
 import { h, button, pageHeading, card, stat, pill, format, detailGrid } from "../../ui/components.js";
 import { assignableRoles, hasPermission } from "../../app/access.js";
 
-export function adminDashboard(s) {
-  const pendingCount = !hasPermission(s, "accounts.review") ? "—" : s.registrationLoading ? "…" : s.registrationRequests.filter(r => r.status === "pending").length;
-  const accountCount = !hasPermission(s, "users.view") ? "—" : s.accessLoading ? "…" : s.accessUsers.length;
-  return pageHeading(t(s.lang, "dashboard"), t(s.lang, "sampleModuleText")) +
-    `<div class="stat-grid">${stat(pendingCount, t(s.lang, "accountRequests"), "red", hasPermission(s, "accounts.review") ? "account-requests" : "")}${stat(accountCount, t(s.lang, "users"), "blue", hasPermission(s, "users.view") ? "users" : "")}${stat(s.requests.reduce((n, r) => n + r.history.length, 0), t(s.lang, "history"), "neutral", hasPermission(s, "audit.view") ? "history" : "")}</div>`;
+const algiersDateKey = value => {
+  const date = value instanceof Date ? value : new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Algiers", year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(date);
+  const part = type => parts.find(item => item.type === type)?.value || "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+};
+
+const statValue = (s, permission, loading, error, count) =>
+  !hasPermission(s, permission) || error ? "—" : loading ? "…" : count;
+
+export function adminDashboard(s, now = new Date()) {
+  const canReviewAccounts = hasPermission(s, "accounts.review");
+  const canViewUsers = hasPermission(s, "users.view");
+  const canManageCatalog = hasPermission(s, "catalog.manage");
+  const canManageLeaveTypes = hasPermission(s, "leave_types.manage");
+  const today = algiersDateKey(now);
+  const accountRequests = Array.isArray(s.registrationRequests) ? s.registrationRequests : [];
+  const pendingCount = statValue(s, "accounts.review", s.registrationLoading, s.registrationError,
+    accountRequests.filter(request => request.status === "pending").length);
+  const todayCount = statValue(s, "accounts.review", s.registrationLoading, s.registrationError,
+    accountRequests.filter(request => today && algiersDateKey(request.submittedAt) === today).length);
+  const userCount = statValue(s, "users.view", s.accessLoading, s.accessError,
+    Array.isArray(s.accessUsers) ? s.accessUsers.length : 0);
+  const rejectedCount = statValue(s, "accounts.review", s.registrationLoading, s.registrationError,
+    accountRequests.filter(request => request.status === "rejected").length);
+  const documentTypeCount = statValue(s, "catalog.manage", s.catalogLoading, s.catalogError,
+    (Array.isArray(s.documentCatalog) ? s.documentCatalog : []).filter(type => type.active !== false).length);
+  const leaveTypeCount = statValue(s, "leave_types.manage", s.leaveLoading, s.leaveError,
+    (Array.isArray(s.leaveTypes) ? s.leaveTypes : []).filter(type => type.active !== false).length);
+  return pageHeading(t(s.lang, "dashboard"), t(s.lang, "adminDashboardStatsNote")) +
+    `<div class="stat-grid stat-grid--admin">${stat(pendingCount, t(s.lang, "pendingAccountRequests"), "red", canReviewAccounts ? "account-requests" : "")}${stat(todayCount, t(s.lang, "accountRequestsToday"), "blue", canReviewAccounts ? "account-requests" : "")}${stat(userCount, t(s.lang, "userAccounts"), "green", canViewUsers ? "users" : "")}${stat(rejectedCount, t(s.lang, "rejectedAccountRequests"), "neutral", canReviewAccounts ? "account-requests" : "")}${stat(documentTypeCount, t(s.lang, "activeDocumentTypes"), "blue", canManageCatalog ? "document-catalog" : "")}${stat(leaveTypeCount, t(s.lang, "activeLeaveTypes"), "green", canManageLeaveTypes ? "leave-types" : "")}</div>`;
 }
 
 export function catalogResults(s) {

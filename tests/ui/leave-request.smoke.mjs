@@ -1,0 +1,193 @@
+import assert from "node:assert/strict";
+
+const users = {
+  employee: { id: "3", username: "employee@example.com", role: "employee", permissions: ["requests.create", "requests.view_own", "documents.view_own"], displayName: "Samira Benali", employeeNumber: "EMP-00128" },
+  admin: { id: "1", username: "admin", role: "admin", permissions: ["accounts.review", "users.view", "audit.view", "catalog.manage", "leave_types.manage"], displayName: "Administrateur" }
+};
+const leaveTypes = [
+  { id: "annual", names: { fr: "Congé <annuel>", en: "Annual leave", ar: "إجازة سنوية" }, defaultDays: 30, active: true },
+  { id: "retired", names: { fr: "Ancien congé", en: "Retired leave", ar: "إجازة قديمة" }, defaultDays: 12, active: false }
+];
+let sessionUser = null;
+let pathname = "/";
+let leaveCatalogMode = "ready";
+let deferLeaveCatalog = false;
+const pendingLeaveCatalogResponses = [];
+const calls = [];
+const response = (status, body = null) => ({
+  status,
+  ok: status >= 200 && status < 300,
+  headers: { get: () => body ? "application/json" : null },
+  json: async () => body
+});
+globalThis.fetch = async (path, options = {}) => {
+  calls.push({ path, options });
+  if (path === "/api/auth/session") return sessionUser ? response(200, { user: sessionUser, csrfToken: "session-csrf" }) : response(401, { csrfToken: "guest-csrf" });
+  if (path === "/api/auth/login") {
+    const { username, password } = JSON.parse(options.body);
+    if (password !== "test" || !users[username]) return response(401, { error: "invalid_credentials" });
+    sessionUser = users[username];
+    return response(200, { user: sessionUser, csrfToken: "session-csrf" });
+  }
+  if (path === "/api/auth/logout") { sessionUser = null; return response(204); }
+  if (path === "/api/document-types") return response(200, { types: [] });
+  if (path === "/api/leave-types") {
+    if (deferLeaveCatalog) return new Promise(resolve => pendingLeaveCatalogResponses.push(resolve));
+    return response(200, { types: leaveCatalogMode === "empty" ? [] : leaveTypes });
+  }
+  throw new Error(`Unexpected request: ${path}`);
+};
+
+const listeners = {};
+const app = {
+  innerHTML: "",
+  addEventListener(type, callback) { listeners[type] = callback; },
+  querySelector() { return { focus() {} }; }
+};
+globalThis.document = {
+  documentElement: { lang: "", dir: "" },
+  title: "",
+  getElementById(id) { return id === "app" ? app : { innerHTML: "" }; }
+};
+globalThis.window = {
+  scrollTo() {},
+  history: { replaceState(_state, _title, path) { pathname = path; } }
+};
+
+await import("../../src/main.js");
+await new Promise(setImmediate);
+const { state } = await import("../../src/app/state.js");
+
+function click(action, dataset = {}) {
+  const target = { dataset: { action, ...dataset }, closest() { return this; } };
+  listeners.click({ target });
+}
+function change(target) { listeners.change({ target }); }
+function input(target) { listeners.input({ target }); }
+function contains(text) { assert.ok(app.innerHTML.includes(text), `Expected rendered page to contain: ${text}`); }
+function optionValues(id) {
+  const select = app.innerHTML.match(new RegExp(`<select[^>]*id="${id}"[^>]*>([\\s\\S]*?)<\\/select>`));
+  assert.ok(select, `Expected select #${id}`);
+  return [...select[1].matchAll(/<option\b[^>]*value="([^"]*)"/g)].map(match => match[1]);
+}
+async function signIn(username) {
+  await listeners.submit({ preventDefault() {}, target: { id: "login-form", elements: { username: { value: username }, password: { value: "test" } } } });
+  await new Promise(setImmediate);
+}
+async function signOut() {
+  click("sign-out");
+  await new Promise(setImmediate);
+}
+
+await signIn("employee");
+contains('data-page="leaveRequest"');
+click("navigate", { page: "leaveRequest" });
+await new Promise(setImmediate);
+assert.deepEqual(optionValues("leave-type"), ["", "annual"]);
+contains("Congé &lt;annuel&gt;");
+assert.ok(!app.innerHTML.includes("Ancien congé"));
+
+change({ id: "leave-type", value: "annual" });
+assert.ok(app.innerHTML.includes('class="section-note"'));
+contains("30 jours · indicatif");
+change({ id: "leave-start-date", value: "2026-02-30" });
+change({ id: "leave-end-date", value: "2026-03-04" });
+click("leave-next");
+assert.match(app.innerHTML, /class="form-error" role="alert"/);
+
+change({ id: "leave-start-date", value: "2026-03-05" });
+change({ id: "leave-end-date", value: "2026-03-04" });
+click("leave-next");
+assert.match(app.innerHTML, /class="form-error" role="alert"/);
+
+change({ id: "leave-end-date", value: "2026-03-06" });
+input({ id: "leave-reason", value: "x".repeat(1001) });
+click("leave-next");
+assert.match(app.innerHTML, /class="form-error" role="alert"/);
+contains("Le motif ne peut pas dépasser 1 000 caractères.");
+assert.ok(app.innerHTML.includes('maxlength="1000"'));
+
+change({ id: "leave-start-date", value: "2026-01-01" });
+change({ id: "leave-end-date", value: "2026-02-09" });
+input({ id: "leave-reason", value: "Motif <script>alert(1)</script>" });
+click("leave-next");
+contains("Vérifier");
+contains("Congé &lt;annuel&gt;");
+contains("Motif &lt;script&gt;alert(1)&lt;/script&gt;");
+contains("Samira Benali");
+contains("EMP-00128");
+contains("2026-01-01");
+contains("2026-02-09");
+
+leaveTypes[0].active = false;
+click("leave-submit");
+await new Promise(setImmediate);
+assert.match(app.innerHTML, /class="form-error" role="alert"/);
+assert.ok(!app.innerHTML.includes("Étape 3"));
+leaveTypes[0].active = true;
+click("dashboard");
+click("navigate", { page: "leaveRequest" });
+await new Promise(setImmediate);
+change({ id: "leave-type", value: "annual" });
+change({ id: "leave-start-date", value: "2027-01-01" });
+change({ id: "leave-end-date", value: "2027-02-09" });
+click("leave-next");
+click("leave-submit");
+await new Promise(setImmediate);
+contains("Démo");
+contains("CONGE-DEMO-000001");
+assert.ok(app.innerHTML.includes('datetime="2027-01-01"'));
+assert.ok(app.innerHTML.includes('datetime="2027-02-09"'));
+contains("Congé &lt;annuel&gt;");
+contains("Aucun motif indiqué");
+contains("Samira Benali");
+contains("EMP-00128");
+assert.equal(calls.filter(call => call.path.includes("leave-requests")).length, 0);
+click("language", { lang: "en" });
+contains("Request leave");
+contains("Demo only");
+click("language", { lang: "ar" });
+assert.equal(document.documentElement.dir, "rtl");
+contains("طلب إجازة");
+contains("للعرض التجريبي فقط");
+click("language", { lang: "fr" });
+
+await signOut();
+assert.deepEqual(state.employeeLeaveRequests, []);
+assert.deepEqual(state.employeeLeaveDraft, { typeId: "", startDate: "", endDate: "", reason: "" });
+deferLeaveCatalog = true;
+await signIn("employee");
+click("navigate", { page: "leaveRequest" });
+await new Promise(setImmediate);
+assert.equal(pendingLeaveCatalogResponses.length, 1);
+input({ id: "leave-reason", value: "temporary draft" });
+await signOut();
+assert.deepEqual(state.employeeLeaveRequests, []);
+assert.deepEqual(state.employeeLeaveDraft, { typeId: "", startDate: "", endDate: "", reason: "" });
+assert.deepEqual(state.employeeLeaveCatalog, []);
+await signIn("employee");
+click("navigate", { page: "leaveRequest" });
+await new Promise(setImmediate);
+assert.equal(pendingLeaveCatalogResponses.length, 2);
+pendingLeaveCatalogResponses[1](response(200, { types: leaveTypes }));
+await new Promise(setImmediate);
+pendingLeaveCatalogResponses[0](response(200, { types: [{ id: "stale", names: { fr: "Ancien chargement", en: "Stale", ar: "قديم" }, active: true }] }));
+await new Promise(setImmediate);
+assert.deepEqual(state.employeeLeaveCatalog.map(type => type.id), ["annual"]);
+assert.ok(!app.innerHTML.includes("Ancien chargement"));
+
+deferLeaveCatalog = false;
+leaveCatalogMode = "empty";
+click("dashboard");
+click("navigate", { page: "leaveRequest" });
+await new Promise(setImmediate);
+contains("Aucun type de congé actif");
+assert.ok(app.innerHTML.includes('data-action="dashboard"'));
+
+await signOut();
+await signIn("admin");
+assert.ok(!app.innerHTML.includes('data-page="leaveRequest"'));
+click("navigate", { page: "leaveRequest" });
+assert.ok(!app.innerHTML.includes('id="leave-type"'));
+
+console.log("Leave request UI smoke test passed: active catalog, strict dates, review, session reset, role guard, and demo confirmation.");

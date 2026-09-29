@@ -3,6 +3,19 @@ import { rolePages } from "../../app/state.js";
 import { getSession, login, logout } from "./api.js";
 
 export function createAuthController({ state, draw, go, flash, onAdminSession, onSession }) {
+  function clearEmployeeLeaveState() {
+    state.employeeLeaveFlowVersion += 1;
+    state.employeeLeaveCatalog = [];
+    state.employeeLeaveCatalogLoading = false;
+    state.employeeLeaveCatalogError = "";
+    state.employeeLeaveDraft = { typeId: "", startDate: "", endDate: "", reason: "" };
+    state.employeeLeaveRequests = [];
+    state.employeeLeaveStep = 1;
+    state.employeeLeaveCreatedId = null;
+    state.employeeLeaveSubmitBusy = false;
+    state.employeeLeaveError = "";
+  }
+
   function clearSession() {
     state.authEpoch += 1;
     state.registrationLoadVersion += 1;
@@ -39,6 +52,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.leaveConfirmTypeId = null;
     state.leaveSearch = "";
     state.leaveStatusFilter = "active";
+    clearEmployeeLeaveState();
     state.accessError = "";
     state.accessLoading = false;
     state.selectedApprovalRoleId = "";
@@ -53,6 +67,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
   function applySession(body) {
     const user = body?.user;
     if (!user || !rolePages[user.role] || typeof body.csrfToken !== "string") return false;
+    clearEmployeeLeaveState();
     state.user = user;
     state.authEpoch += 1;
     state.role = user.role;
