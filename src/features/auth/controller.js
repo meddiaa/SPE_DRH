@@ -16,6 +16,19 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.employeeLeaveError = "";
   }
 
+  function clearEmployeeDirectoryState() {
+    state.hrEmployees = [];
+    state.employeeSearch = "";
+    state.employeePage = 1;
+    state.employeePageSize = 25;
+    state.employeeTotal = 0;
+    state.employeeLoading = false;
+    state.employeeDetailLoading = false;
+    state.employeeSelectedId = null;
+    state.employeeDetail = null;
+    state.employeeError = "";
+  }
+
   function clearSession() {
     state.authEpoch += 1;
     state.registrationLoadVersion += 1;
@@ -64,6 +77,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.leaveAllocationYear = "";
     state.leaveAllocationDays = "";
     state.leaveAllocationReason = "";
+    clearEmployeeDirectoryState();
     state.accessError = "";
     state.accessLoading = false;
     state.selectedApprovalRoleId = "";
@@ -84,6 +98,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     const user = body?.user;
     if (!user || !rolePages[user.role] || typeof body.csrfToken !== "string") return false;
     clearEmployeeLeaveState();
+    clearEmployeeDirectoryState();
     state.user = user;
     state.authEpoch += 1;
     state.role = user.role;

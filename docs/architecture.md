@@ -22,7 +22,10 @@ The project uses Node.js and browser JavaScript without a framework or build ste
 | `server/features/leaves.mjs` | Persistent leave type catalog with administrator-only creation and retirement. |
 | `server/features/documents.mjs` | Employee submission, RH transitions, and authenticated PDF download. |
 | `server/features/leave-requests.mjs` | Employee leave submission and tracking, RH decisions, and balance allocation. |
+| `server/features/personnel.mjs` | RH-only, audited employee list and dossier endpoints. |
 | `server/db/leave-requests.mjs` | Calendar-day accounting, yearly charges, transactional decisions, and audit writes. |
+| `server/db/personnel.mjs` | Paginated employee reads and career history for the RH dossier. |
+| `server/db/personnel-import.mjs`, `server/db/import-personnel.mjs` | Validated, transaction-based CSV import and its dry-run/apply command. |
 | `server/lib/catalog-validation.mjs` | Shared validation for French, English, and Arabic catalog names. |
 | `server/lib/` | Shared HTTP validation, security headers, cookies, tokens, and password hashing. |
 | `server/static.mjs` | Role-gated pages and the explicit public-file allowlist. Server modules and database files are not public. |
@@ -40,6 +43,6 @@ The project uses Node.js and browser JavaScript without a framework or build ste
 4. Add API and UI tests for the new behavior. Run `npm.cmd test` in Windows PowerShell before committing (`npm test` works in shells where the npm script is available).
 5. Add database changes as versioned migrations. Keep credentials and real personnel data out of Git.
 
-Account requests, rejection reasons, approved accounts, catalog changes, sessions, document and leave requests, leave balances, workflow actions, audits, and issued PDF bytes are durable MySQL records. The three sample passwords are development-only; the server binds to loopback and refuses production mode. A real deployment still needs official HR data integration, approved signing, TLS, MFA, backups, and retention controls.
+Account requests, rejection reasons, approved accounts, catalog changes, sessions, document and leave requests, leave balances, workflow actions, audits, issued PDF bytes, imported personnel, and import provenance are durable MySQL records. The three sample passwords are development-only; the server binds to loopback and refuses production mode. A real deployment still needs a DRH-approved authoritative employee source, approved signing, TLS, MFA, backups, and retention controls.
 
-The server checks permissions on account review, account list, catalog, document, and leave APIs. Role choices are limited to Employee, RH, and Administration. Career, payroll, and other preview modules remain browser demonstrations; their UI permissions are not a substitute for server authorization when those APIs are built.
+The server checks permissions on account review, account list, catalog, document, leave, and RH dossier APIs. Role choices are limited to Employee, RH, and Administration. The separate career and payroll preview modules remain browser demonstrations; their UI permissions are not a substitute for server authorization when those APIs are built.

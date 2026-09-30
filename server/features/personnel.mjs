@@ -1,0 +1,49 @@
+import { sendJson } from "../lib/http.mjs";
+import { inTransaction } from "../db/mysql.mjs";
+import { appendAudit } from "../db/audit.mjs";
+import { getPersonnelDossier, listPersonnel } from "../db/personnel.mjs";
+
+export function createPersonnelFeature(auth, pool) {
+  async function handle(request, response, pathname) {
+    const list = pathname === "/api/hr/employees";
+    const detail = /^\/api\/hr\/employees\/(\d+)$/u.exec(pathname);
+    if (!list && !detail) return false;
+    if (request.method !== "GET") {
+      sendJson(response, 405, { error: "Method not allowed" }, { Allow: "GET" }); return true;
+    }
+    const current = await auth.getSession(request);
+    if (!current) { sendJson(response, 401, { error: "Authentication required" }); return true; }
+    if (current.session.user.role !== "hr" || !auth.hasPermission(current, "employees.view")) {
+      sendJson(response, 403, { error: "Forbidden" }); return true;
+    }
+    const ip = request.socket.remoteAddress || null;
+    const userId = current.session.userId;
+    if (list) {
+      const params = new URL(request.url, "http://localhost").searchParams;
+      const query = (params.get("q") || "").trim();
+      const pageText = params.get("page") || "1";
+      if (query.length > 100 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(query) ||
+          !/^[1-9]\d{0,5}$/u.test(pageText)) {
+        sendJson(response, 400, { error: "Invalid search" }); return true;
+      }
+      const result = await inTransaction(pool, async db => {
+        const page = await listPersonnel(db, { query, page: Number(pageText) });
+        await appendAudit(db, { userId, action: "READ", entityType: "EMPLOYEE_LIST", ip,
+          description: "RH personnel list read", newValues: { page: page.page, results: page.employees.length } });
+        return page;
+      });
+      sendJson(response, 200, result); return true;
+    }
+    const id = Number(detail[1]);
+    if (!Number.isSafeInteger(id) || id < 1) { sendJson(response, 404, { error: "Not found" }); return true; }
+    const employee = await inTransaction(pool, async db => {
+      const dossier = await getPersonnelDossier(db, id);
+      if (dossier) await appendAudit(db, { userId, action: "READ", entityType: "EMPLOYEE",
+        entityId: id, ip, description: "RH personnel dossier read" });
+      return dossier;
+    });
+    sendJson(response, employee ? 200 : 404, employee ? { employee } : { error: "Not found" });
+    return true;
+  }
+  return { handle };
+}

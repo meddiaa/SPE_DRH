@@ -1,5 +1,5 @@
 # Database files
 
-`reference/BDD.sql` is an unchanged snapshot of the original SQL sketch from the parent `stage_ministere` folder. It is versioned here so future backend work can review the same schema as the application code. The current Node.js prototype does **not** connect to this database.
+`reference/BDD.sql` is an unchanged snapshot of the original SQL sketch from the parent `stage_ministere` folder. The Node.js prototype uses MySQL tables created by the numbered scripts in `migrations/`; it does not execute the snapshot directly.
 
-When persistence is implemented, add numbered, reviewable SQL migrations here rather than editing this snapshot in place. The first migration must include storage for pending account requests and their review decisions. Do not place employee records, database exports, or credentials in this repository.
+Add numbered, reviewable SQL migrations here rather than editing the snapshot in place. Run `npm.cmd run db:migrate` against a dedicated development database before starting the server. Migration 005 adds stable source codes and import provenance for personnel and directions. See [the personnel import instructions](../docs/personnel-import.md). Do not place employee records, database exports, or credentials in this repository.

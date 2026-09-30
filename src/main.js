@@ -1,6 +1,7 @@
 import { t } from "./shared/i18n.js";
 import { render, queueResults } from "./views.js";
 import { careerResults, payrollResults, normalizePayrollPeriod } from "./features/hr/views.js";
+import { createEmployeeController } from "./features/hr/employee-controller.js";
 import { state, rolePages } from "./app/state.js";
 import { canPage, hasPermission } from "./app/access.js";
 import { createAuthController } from "./features/auth/controller.js";
@@ -31,6 +32,7 @@ const access = createAccessController({ state, draw });
 const leaves = createLeaveController({ state, flash, draw });
 const employeeLeaves = createEmployeeLeaveController({ state, draw });
 const leaveJourney = createLeaveJourneyController({ state, draw });
+const employees = createEmployeeController({ state, draw });
 
 function draw(focusHeading = false) {
   document.documentElement.lang = state.lang;
@@ -62,6 +64,10 @@ function go(page) {
   if (!state.signedIn && !["login", "help", "register", "registrationSubmitted"].includes(page)) return;
   state.careerSelectedEmployeeId = null;
   state.payrollSelectedRecordId = null;
+  state.employeeSelectedId = null;
+  state.employeeDetail = null;
+  state.employeeDetailLoading = false;
+  state.employeeError = "";
   state.page = page;
   state.menuOpen = false;
   state.formError = false;
@@ -85,6 +91,7 @@ function go(page) {
     state.createdId = null;
     state.formError = false;
   }
+  if (page === "employees") state.employeePage = 1;
   if (page === "leaveRequest") {
     state.employeeLeaveFlowVersion += 1;
     state.employeeLeaveStep = 1;
@@ -99,6 +106,7 @@ function go(page) {
   draw(true);
   if (page === "newRequest") void documents.loadCatalog();
   if (page === "leaveRequest") void employeeLeaves.loadCatalog();
+  if (page === "employees") void employees.loadEmployees(1);
   if (page === "leaveTypes") void leaves.loadTypes();
   if (page === "myLeaves" || page === "leave") void leaveJourney.loadRequests();
 }
@@ -177,6 +185,16 @@ app.addEventListener("click", event => {
     if (!state.signedIn || state.role !== "hr" || state.page !== "payroll" || !canPage(state, "payroll")) return;
     state.payrollSelectedRecordId = null;
     draw(true);
+  } else if (action === "employee-open") {
+    void employees.openEmployee(target.dataset.employeeId);
+  } else if (action === "employee-back") {
+    employees.backToList();
+  } else if (action === "employee-page") {
+    if (!/^\d+$/u.test(target.dataset.page || "")) return;
+    void employees.loadEmployees(Number(target.dataset.page));
+  } else if (action === "reload-employees") {
+    if (state.employeeSelectedId !== null) void employees.openEmployee(state.employeeSelectedId);
+    else void employees.loadEmployees();
   } else if (action === "sign-out") {
     void auth.signOut();
   } else if (action === "create-account") {
@@ -427,6 +445,11 @@ app.addEventListener("submit", async event => {
     employeeLeaves.next();
     return;
   }
+  if (event.target.id === "employee-search-form" && state.signedIn && state.role === "hr" && state.page === "employees" && canPage(state, "employees")) {
+    event.preventDefault();
+    void employees.loadEmployees(1);
+    return;
+  }
   if (event.target.id === "account-reject-form") {
     event.preventDefault();
     if (state.registrationConfirmAction !== "reject") return;
@@ -464,6 +487,8 @@ app.addEventListener("input", event => {
     state.careerSearch = event.target.value;
     const results = app.querySelector("#career-results");
     if (results) results.innerHTML = careerResults(state);
+  } else if (event.target.id === "employee-search" && state.signedIn && state.role === "hr" && state.page === "employees" && canPage(state, "employees")) {
+    state.employeeSearch = event.target.value;
   } else if (event.target.id === "payroll-search" && state.signedIn && state.role === "hr" && state.page === "payroll" && canPage(state, "payroll")) {
     state.payrollSearch = event.target.value;
     const results = app.querySelector("#payroll-results");

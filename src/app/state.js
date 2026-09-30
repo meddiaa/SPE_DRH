@@ -29,6 +29,8 @@ export const state = {
   leaveDecision: null, leaveDecisionReason: "", leaveDecisionBusy: false,
   leaveAllocationYear: "", leaveAllocationDays: "", leaveAllocationReason: "",
   careerSearch: "", careerSelectedEmployeeId: null,
+  hrEmployees: [], employeeSearch: "", employeePage: 1, employeePageSize: 25, employeeTotal: 0,
+  employeeLoading: false, employeeDetailLoading: false, employeeSelectedId: null, employeeDetail: null, employeeError: "",
   payrollSearch: "", payrollPeriod: "2026-08", payrollSelectedRecordId: null,
   authEpoch: 0, registrationLoadVersion: 0
 };

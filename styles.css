@@ -248,6 +248,7 @@ tbody tr:hover { background: #fbfcfd; }
 .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 15px; }
 .filters .field { min-width: 180px; flex: 1 1 180px; margin: 0; }
 .filters .field--search { flex: 2 1 260px; }
+.pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin-top: 18px; }
 .filter-input { min-height: 42px; }
 .filter-count { margin: 0 0 9px; color: var(--muted); font-size: 13px; }
 .table-empty { padding: 25px; text-align: center; color: var(--muted); }

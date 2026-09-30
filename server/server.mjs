@@ -9,6 +9,7 @@ import { createCatalogFeature } from "./features/catalog.mjs";
 import { createLeaveFeature } from "./features/leaves.mjs";
 import { createDocumentFeature } from "./features/documents.mjs";
 import { createLeaveRequestFeature } from "./features/leave-requests.mjs";
+import { createPersonnelFeature } from "./features/personnel.mjs";
 import { openDatabase } from "./db/mysql.mjs";
 import { assertMigrated } from "./db/migrate.mjs";
 import { seedDevelopment } from "./db/seed.mjs";
@@ -48,6 +49,7 @@ export async function createPortalServer({
   const leaves = createLeaveFeature(auth, db);
   const documents = createDocumentFeature(auth, db);
   const leaveRequests = createLeaveRequestFeature(auth, db);
+  const personnel = createPersonnelFeature(auth, db);
   const handleAccess = createAccessHandler(auth);
   const serveStatic = createStaticHandler(root, auth.getSession);
 
@@ -72,6 +74,7 @@ export async function createPortalServer({
     if (await leaves.handle(request, response, url.pathname)) return;
     if (await documents.handle(request, response, url.pathname)) return;
     if (await leaveRequests.handle(request, response, url.pathname)) return;
+    if (await personnel.handle(request, response, url.pathname)) return;
     if (await handleAccess(request, response, url.pathname)) return;
     if (url.pathname.startsWith("/api/")) {
       sendJson(response, 404, { error: "Not found" });

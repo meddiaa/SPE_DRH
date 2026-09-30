@@ -6,6 +6,8 @@ import mysql from "mysql2/promise";
 import { randomBytes } from "node:crypto";
 import { migrate } from "../server/db/migrate.mjs";
 import { openDatabase } from "../server/db/mysql.mjs";
+import { importPersonnel } from "../server/db/personnel-import.mjs";
+import { listPersonnel } from "../server/db/personnel.mjs";
 
 let server;
 let baseUrl;
@@ -763,6 +765,71 @@ test("RH rejection is visible to its owner; nonbalance leave needs no allocation
   const pending = (await (await fetch(`${baseUrl}/api/leave-requests/${overlapping.id}`,
     { headers: { Cookie: employee.cookie } })).json()).request;
   assert.equal(pending.status, "submitted");
+});
+
+test("approved personnel import is atomic and RH dossier reads are private and audited", async () => {
+  const directionsCsv = `code,name,direction_type,parent_code,description
+DG,Direction générale,DIRECTION_GENERALE,,
+DRH,Direction des ressources humaines,DIRECTION_NORMALE,DG,
+SDP,Sous-direction du personnel,SOUS_DIRECTION,DRH,
+`;
+  const employeesCsv = `employee_number,first_name,last_name,date_of_birth,place_of_birth,email,phone,recruitment_date,direction_code,employment_status
+EMP-10000,Amine,Benali,1990-01-02,Alger,amine@example.com,,2020-03-04,SDP,ACTIVE
+`;
+  const input = { directionsCsv, employeesCsv, sourceLabel: "Approved fictional test export" };
+  const dryRun = await importPersonnel(database, input);
+  assert.deepEqual(dryRun.directions, { inserted: 3, unchanged: 0 });
+  assert.deepEqual(dryRun.employees, { inserted: 1, unchanged: 0 });
+  assert.equal((await database.query("SELECT COUNT(*) AS total FROM personnel_import_batches"))[0][0].total, 0);
+  const imported = await importPersonnel(database, { ...input, apply: true });
+  assert.equal(imported.employees.inserted, 1);
+  const [batches] = await database.execute("SELECT source_label, database_principal FROM personnel_import_batches WHERE import_batch_id = ?", [imported.batchId]);
+  assert.equal(batches[0].source_label, input.sourceLabel);
+  assert.match(batches[0].database_principal, /@/u);
+  assert.deepEqual((await importPersonnel(database, input)).employees, { inserted: 0, unchanged: 1 });
+  const [rows] = await database.query("SELECT employee_id FROM employees WHERE employee_number = 'EMP-10000'");
+  const employeeId = rows[0].employee_id;
+  assert.equal((await listPersonnel(database, { query: "Amine", page: 1 })).total, 1);
+  await database.execute(`INSERT INTO career_events
+    (employee_id, event_type, effective_date, decision_number, decision_date, description)
+    VALUES (?, 'RECRUITMENT', '2020-03-04', 'TEST-01', '2020-03-01', 'Fictional appointment')`, [employeeId]);
+
+  const employeeLogin = await login("employee@example.com", "employee");
+  const hrLogin = await login("rh@example.com", "rhrh");
+  const admin = await adminSession();
+  const employeeCookie = `portal_session=${cookieValue(employeeLogin.response, "portal_session")}`;
+  const hrCookie = `portal_session=${cookieValue(hrLogin.response, "portal_session")}`;
+  const listUrl = `${baseUrl}/api/hr/employees?q=Amine&page=1`;
+  assert.equal((await fetch(listUrl)).status, 401);
+  assert.equal((await fetch(listUrl, { headers: { Cookie: employeeCookie } })).status, 403);
+  assert.equal((await fetch(listUrl, { headers: { Cookie: admin.cookie } })).status, 403);
+  const listed = await fetch(listUrl, { headers: { Cookie: hrCookie } });
+  assert.equal(listed.status, 200);
+  const list = await listed.json();
+  assert.equal(list.total, 1);
+  assert.equal(list.pageSize, 25);
+  assert.equal(list.employees[0].employeeNumber, "EMP-10000");
+  assert.equal(list.employees[0].direction.name, "Sous-direction du personnel");
+  assert.equal(list.employees[0].dateOfBirth, undefined);
+  assert.equal(list.employees[0].email, undefined);
+  const detailUrl = `${baseUrl}/api/hr/employees/${employeeId}`;
+  assert.equal((await fetch(detailUrl, { headers: { Cookie: employeeCookie } })).status, 403);
+  const detail = await fetch(detailUrl, { headers: { Cookie: hrCookie } });
+  assert.equal(detail.status, 200);
+  const dossier = (await detail.json()).employee;
+  assert.equal(dossier.email, "amine@example.com");
+  assert.equal(dossier.dateOfBirth, "1990-01-02");
+  assert.equal(dossier.careerEvents[0].decisionNumber, "TEST-01");
+  assert.equal((await fetch(`${baseUrl}/api/hr/employees/999999`, { headers: { Cookie: hrCookie } })).status, 404);
+  const [reads] = await database.execute(`SELECT entity_type FROM audit_logs WHERE action_type = 'READ'
+    AND entity_type IN ('EMPLOYEE_LIST', 'EMPLOYEE') ORDER BY audit_id`);
+  assert.deepEqual(reads.map(row => row.entity_type), ["EMPLOYEE_LIST", "EMPLOYEE"]);
+
+  const conflicting = { ...input, directionsCsv: directionsCsv + "NEW,New direction,DIRECTION_NORMALE,DG,\n",
+    employeesCsv: employeesCsv.replace("Amine,Benali", "Different,Benali"), apply: true };
+  await assert.rejects(importPersonnel(database, conflicting), /conflicts with input row/i);
+  assert.equal((await database.query("SELECT COUNT(*) AS total FROM directions WHERE source_code = 'NEW'"))[0][0].total, 0);
+  assert.equal((await database.query("SELECT first_name FROM employees WHERE employee_id = ?", [employeeId]))[0][0].first_name, "Amine");
 });
 
 test("static serving blocks traversal and sets browser security headers", async () => {

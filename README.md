@@ -38,7 +38,13 @@ An employee submits a request for an active leave type and follows its status an
 
 Days are counted as **calendar days**, including both start and end dates. Requests spanning two years charge each year separately. For types marked **Décompter du solde individuel**, RH enters an individual annual allocation with a reason. Approval debits that balance; submission does not reserve days. An approval with insufficient balance requires an explicit RH exception reason, recorded in the audit history. Overlapping approved leave is blocked. The catalog's default days are informational and do not allocate entitlement automatically; RH must confirm the ministry's rules for each leave type before using real personnel data.
 
-Catalog changes, account applications, sessions, document and leave requests, workflow actions, audit events, and PDF bytes are stored in MySQL. Career and payroll pages remain read-only sketches with fictional data. Notifications are not implemented.
+Catalog changes, account applications, sessions, document and leave requests, workflow actions, audit events, and PDF bytes are stored in MySQL. The RH **Employés** page reads paginated employee records and career events from MySQL; the separate career and payroll pages remain read-only sketches with fictional data. Notifications are not implemented.
+
+## Personnel import and RH dossier
+
+The organigram and original SQL sketch define the structure, but neither is an authoritative employee list. Obtain a DRH-approved employee and direction export before importing real personnel. The import command accepts two UTF-8 CSV files, checks identities and direction hierarchy, and defaults to a dry run. An applied import is insert-only, transactional, audited, and records the source hashes and database principal. See [docs/personnel-import.md](docs/personnel-import.md) for the exact fields and commands. Do not store real employee CSV files in this repository or use the fictional demo database for an authoritative import.
+
+RH can search and open employee dossiers. The list shows limited fields; personal contact and birth data load only when an RH user opens a dossier. Both reads are authorized and audited. Dossier editing and source synchronization are not yet available.
 
 ## Tests
 
@@ -52,7 +58,7 @@ $env:TEST_DB_PASSWORD='your_local_test_password'
 npm.cmd test
 ```
 
-Tests cover migration and server routes, account identity matching, session durability, document and leave transitions, balance exceptions, PDF download, cross-employee denial, and browser smoke flows. See [docs/architecture.md](docs/architecture.md) for module responsibilities. The original schema sketch is retained at `database/reference/BDD.sql`; versioned migrations are under `database/migrations/`.
+Tests cover migration and server routes, account identity matching, session durability, document and leave transitions, balance exceptions, PDF download, cross-employee denial, personnel import conflicts and rollback, RH-only dossier reads, and browser smoke flows. See [docs/architecture.md](docs/architecture.md) for module responsibilities. The original schema sketch is retained at `database/reference/BDD.sql`; versioned migrations are under `database/migrations/`.
 
 ## Before any real deployment
 
