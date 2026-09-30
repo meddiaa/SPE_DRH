@@ -28,7 +28,8 @@ export function createLeaveController({ state, draw, flash }) {
       nameFr: form.elements.nameFr.value.trim(),
       nameEn: form.elements.nameEn.value.trim(),
       nameAr: form.elements.nameAr.value.trim(),
-      defaultDays: form.elements.defaultDays.value.trim()
+      defaultDays: form.elements.defaultDays.value.trim(),
+      requiresBalance: form.elements.requiresBalance?.checked ?? true
     };
     state.leaveDraft = draft;
     const days = Number(draft.defaultDays);
@@ -74,7 +75,8 @@ export function createLeaveController({ state, draw, flash }) {
       const result = await apiRequest(action === "create" ? "/api/admin/leave-types" :
         `/api/admin/leave-types/${encodeURIComponent(retireId)}`, action === "create" ? {
         method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken },
-        body: JSON.stringify({ names: { fr: draft.nameFr, en: draft.nameEn, ar: draft.nameAr }, defaultDays: Number(draft.defaultDays) })
+        body: JSON.stringify({ names: { fr: draft.nameFr, en: draft.nameEn, ar: draft.nameAr },
+          defaultDays: Number(draft.defaultDays), requiresBalance: draft.requiresBalance })
       } : { method: "DELETE", headers: { "X-CSRF-Token": state.csrfToken } });
       if (state.authEpoch !== epoch) return;
       if (!result.ok || !result.body?.type) {
@@ -86,7 +88,7 @@ export function createLeaveController({ state, draw, flash }) {
       }
       if (action === "create") {
         state.leaveTypes.push(result.body.type);
-        state.leaveDraft = { nameFr: "", nameEn: "", nameAr: "", defaultDays: "" };
+        state.leaveDraft = { nameFr: "", nameEn: "", nameAr: "", defaultDays: "", requiresBalance: true };
         state.leaveFormOpen = false;
       } else {
         const index = state.leaveTypes.findIndex(type => type.id === retireId);

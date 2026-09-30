@@ -23,6 +23,8 @@ const PUBLIC_FILES = new Map([
   ["/src/features/admin/leave-views.js", "src/features/admin/leave-views.js"],
   ["/src/features/leaves/controller.js", "src/features/leaves/controller.js"],
   ["/src/features/leaves/employee-request-controller.js", "src/features/leaves/employee-request-controller.js"],
+  ["/src/features/leaves/journey-controller.js", "src/features/leaves/journey-controller.js"],
+  ["/src/features/leaves/request-views.js", "src/features/leaves/request-views.js"],
   ["/src/features/access/api.js", "src/features/access/api.js"],
   ["/src/features/access/controller.js", "src/features/access/controller.js"],
   ["/src/features/access/views.js", "src/features/access/views.js"],
@@ -55,7 +57,7 @@ export function createStaticHandler(root, getSession) {
         sendText(response, 405, "Method not allowed", { Allow: "GET, HEAD" });
         return;
       }
-      const current = getSession(request);
+      const current = await getSession(request);
       if (!current) {
         response.writeHead(302, { Location: "/", "Content-Length": "0" });
         response.end();

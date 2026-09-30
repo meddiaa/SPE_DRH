@@ -1,0 +1,77 @@
+import { inTransaction } from "./mysql.mjs";
+import { appendAudit } from "./audit.mjs";
+
+const documentFrom = row => ({ id: row.type_id, kind: row.kind,
+  names: { fr: row.name_fr, en: row.name_en, ar: row.name_ar }, active: !!row.active });
+const leaveFrom = row => ({ id: row.type_id,
+  names: { fr: row.name, en: row.name_en, ar: row.name_ar },
+  defaultDays: row.default_days, active: !!row.active, requiresBalance: !!row.requires_balance });
+
+export async function listDocumentTypes(db) {
+  const [rows] = await db.query("SELECT * FROM document_catalog_types ORDER BY created_at, type_id");
+  return rows.map(documentFrom);
+}
+
+export async function createDocumentType(pool, { id, kind, names, actorId, ip }) {
+  return inTransaction(pool, async db => {
+    const [sameName] = await db.execute("SELECT type_id FROM document_catalog_types WHERE LOWER(name_fr) = LOWER(?) LIMIT 1 FOR UPDATE", [names.fr]);
+    if (sameName.length) return { status: 409 };
+    const [count] = await db.query("SELECT COUNT(*) AS total FROM document_catalog_types");
+    if (count[0].total >= 100) return { status: 503 };
+    await db.execute(`INSERT INTO document_catalog_types
+      (type_id, kind, name_fr, name_en, name_ar, created_by_user_id)
+      VALUES (?, ?, ?, ?, ?, ?)`, [id, kind, names.fr, names.en, names.ar, actorId]);
+    await appendAudit(db, { userId: actorId, action: "CREATE", entityType: "DOCUMENT_TYPE",
+      ip, description: `Document type ${id} created` });
+    return { status: 201, type: { id, kind, names, active: true } };
+  });
+}
+
+export async function retireDocumentType(pool, { id, actorId, ip }) {
+  return inTransaction(pool, async db => {
+    const [rows] = await db.execute("SELECT * FROM document_catalog_types WHERE type_id = ? FOR UPDATE", [id]);
+    if (!rows.length) return { status: 404 };
+    if (!rows[0].active) return { status: 409 };
+    await db.execute(`UPDATE document_catalog_types SET active = FALSE,
+      retired_by_user_id = ?, retired_at = UTC_TIMESTAMP(3) WHERE type_id = ?`, [actorId, id]);
+    await appendAudit(db, { userId: actorId, action: "DELETE", entityType: "DOCUMENT_TYPE",
+      ip, description: `Document type ${id} retired` });
+    return { status: 200, type: { ...documentFrom(rows[0]), active: false } };
+  });
+}
+
+export async function listLeaveTypes(db) {
+  const [rows] = await db.query(`SELECT c.*, l.name, l.default_days FROM leave_type_catalog c
+    JOIN leave_types l ON l.leave_type_id = c.leave_type_id ORDER BY c.created_at, c.type_id`);
+  return rows.map(leaveFrom);
+}
+
+export async function createLeaveType(pool, { id, names, defaultDays, requiresBalance = true, actorId, ip }) {
+  return inTransaction(pool, async db => {
+    const [sameName] = await db.execute("SELECT leave_type_id FROM leave_types WHERE LOWER(name) = LOWER(?) LIMIT 1 FOR UPDATE", [names.fr]);
+    if (sameName.length) return { status: 409 };
+    const [count] = await db.query("SELECT COUNT(*) AS total FROM leave_type_catalog");
+    if (count[0].total >= 100) return { status: 503 };
+    const [created] = await db.execute("INSERT INTO leave_types (name, default_days) VALUES (?, ?)", [names.fr, defaultDays]);
+    await db.execute(`INSERT INTO leave_type_catalog
+      (type_id, leave_type_id, name_en, name_ar, requires_balance, created_by_user_id) VALUES (?, ?, ?, ?, ?, ?)`,
+    [id, created.insertId, names.en, names.ar, requiresBalance, actorId]);
+    await appendAudit(db, { userId: actorId, action: "CREATE", entityType: "LEAVE_TYPE",
+      entityId: created.insertId, ip, description: `Leave type ${id} created` });
+    return { status: 201, type: { id, names, defaultDays, active: true, requiresBalance } };
+  });
+}
+
+export async function retireLeaveType(pool, { id, actorId, ip }) {
+  return inTransaction(pool, async db => {
+    const [rows] = await db.execute(`SELECT c.*, l.name, l.default_days FROM leave_type_catalog c
+      JOIN leave_types l ON l.leave_type_id = c.leave_type_id WHERE c.type_id = ? FOR UPDATE`, [id]);
+    if (!rows.length) return { status: 404 };
+    if (!rows[0].active) return { status: 409 };
+    await db.execute(`UPDATE leave_type_catalog SET active = FALSE,
+      retired_by_user_id = ?, retired_at = UTC_TIMESTAMP(3) WHERE type_id = ?`, [actorId, id]);
+    await appendAudit(db, { userId: actorId, action: "DELETE", entityType: "LEAVE_TYPE",
+      entityId: rows[0].leave_type_id, ip, description: `Leave type ${id} retired` });
+    return { status: 200, type: { ...leaveFrom(rows[0]), active: false } };
+  });
+}

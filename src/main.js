@@ -1,5 +1,4 @@
 import { t } from "./shared/i18n.js";
-import { people } from "./demo/data.js";
 import { render, queueResults } from "./views.js";
 import { careerResults, payrollResults, normalizePayrollPeriod } from "./features/hr/views.js";
 import { state, rolePages } from "./app/state.js";
@@ -10,6 +9,7 @@ import { createDocumentController } from "./features/documents/controller.js";
 import { createAccessController } from "./features/access/controller.js";
 import { createLeaveController } from "./features/leaves/controller.js";
 import { createEmployeeLeaveController } from "./features/leaves/employee-request-controller.js";
+import { createLeaveJourneyController } from "./features/leaves/journey-controller.js";
 import { accountRequestResults, catalogResults } from "./features/admin/views.js";
 import { leaveResults } from "./features/admin/leave-views.js";
 import { userResults } from "./features/access/views.js";
@@ -21,7 +21,7 @@ const auth = createAuthController({ state, draw, go, flash, onAdminSession: () =
   void registration.loadRegistrationRequests();
   void access.loadUsers();
   void leaves.loadTypes();
-}, onSession: () => documents.loadCatalog() });
+}, onSession: () => { void documents.loadCatalog(); void documents.loadRequests(); void leaveJourney.loadRequests(); } });
 const registration = createRegistrationController({
   state, draw, go, clearSession: auth.clearSession, refreshGuestToken: auth.refreshGuestToken,
   onReviewComplete: () => access.loadUsers()
@@ -30,6 +30,7 @@ const documents = createDocumentController({ state, flash, draw });
 const access = createAccessController({ state, draw });
 const leaves = createLeaveController({ state, flash, draw });
 const employeeLeaves = createEmployeeLeaveController({ state, draw });
+const leaveJourney = createLeaveJourneyController({ state, draw });
 
 function draw(focusHeading = false) {
   document.documentElement.lang = state.lang;
@@ -46,6 +47,8 @@ function draw(focusHeading = false) {
     app.querySelector("#catalog-kind")?.focus({ preventScroll: true });
   } else if (state.leaveFormOpen) {
     app.querySelector("#leave-nameFr")?.focus({ preventScroll: true });
+  } else if (state.leaveDecision) {
+    app.querySelector('[data-action="cancel-leave-dialog"]')?.focus({ preventScroll: true });
   }
   if (focusHeading && state.page !== "register") {
     const heading = app.querySelector("main h1");
@@ -69,6 +72,9 @@ function go(page) {
   state.leaveConfirmAction = null;
   state.leaveConfirmTypeId = null;
   state.leaveFormOpen = false;
+  state.leaveDecision = null;
+  state.leaveDecisionReason = "";
+  if (page !== "leaveDetail") state.selectedLeaveId = null;
   state.registrationConfirmAction = null;
   state.registrationRejectReason = "";
   state.registrationRejectReasonError = false;
@@ -94,6 +100,7 @@ function go(page) {
   if (page === "newRequest") void documents.loadCatalog();
   if (page === "leaveRequest") void employeeLeaves.loadCatalog();
   if (page === "leaveTypes") void leaves.loadTypes();
+  if (page === "myLeaves" || page === "leave") void leaveJourney.loadRequests();
 }
 
 function selectedRequestType() {
@@ -122,6 +129,7 @@ app.addEventListener("click", event => {
   if (state.catalogFormOpen && !state.catalogConfirmAction && action !== "cancel-catalog-form") return;
   if (state.leaveConfirmAction && !["cancel-leave-confirm", "confirm-leave-action"].includes(action)) return;
   if (state.leaveFormOpen && !state.leaveConfirmAction && action !== "cancel-leave-form") return;
+  if (state.leaveDecision && !["cancel-leave-dialog", "confirm-leave-decision", "confirm-leave-allocation"].includes(action)) return;
   if (state.registrationConfirmAction && !["cancel-account-review", "confirm-approve-account", "confirm-reject-account"].includes(action)) return;
   if (!state.signedIn && state.page === "register" && !["login", "language", "toggle-password"].includes(action)) return;
   if (action === "dismiss-account-status") {
@@ -148,6 +156,11 @@ app.addEventListener("click", event => {
     draw();
   } else if (action === "navigate") {
     go(target.dataset.page);
+  } else if (action === "page-return") {
+    if (state.page === "detail") go(state.role === "employee" ? "myRequests" : "requests");
+    else if (state.page === "leaveDetail") go(state.role === "employee" ? "myLeaves" : "leave");
+    else if (state.page === "accountRequestDetail") go("accountRequests");
+    else if (state.page !== "dashboard" && !state.employeeLeaveSubmitBusy) go("dashboard");
   } else if (action === "career-open") {
     if (!state.signedIn || state.role !== "hr" || state.page !== "careers" || !canPage(state, "careers") || !/^emp-\d{5}$/u.test(target.dataset.employeeId || "")) return;
     state.careerSelectedEmployeeId = target.dataset.employeeId;
@@ -172,6 +185,7 @@ app.addEventListener("click", event => {
     state.authDetail = "";
     go("register");
   } else if (action === "login") {
+    if (state.page === "register" && state.registrationBusy) return;
     go("login");
   } else if (action === "account-requests") {
     go("accountRequests");
@@ -255,6 +269,27 @@ app.addEventListener("click", event => {
     go("documentCatalog");
   } else if (action === "leave-types") {
     go("leaveTypes");
+  } else if (action === "my-leaves") {
+    go("myLeaves");
+  } else if (action === "leave-queue") {
+    go("leave");
+  } else if (action === "leave-request") {
+    go("leaveRequest");
+  } else if (action === "open-leave-request") {
+    if (!canPage(state, "leaveDetail")) return;
+    const id = Number(target.dataset.id);
+    if (!state.employeeLeaveRequests.some(item => item.id === id)) return;
+    state.selectedLeaveId = id;
+    go("leaveDetail");
+  } else if (action === "show-leave-approve" || action === "show-leave-reject" || action === "show-leave-allocate") {
+    leaveJourney.openDialog({ "show-leave-approve": "approve", "show-leave-reject": "reject",
+      "show-leave-allocate": "allocate" }[action]);
+  } else if (action === "cancel-leave-dialog") {
+    leaveJourney.closeDialog();
+  } else if (action === "confirm-leave-decision") {
+    void leaveJourney.decide();
+  } else if (action === "confirm-leave-allocation") {
+    void leaveJourney.allocate();
   } else if (["dashboard", "users", "requests", "my-requests", "my-documents", "new-request", "help", "history"].includes(action)) {
     const destinations = {
       "my-requests": "myRequests", "my-documents": "myDocuments", "new-request": "newRequest"
@@ -290,16 +325,7 @@ app.addEventListener("click", event => {
       draw(true);
       return;
     }
-    const id = Math.max(1043, ...state.requests.map(r => r.id)) + 1;
-    const created = new Date().toISOString();
-    state.requests.unshift({
-      id, employee: "self", type: state.formType, status: "submitted",
-      created, handler: null,
-      history: [{ action: "createdAction", date: created, actor: state.user?.displayName || people.self.name }]
-    });
-    state.createdId = id;
-    state.step = 3;
-    draw(true);
+    void documents.submitRequest(state.formType);
   } else if (action === "leave-next") {
     employeeLeaves.next();
   } else if (action === "leave-back") {
@@ -343,6 +369,11 @@ app.addEventListener("change", event => {
     app.querySelector("#leave-type")?.focus({ preventScroll: true });
   } else if (event.target.id === "leave-start-date" || event.target.id === "leave-end-date") {
     employeeLeaves.updateField(event.target.id === "leave-start-date" ? "startDate" : "endDate", event.target.value);
+  } else if (event.target.id === "leave-request-status") {
+    state.leaveRequestStatus = event.target.value;
+    draw();
+  } else if (event.target.id === "leave-allocation-year") {
+    state.leaveAllocationYear = event.target.value;
   } else if (event.target.id === "request-category") {
     const value = event.target.value;
     if (value && (!requestKinds.has(value) || !state.documentCatalog.some(type => type.kind === value && type.active !== false))) return;
@@ -454,6 +485,15 @@ app.addEventListener("input", event => {
     state.registrationRejectReasonError = false;
   } else if (event.target.id === "leave-reason") {
     employeeLeaves.updateField("reason", event.target.value);
+  } else if (event.target.id === "leave-request-search") {
+    state.leaveRequestSearch = event.target.value;
+    draw();
+  } else if (event.target.id === "leave-decision-reason") {
+    state.leaveDecisionReason = event.target.value;
+  } else if (event.target.id === "leave-allocation-days") {
+    state.leaveAllocationDays = event.target.value;
+  } else if (event.target.id === "leave-allocation-reason") {
+    state.leaveAllocationReason = event.target.value;
   } else if (event.target.id?.startsWith("reg-") &&
       ["employeeNumber", "firstName", "lastName", "dateOfBirth", "email", "phone"].includes(event.target.name)) {
     state.registrationDraft[event.target.name] = event.target.value;
@@ -464,13 +504,14 @@ app.addEventListener("input", event => {
 
 app.addEventListener("keydown", event => {
   const accountStatusOpen = !state.signedIn && ["accountPendingLogin", "accountRejectedLogin"].includes(state.authError);
-  if (!accountStatusOpen && !state.catalogConfirmAction && !state.catalogFormOpen && !state.leaveConfirmAction && !state.leaveFormOpen && !state.registrationConfirmAction && state.page !== "register") return;
+  if (!accountStatusOpen && !state.catalogConfirmAction && !state.catalogFormOpen && !state.leaveConfirmAction && !state.leaveFormOpen && !state.leaveDecision && !state.registrationConfirmAction && state.page !== "register") return;
   if (event.key === "Escape") {
     event.preventDefault();
     if (accountStatusOpen) dismissAccountStatus();
     else if (state.catalogConfirmAction) documents.cancelCatalogConfirmation();
     else if (state.catalogFormOpen && !state.catalogBusy) { state.catalogFormOpen = false; draw(); }
     else if (state.leaveConfirmAction) leaves.cancelConfirmation();
+    else if (state.leaveDecision) leaveJourney.closeDialog();
     else if (state.leaveFormOpen && !state.leaveBusy) { state.leaveFormOpen = false; draw(); }
     else if (state.page === "register" && !state.registrationBusy) go("login");
     else if (!state.registrationBusy) {

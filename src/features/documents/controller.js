@@ -1,9 +1,34 @@
-import { people, requestRef, allowedTransitions, actionForStatus } from "../../demo/data.js";
+import { requestRef, allowedTransitions } from "../../demo/data.js";
 import { hasPermission } from "../../app/access.js";
 import { apiRequest } from "../../api/request.js";
-import { documentTypeLabel } from "../../ui/components.js";
 
 export function createDocumentController({ state, flash, draw }) {
+  async function loadRequests() {
+    if (!state.signedIn || !["employee", "hr"].includes(state.role)) return;
+    const epoch = state.authEpoch;
+    try {
+      const result = await apiRequest("/api/document-requests");
+      if (state.authEpoch === epoch && result.ok && Array.isArray(result.body?.requests)) {
+        state.requests = result.body.requests;
+        draw();
+      }
+    } catch { if (state.authEpoch === epoch) flash("loginUnavailable"); }
+  }
+
+  async function submitRequest(typeId) {
+    if (!state.signedIn || state.role !== "employee" || !hasPermission(state, "requests.create")) return;
+    const epoch = state.authEpoch;
+    try {
+      const result = await apiRequest("/api/document-requests", { method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken }, body: JSON.stringify({ typeId }) });
+      if (state.authEpoch !== epoch) return;
+      if (!result.ok || !result.body?.request) throw new Error("submission failed");
+      state.requests.unshift(result.body.request);
+      state.createdId = result.body.request.id;
+      state.step = 3;
+      draw(true);
+    } catch { if (state.authEpoch === epoch) flash("loginUnavailable"); }
+  }
   async function loadCatalog() {
     if (!state.signedIn || state.catalogLoading) return;
     const epoch = state.authEpoch;
@@ -109,44 +134,42 @@ export function createDocumentController({ state, flash, draw }) {
     }
   }
 
-  function transition(status, reason = "") {
+  async function transition(status, reason = "") {
     const request = state.requests.find(r => r.id === state.selectedId);
     if (!state.signedIn || !request || state.role !== "hr" || !allowedTransitions[request.status].includes(status) ||
         !hasPermission(state, status === "issued" ? "documents.issue" : "requests.process")) return;
-    request.status = status;
-    if (status === "in_progress") request.handler = "Agent RH (démo)";
-    if (status === "issued") request.issuedAt = new Date().toISOString();
-    request.history.push({
-      action: actionForStatus[status], date: new Date().toISOString(),
-      actor: "Agent RH (démo)", ...(reason ? { reason } : {})
-    });
+    const action = { in_progress: "take", approved: "approve", rejected: "reject", issued: "issue" }[status];
+    const epoch = state.authEpoch;
+    let result;
+    try {
+      result = await apiRequest(`/api/document-requests/${request.id}/${action}`, { method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken },
+        body: JSON.stringify(reason ? { reason } : {}) });
+    } catch { if (state.authEpoch === epoch) flash("loginUnavailable"); return; }
+    if (state.authEpoch !== epoch) return;
+    if (!result.ok || !result.body?.request) { await loadRequests(); flash("loginUnavailable"); return; }
+    const index = state.requests.findIndex(item => item.id === request.id);
+    if (index !== -1) state.requests[index] = result.body.request;
     state.confirmAction = null;
     state.rejectReason = "";
     state.formError = false;
     flash(status);
   }
 
-  function downloadDemo(id) {
+  async function downloadDemo(id) {
     const request = state.requests.find(r => r.id === id);
     if (!state.signedIn || !request || request.status !== "issued" ||
         (state.role === "employee" && (!hasPermission(state, "documents.view_own") || request.employee !== "self")) ||
         (state.role === "hr" && !hasPermission(state, "documents.issue")) ||
         !["employee", "hr"].includes(state.role)) return;
-    const body = [
-      "DOCUMENT DE DÉMONSTRATION — SANS VALEUR OFFICIELLE",
-      "Ministère des Hydrocarbures et des Mines",
-      "Portail des ressources humaines",
-      "",
-      `Référence : ${requestRef(request.id)}`,
-      `Employé : ${request.employee === "self" ? state.user?.displayName || people.self.name : people[request.employee].name}`,
-      `Type : ${documentTypeLabel({ ...state, lang: "fr" }, request.type)}`,
-      "",
-      "Ce fichier illustre le parcours de téléchargement. Il ne constitue pas une attestation officielle."
-    ].join("\n");
-    const url = URL.createObjectURL(new Blob([body], { type: "text/plain;charset=utf-8" }));
+    let response;
+    try { response = await fetch(`/api/document-requests/${id}/download`, { credentials: "same-origin", cache: "no-store" }); }
+    catch { flash("loginUnavailable"); return; }
+    if (!response.ok || !response.headers.get("content-type")?.includes("application/pdf")) { flash("loginUnavailable"); return; }
+    const url = URL.createObjectURL(await response.blob());
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${requestRef(request.id)}-DEMO.txt`;
+    link.download = `${requestRef(request.id)}-DEMO.pdf`;
     document.body.append(link);
     link.click();
     link.remove();
@@ -154,6 +177,6 @@ export function createDocumentController({ state, flash, draw }) {
     flash("demoDownload");
   }
 
-  return { transition, downloadDemo, loadCatalog, prepareCatalogType, prepareCatalogRetirement,
+  return { transition, downloadDemo, submitRequest, loadRequests, loadCatalog, prepareCatalogType, prepareCatalogRetirement,
     cancelCatalogConfirmation, confirmCatalogAction };
 }

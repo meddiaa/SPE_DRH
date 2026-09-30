@@ -217,7 +217,7 @@ export function hrDashboard(s) {
 export function queue(s) {
   const term = s.search.trim().toLocaleLowerCase();
   const matches = s.requests.filter(r => (s.filter === "all" || r.status === s.filter) &&
-    (!term || `${requestRef(r.id)} ${personFor(s, r.employee).name}`.toLocaleLowerCase().includes(term)))
+    (!term || `${requestRef(r.id)} ${personFor(s, r).name}`.toLocaleLowerCase().includes(term)))
     .sort((a, b) => b.id - a.id);
   return pageHeading(t(s.lang, "requests"), t(s.lang, "requestQueueIntro")) +
     card(`<div class="filters"><div class="field field--search"><label for="queue-search">${t(s.lang, "search")}</label><input class="filter-input" id="queue-search" type="search" value="${h(s.search)}" placeholder="${t(s.lang, "searchHint")}"></div><div class="field"><label for="queue-status">${t(s.lang, "status")}</label><select id="queue-status" class="filter-input">${["all", "submitted", "in_progress", "approved", "rejected", "issued"].map(k => `<option value="${k}" ${s.filter === k ? "selected" : ""}>${t(s.lang, k === "all" ? "allStatuses" : k)}</option>`).join("")}</select></div></div><div id="queue-results">${requestTable(s, matches, false)}</div>`);

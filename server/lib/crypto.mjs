@@ -38,6 +38,15 @@ export function hashSessionToken(token) {
   return createHash("sha256").update(token).digest("base64url");
 }
 
+export function encodePasswordHash(salt, hash) {
+  return `scrypt-v1$${salt.toString("base64url")}$${hash.toString("base64url")}`;
+}
+
+export function decodePasswordHash(value) {
+  const match = typeof value === "string" && /^scrypt-v1\$([A-Za-z0-9_-]{22})\$([A-Za-z0-9_-]{86})$/u.exec(value);
+  return match ? { salt: Buffer.from(match[1], "base64url"), hash: Buffer.from(match[2], "base64url") } : null;
+}
+
 export function newToken() {
   return randomBytes(32).toString("base64url");
 }

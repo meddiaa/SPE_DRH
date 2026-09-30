@@ -12,6 +12,10 @@ const catalogTypes = [
 ];
 catalogTypes.push({ id: "retiredAttestation", kind: "attestation", active: false, names: { fr: "Ancienne attestation", en: "Retired certificate", ar: "retired" } });
 const leaveTypes = [];
+const documentRequests = [{ id: 1043, employee: "self",
+  person: { name: "Samira Benali", number: "EMP-00128", direction: "Direction des Ressources Humaines" },
+  type: "workCertificate", status: "submitted", created: "2026-09-24T09:10:00Z", handler: null,
+  history: [{ action: "createdAction", date: "2026-09-24T09:10:00Z", actor: "Samira Benali" }] }];
 let sessionUser = null;
 let pathname = "/";
 let catalogMode = "ready";
@@ -45,6 +49,30 @@ globalThis.fetch = async (path, options = {}) => {
   if (path === "/api/document-types") {
     if (catalogMode === "error") return response(503, { error: "catalog_unavailable" });
     return response(200, { types: catalogMode === "empty" ? [] : catalogTypes });
+  }
+  if (path === "/api/document-requests" && options.method === "POST") {
+    assert.equal(sessionUser?.role, "employee");
+    assert.equal(options.headers["X-CSRF-Token"], "session-csrf");
+    const type = JSON.parse(options.body).typeId;
+    const id = Math.max(...documentRequests.map(item => item.id)) + 1;
+    const created = new Date().toISOString();
+    const request = { id, employee: "self", person: documentRequests[0].person, type, status: "submitted",
+      created, handler: null, history: [{ action: "createdAction", date: created, actor: "Samira Benali" }] };
+    documentRequests.push(request);
+    return response(201, { request });
+  }
+  if (path === "/api/document-requests") return response(200, { requests: sessionUser?.role === "employee" ?
+    documentRequests.filter(item => item.employee === "self") : documentRequests });
+  const transition = /^\/api\/document-requests\/(\d+)\/(take|approve|reject|issue)$/u.exec(path);
+  if (transition) {
+    assert.equal(sessionUser?.role, "hr");
+    assert.equal(options.headers["X-CSRF-Token"], "session-csrf");
+    const request = documentRequests.find(item => item.id === Number(transition[1]));
+    request.status = { take: "in_progress", approve: "approved", reject: "rejected", issue: "issued" }[transition[2]];
+    request.handler = "Agent RH";
+    request.history.push({ action: { take: "takenAction", approve: "approvedAction", reject: "rejectedAction", issue: "issuedAction" }[transition[2]],
+      date: new Date().toISOString(), actor: "Agent RH" });
+    return response(200, { request });
   }
   if (path === "/api/leave-types") return response(200, { types: leaveTypes });
   if (path === "/api/admin/leave-types") {
@@ -135,6 +163,10 @@ assert.equal(pathname, "/employee");
 contains("Bonjour, Samira");
 contains('src="assets/flagpng.png"');
 assert.ok(!app.innerHTML.includes("role-select"));
+click("navigate", { page: "profile" });
+assert.match(app.innerHTML, /class="page-return"[^>]*>\s*<button[^>]*data-action="page-return"[^>]*data-page="dashboard"/);
+click("page-return", { page: "dashboard" });
+contains("Bonjour, Samira");
 click("navigate", { page: "users" });
 contains("Bonjour, Samira");
 
@@ -195,6 +227,7 @@ change({ id: "request-category", value: "certificat" });
 change({ name: "documentType", value: "employmentCertificate" });
 click("request-next");
 click("request-submit");
+await new Promise(setImmediate);
 contains("DEM-001044");
 assert.ok(app.innerHTML.includes('data-action="dashboard"'));
 assert.ok(app.innerHTML.includes('data-action="my-requests"'));
@@ -207,6 +240,7 @@ change({ id: "request-category", value: "certificat" });
 change({ name: "documentType", value: "employmentCertificate" });
 click("request-next");
 click("request-submit");
+await new Promise(setImmediate);
 contains("DEM-001045");
 click("dashboard");
 contains("Demander un document");
@@ -218,12 +252,18 @@ await signIn("rh");
 assert.equal(pathname, "/hr");
 click("requests");
 click("open-request", { id: "1043" });
+assert.match(app.innerHTML, /class="page-return"[^>]*>\s*<button[^>]*data-action="page-return"[^>]*data-page="requests"/);
+click("page-return", { page: "requests" });
+click("open-request", { id: "1043" });
 click("take");
+await new Promise(setImmediate);
 contains("En cours");
 click("approve");
+await new Promise(setImmediate);
 contains("Approuvée");
 click("show-issue");
 click("confirm-issue");
+await new Promise(setImmediate);
 contains("Délivrée");
 await signOut();
 
@@ -233,10 +273,12 @@ contains("Demandes de comptes");
 contains("Utilisateurs");
 click("navigate", { page: "documentCatalog" });
 contains("Catalogue des documents");
+assert.match(app.innerHTML, /class="page-return"[^>]*>\s*<button[^>]*data-action="page-return"[^>]*data-page="dashboard"/);
 assert.ok(app.innerHTML.includes('id="catalog-results"'));
 assert.ok(!app.innerHTML.includes('id="catalog-form"'));
 click("show-catalog-form");
 assert.ok(app.innerHTML.includes('role="dialog" aria-modal="true"'));
+assert.match(app.innerHTML, /class="dialog-close"[^>]*data-action="cancel-catalog-form"[^>]*aria-label="Fermer"/);
 assert.ok(app.innerHTML.indexOf('id="catalog-results"') < app.innerHTML.indexOf('id="catalog-form"'));
 click("cancel-catalog-form");
 assert.ok(!app.innerHTML.includes('id="catalog-form"'));
@@ -252,6 +294,7 @@ await listeners.submit({ preventDefault() {}, target: {
 } });
 contains("Confirmer l’ajout");
 assert.equal(calls.filter(call => call.path === "/api/admin/document-types").length, 0);
+assert.match(app.innerHTML, /class="dialog-close"[^>]*data-action="cancel-catalog-confirm"[^>]*aria-label="Fermer"/);
 click("cancel-catalog-confirm");
 assert.equal(calls.filter(call => call.path === "/api/admin/document-types").length, 0);
 assert.ok(app.innerHTML.includes('id="catalog-form"'));
@@ -297,6 +340,7 @@ click("confirm-leave-action");
 assert.equal(calls.filter(call => call.path === "/api/admin/leave-types").length, 0);
 click("show-leave-form");
 assert.ok(app.innerHTML.includes('role="dialog" aria-modal="true"'));
+assert.match(app.innerHTML, /class="dialog-close"[^>]*data-action="cancel-leave-form"[^>]*aria-label="Fermer"/);
 assert.ok(app.innerHTML.includes('id="leave-form"'));
 click("cancel-leave-form");
 assert.ok(!app.innerHTML.includes('id="leave-form"'));
@@ -309,6 +353,7 @@ await listeners.submit({ preventDefault() {}, target: {
 } });
 contains("Confirmer l’ajout du congé");
 assert.equal(calls.filter(call => call.path === "/api/admin/leave-types").length, 0);
+assert.match(app.innerHTML, /class="dialog-close"[^>]*data-action="cancel-leave-confirm"[^>]*aria-label="Fermer"/);
 click("cancel-leave-confirm");
 assert.ok(app.innerHTML.includes('id="leave-form"'));
 await listeners.submit({ preventDefault() {}, target: {
@@ -340,7 +385,7 @@ change({ id: "leave-status", value: "retired" });
 click("language", { lang: "fr" });
 contains("Congé annuel");
 click("history");
-contains("Demande déposée");
+contains("Historique");
 click("language", { lang: "ar" });
 assert.equal(document.documentElement.dir, "rtl");
 contains("وزارة المحروقات والمناجم");

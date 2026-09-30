@@ -1,0 +1,98 @@
+import { safeTokenMatch } from "../lib/crypto.mjs";
+import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
+import { listLeaveRequests, getLeaveRequest, submitLeaveRequest, listLeaveBalances, setLeaveBalance, decideLeaveRequest } from "../db/leave-requests.mjs";
+
+const typeIdPattern = /^[a-zA-Z0-9-]{1,100}$/u;
+const validReason = (value, min = 0, max = 1000) => typeof value === "string" && value === value.trim() &&
+  [...value].length >= min && [...value].length <= max && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value);
+
+export function createLeaveRequestFeature(auth, db) {
+  async function handle(request, response, pathname) {
+    const list = pathname === "/api/leave-requests";
+    const balance = pathname === "/api/leave-balances";
+    const allocation = pathname === "/api/hr/leave-balances";
+    const match = /^\/api\/leave-requests\/(\d+)(?:\/(approve|reject))?$/u.exec(pathname);
+    if (!list && !balance && !allocation && !match) return false;
+    const expected = allocation || match?.[2] ? "POST" : balance || match ? "GET" : "GET, POST";
+    if (!(expected === "GET, POST" ? ["GET", "POST"].includes(request.method) : request.method === expected)) {
+      sendJson(response, 405, { error: "Method not allowed" }, { Allow: expected }); return true;
+    }
+    const current = await auth.getSession(request);
+    if (!current) { sendJson(response, 401, { error: "Authentication required" }); return true; }
+    const viewer = { role: current.session.user.role, employeeId: current.session.employeeId };
+    const permission = allocation ? "employees.manage" : match?.[2] ? "requests.process" :
+      list && request.method === "POST" ? "requests.create" :
+      viewer.role === "employee" ? "requests.view_own" : "requests.view";
+    if (!auth.hasPermission(current, permission)) { sendJson(response, 403, { error: "Forbidden" }); return true; }
+    if (request.method !== "GET" && (!hasSameOrigin(request) ||
+        !safeTokenMatch(current.session.csrfToken, request.headers["x-csrf-token"]))) {
+      sendJson(response, 403, { error: "Request verification failed" }); return true;
+    }
+    const userId = current.session.userId;
+    const ip = request.socket.remoteAddress || null;
+    if (list && request.method === "GET") {
+      sendJson(response, 200, { requests: await listLeaveRequests(db, viewer) }); return true;
+    }
+    if (balance) {
+      let employeeId = viewer.employeeId;
+      if (viewer.role === "hr") {
+        const employeeNumber = new URL(request.url, "http://localhost").searchParams.get("employeeNumber");
+        if (!employeeNumber || employeeNumber.length > 50) { sendJson(response, 400, { error: "Employee number required" }); return true; }
+        const [rows] = await db.execute("SELECT employee_id FROM employees WHERE employee_number = ?", [employeeNumber]);
+        if (!rows.length) { sendJson(response, 404, { error: "Employee not found" }); return true; }
+        employeeId = rows[0].employee_id;
+      }
+      sendJson(response, 200, { balances: await listLeaveBalances(db, employeeId) }); return true;
+    }
+    if (allocation) {
+      const parsed = await readJsonBody(request);
+      const value = parsed.value;
+      if (parsed.error || Object.keys(value).length !== 5 ||
+          typeof value.employeeNumber !== "string" || !value.employeeNumber || value.employeeNumber.length > 50 ||
+          typeof value.typeId !== "string" || !typeIdPattern.test(value.typeId) ||
+          !Number.isInteger(value.year) || value.year < 1900 || value.year > 2100 ||
+          !Number.isInteger(value.allocatedDays) || value.allocatedDays < 0 || value.allocatedDays > 3650 ||
+          !validReason(value.reason, 5, 500)) {
+        sendJson(response, 400, { error: "Invalid leave allocation" }); return true;
+      }
+      const result = await setLeaveBalance(db, { ...value, userId, ip });
+      sendJson(response, result.status, result.balance ? { balance: result.balance } : { error: result.error }); return true;
+    }
+    if (list) {
+      if (viewer.role !== "employee" || !viewer.employeeId) { sendJson(response, 403, { error: "Forbidden" }); return true; }
+      const parsed = await readJsonBody(request);
+      const value = parsed.value;
+      if (parsed.error || Object.keys(value).some(key => !["typeId", "startDate", "endDate", "reason"].includes(key)) ||
+          typeof value.typeId !== "string" || !typeIdPattern.test(value.typeId) ||
+          typeof value.startDate !== "string" || typeof value.endDate !== "string" ||
+          (value.reason !== undefined && !validReason(value.reason))) {
+        sendJson(response, 400, { error: "Invalid leave request" }); return true;
+      }
+      const result = await submitLeaveRequest(db, { ...value, reason: value.reason || "", userId,
+        employeeId: viewer.employeeId, ip, viewer });
+      sendJson(response, result.status, result.request ? { request: result.request } : { error: result.error }); return true;
+    }
+    const id = Number(match[1]);
+    if (!Number.isSafeInteger(id) || id < 1) { sendJson(response, 404, { error: "Not found" }); return true; }
+    if (!match[2]) {
+      const result = await getLeaveRequest(db, id, viewer);
+      sendJson(response, result ? 200 : 404, result ? { request: result } : { error: "Not found" }); return true;
+    }
+    const parsed = await readJsonBody(request);
+    const value = parsed.value;
+    if (parsed.error || (match[2] === "reject" ?
+      Object.keys(value).length !== 1 || !validReason(value.reason, 5, 1000) :
+      Object.keys(value).some(key => !["overrideBalance", "reason"].includes(key)) ||
+      (value.overrideBalance !== undefined && value.overrideBalance !== true) ||
+      (value.overrideBalance === true && !validReason(value.reason, 5, 1000)) ||
+      (value.overrideBalance !== true && value.reason !== undefined))) {
+      sendJson(response, 400, { error: "Invalid decision details" }); return true;
+    }
+    const result = await decideLeaveRequest(db, { id, decision: match[2], reason: value.reason || null,
+      overrideBalance: value.overrideBalance === true, userId, ip, viewer });
+    sendJson(response, result.status, result.request ? { request: result.request } :
+      { error: result.error || "Not found", ...(result.shortages ? { shortages: result.shortages } : {}) });
+    return true;
+  }
+  return { handle };
+}

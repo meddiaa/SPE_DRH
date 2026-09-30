@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { parseCookies, safeTokenMatch, sessionCookieValue } from "../lib/crypto.mjs";
+import { encodePasswordHash, parseCookies, safeTokenMatch, sessionCookieValue } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
+import { listApplications, submitApplication, reviewApplication } from "../db/accounts.mjs";
 
 const REGISTRATION_WINDOW_MS = 15 * 60 * 1000;
 const REGISTRATION_REQUEST_LIMIT = 8;
-const MAX_REGISTRATION_REQUESTS = 1000;
 
 const safeRegistrationRequest = requestRecord => ({
   requestId: requestRecord.requestId,
@@ -56,10 +56,8 @@ function validateRegistration(value) {
   };
 }
 
-export function createRegistrationFeature(auth, access) {
+export function createRegistrationFeature(auth, access, db) {
   const registrationAttempts = new Map();
-  const registrationRequests = new Map();
-  const latestRequestByEmail = new Map();
 
   const registrationRateLimitFor = ip => {
     const record = registrationAttempts.get(ip);
@@ -68,14 +66,6 @@ export function createRegistrationFeature(auth, access) {
       return null;
     }
     return record;
-  };
-
-  const hasExistingRegistrationIdentity = (username, employeeNumberKey) => {
-    if (auth.hasAccountIdentity(username, employeeNumberKey)) return true;
-    for (const record of registrationRequests.values()) {
-      if (record.status === "pending" && (record.email === username || record.employeeNumberKey === employeeNumberKey)) return true;
-    }
-    return false;
   };
 
   async function handle(request, response, pathname) {
@@ -90,7 +80,7 @@ export function createRegistrationFeature(auth, access) {
       }
 
       const cookies = parseCookies(request.headers.cookie);
-      const currentSession = auth.getSession(request);
+      const currentSession = await auth.getSession(request);
       const storedCsrf = currentSession?.session.csrfToken ?? sessionCookieValue(cookies, auth.csrfCookieName);
       if (!safeTokenMatch(storedCsrf, request.headers["x-csrf-token"])) {
         sendJson(response, 403, { error: "Request verification failed" });
@@ -135,34 +125,9 @@ export function createRegistrationFeature(auth, access) {
         throw error;
       }
 
-      const requestId = randomBytes(24).toString("base64url");
-      const receipt = { requestId, status: "pending" };
-      if (hasExistingRegistrationIdentity(registration.email, registration.employeeNumberKey)) {
-        auth.logAuthEvent("registration_request_received", request, { requestId });
-        sendJson(response, 202, receipt);
-        return true;
-      }
-      if (registrationRequests.size >= MAX_REGISTRATION_REQUESTS) {
-        sendJson(response, 503, { error: "Registration review is temporarily unavailable" }, { "Retry-After": "60" });
-        return true;
-      }
-
       const { password: _password, ...applicantFields } = registration;
-      const previous = registrationRequests.get(latestRequestByEmail.get(registration.email));
-      if (previous?.status === "rejected") {
-        delete previous.salt;
-        delete previous.hash;
-      }
-      registrationRequests.set(requestId, {
-        ...applicantFields,
-        requestId,
-        status: "pending",
-        submittedAt: new Date(now).toISOString(),
-        salt,
-        hash
-      });
-      latestRequestByEmail.set(registration.email, requestId);
-      auth.logAuthEvent("registration_request_received", request, { requestId });
+      const receipt = await submitApplication(db, applicantFields, encodePasswordHash(salt, hash), ip);
+      auth.logAuthEvent("registration_request_received", request, { requestId: receipt.requestId });
       sendJson(response, 202, receipt);
       return true;
     }
@@ -177,7 +142,7 @@ export function createRegistrationFeature(auth, access) {
       return true;
     }
 
-    const current = auth.getSession(request);
+    const current = await auth.getSession(request);
     if (!current) {
       sendJson(response, 401, { error: "Authentication required" });
       return true;
@@ -188,9 +153,7 @@ export function createRegistrationFeature(auth, access) {
     }
 
     if (registrationAdminList) {
-      const requests = [...registrationRequests.values()]
-        .sort((left, right) => right.submittedAt.localeCompare(left.submittedAt))
-        .map(safeRegistrationRequest);
+      const requests = (await listApplications(db)).map(safeRegistrationRequest);
       sendJson(response, 200, { requests });
       return true;
     }
@@ -201,12 +164,8 @@ export function createRegistrationFeature(auth, access) {
     }
 
     const [, requestId, decision] = registrationReview;
-    const registration = registrationRequests.get(requestId);
-    if (!registration || registration.status !== "pending") {
-      sendJson(response, 404, { error: "Registration request not found" });
-      return true;
-    }
-
+    let roleId = null;
+    let reason = null;
     if (decision === "approve") {
       const verification = await readJsonBody(request);
       if (verification.error || Object.keys(verification.value).length !== 2 ||
@@ -215,17 +174,10 @@ export function createRegistrationFeature(auth, access) {
         sendJson(response, 400, { error: "HR record verification and a valid role are required" });
         return true;
       }
-      if (!auth.addApprovedEmployee(registration, verification.value.roleId)) {
-        sendJson(response, 409, { error: "Registration request cannot be approved" });
-        return true;
-      }
-      registration.status = "approved";
-      registration.roleId = verification.value.roleId;
-      delete registration.salt;
-      delete registration.hash;
+      roleId = verification.value.roleId;
     } else {
       const details = await readJsonBody(request);
-      const reason = details.value?.reason;
+      reason = details.value?.reason;
       if (details.error || Object.keys(details.value).length !== 1 ||
           typeof reason !== "string" || reason !== reason.trim() ||
           [...reason].length < 5 || [...reason].length > 500 ||
@@ -233,17 +185,21 @@ export function createRegistrationFeature(auth, access) {
         sendJson(response, 400, { error: "A rejection reason is required" });
         return true;
       }
-      registration.status = "rejected";
-      registration.rejectionReason = reason;
+    }
+    const result = await reviewApplication(db, { requestId, decision, roleId, reason,
+      reviewerId: current.session.userId, ip: request.socket.remoteAddress || null });
+    if (result.status !== 200) {
+      sendJson(response, result.status, { error: result.error || "Registration request not found" });
+      return true;
     }
 
     auth.logAuthEvent(`registration_request_${decision === "approve" ? "approved" : "rejected"}`, request, {
       requestId,
-      ...(decision === "approve" ? { assignedRoleId: registration.roleId } : {}),
+      ...(decision === "approve" ? { assignedRoleId: roleId } : {}),
       role: current.session.user.role,
       actorId: current.session.user.id
     });
-    sendJson(response, 200, { requestId, status: registration.status });
+    sendJson(response, 200, result.body);
     return true;
   }
 
@@ -257,10 +213,6 @@ export function createRegistrationFeature(auth, access) {
 
   return {
     handle,
-    loginCandidate: username => {
-      const registration = registrationRequests.get(latestRequestByEmail.get(username));
-      return registration && ["pending", "rejected"].includes(registration.status) ? registration : null;
-    },
     dispose: () => clearInterval(cleanup)
   };
 }

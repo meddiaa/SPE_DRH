@@ -17,20 +17,24 @@ export const state = {
   catalogFormOpen: false, catalogConfirmAction: null, catalogConfirmTypeId: null,
   catalogSearch: "", catalogKindFilter: "all", catalogStatusFilter: "active",
   leaveTypes: [], leaveLoading: false, leaveBusy: false, leaveError: "",
-  leaveDraft: { nameFr: "", nameEn: "", nameAr: "", defaultDays: "" },
+  leaveDraft: { nameFr: "", nameEn: "", nameAr: "", defaultDays: "", requiresBalance: true },
   leaveFormOpen: false, leaveConfirmAction: null, leaveConfirmTypeId: null,
   leaveSearch: "", leaveStatusFilter: "active",
   employeeLeaveCatalog: [], employeeLeaveCatalogLoading: false, employeeLeaveCatalogError: "",
   employeeLeaveDraft: { typeId: "", startDate: "", endDate: "", reason: "" },
   employeeLeaveRequests: [], employeeLeaveStep: 1, employeeLeaveCreatedId: null,
   employeeLeaveSubmitBusy: false, employeeLeaveError: "", employeeLeaveFlowVersion: 0,
+  leaveBalances: [], leaveRequestsLoading: false, leaveRequestsError: "",
+  leaveRequestSearch: "", leaveRequestStatus: "all", selectedLeaveId: null,
+  leaveDecision: null, leaveDecisionReason: "", leaveDecisionBusy: false,
+  leaveAllocationYear: "", leaveAllocationDays: "", leaveAllocationReason: "",
   careerSearch: "", careerSelectedEmployeeId: null,
   payrollSearch: "", payrollPeriod: "2026-08", payrollSelectedRecordId: null,
   authEpoch: 0, registrationLoadVersion: 0
 };
 
 export const rolePages = {
-  employee: new Set(["dashboard", "newRequest", "leaveRequest", "myRequests", "myDocuments", "profile", "help", "detail"]),
-  hr: new Set(["dashboard", "requests", "employees", "documents", "leave", "careers", "payroll", "history", "help", "detail"]),
+  employee: new Set(["dashboard", "newRequest", "leaveRequest", "myLeaves", "leaveDetail", "myRequests", "myDocuments", "profile", "help", "detail"]),
+  hr: new Set(["dashboard", "requests", "employees", "documents", "leave", "leaveDetail", "careers", "payroll", "history", "help", "detail"]),
   admin: new Set(["dashboard", "accountRequests", "accountRequestDetail", "users", "documentCatalog", "leaveTypes", "history", "help"])
 };

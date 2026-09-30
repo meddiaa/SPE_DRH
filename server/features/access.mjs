@@ -22,13 +22,13 @@ export function createAccessStore() {
 }
 
 export function createAccessHandler(auth) {
-  return (request, response, pathname) => {
+  return async (request, response, pathname) => {
     if (pathname !== "/api/admin/users") return false;
     if (request.method !== "GET") {
       sendJson(response, 405, { error: "Method not allowed" }, { Allow: "GET" });
       return true;
     }
-    const current = auth.getSession(request);
+    const current = await auth.getSession(request);
     if (!current) {
       sendJson(response, 401, { error: "Authentication required" });
       return true;
@@ -37,7 +37,7 @@ export function createAccessHandler(auth) {
       sendJson(response, 403, { error: "Forbidden" });
       return true;
     }
-    sendJson(response, 200, { users: auth.listUsers() });
+    sendJson(response, 200, { users: await auth.listUsers() });
     return true;
   };
 }

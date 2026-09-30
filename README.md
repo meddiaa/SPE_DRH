@@ -1,59 +1,59 @@
-# Portail RH — prototype avec authentification Node.js
+# Portail RH — prototype Node.js et MySQL
 
-This repository is a local prototype for the ministry HR portal. Login, account requests, admin review, and role routing use a Node.js server. Employee records, document requests, and RH processing shown after login are still fictional browser data.
+This repository is a local prototype for the ministry HR portal. The browser uses plain JavaScript. The Node.js server uses MySQL 8 or compatible MariaDB for accounts, employee links, account applications, sessions, catalogs, document requests, workflow history, audit records, and issued demo PDFs.
 
-## Run locally
+## Local setup
 
-Use Node.js 24 or newer:
+Use Node.js 24 or newer and a **disposable development database**. Create an empty MySQL database and a dedicated user with rights to create and alter tables in that database. Do not point the migration command at an existing DRH database: it refuses schemas that already contain tables without its migration history.
 
 ```powershell
+npm.cmd ci
+Copy-Item .env.example .env
+# Edit .env locally: DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD
+npm.cmd run db:migrate
 npm.cmd start
 ```
 
-Open `http://127.0.0.1:3000/`. Use this Node server rather than a generic static server: the login page needs its authentication API.
+Open `http://127.0.0.1:3000/`. The server binds only to loopback. `.env` is ignored by Git. `DB_SEED_DEMO=1` inserts fictional staff and the three requested example accounts into the chosen database; remove it when you no longer need those accounts. Seeded data and later changes survive a restart.
 
-After changing server files, stop and restart `npm.cmd start` before refreshing the browser. The server loads its list of allowed browser modules at startup; an older process can return 404 for a newly added module and leave the page blank. Restarting discards the prototype data held only in server memory.
-
-The following accounts are **development-only** and use the exact credentials requested for the sketch:
-
-| Role | Username | Password |
+| Workspace | Username | Password |
 | --- | --- | --- |
 | Administration | `admin` | `admin` |
 | RH | `rh@example.com` | `rhrh` |
 | Employee | `employee@example.com` | `employee` |
 
-The server is restricted to a loopback address and refuses to start with these accounts when `NODE_ENV=production`. Never expose this development server to a network or use these passwords for real staff.
+These credentials are for a **local demonstration only**. The server refuses production mode until a real identity provider and deployment security are designed.
 
-## What works
+## Document journey
 
-- The server checks passwords, creates and invalidates sessions, and assigns each account its role.
-- The frontend opens `/admin`, `/rh`, or `/employee` from the server-returned role. There is no browser role switch.
-- Direct requests to another role's route are denied by the server.
-- A visitor can request an employee account in a popup using their employee number, name, birth date, work email, optional phone, and a new password. The password is hashed before the request is stored.
-- An administrator can view pending requests and approve or reject them. Approval requires confirmation of an official HR record check **and an explicit role choice**. Rejection requires a reason in a popup. The decision event identifies the administrator and assigned role when applicable; the event log does not contain the rejection reason or password data.
-- An applicant who signs in with the correct password sees whether their request is pending or rejected; a rejected applicant sees the administrator's reason. Wrong credentials receive the same generic error as an unknown account. Approved applicants can sign in directly. The rejected request's password hash is retained for this status check until a new application supersedes it.
-- Administrators have separate **Demandes de comptes** and **Utilisateurs** navigation pages. Each list has local search and a status or role filter. Approval requires choosing one of the three fixed roles: Employee, RH, or Administration. The server checks access to account review and account listings.
-- Under **Catalogue des documents**, administrators can search and filter the catalog. The add form opens in a dialog, followed by a separate confirmation before submission. Removing a type also requires confirmation. The server validates both actions, enforces administrator permission and CSRF, and records each action in its event log. A removed type is retired from employee choices while its title remains available for earlier requests.
-- Under **Types de congés**, administrators can create French, English, and Arabic leave names with a proposed duration in whole days, then search, filter, and retire types. Add and retire actions use confirmation dialogs. The proposed duration corresponds to `leave_types.default_days` in the database sketch; individual leave balances and dated requests are not implemented yet.
-- French, English, and Arabic interface text and right-to-left Arabic layout remain available.
-- In the RH workspace, **Carrières** opens a searchable, read-only sketch of two fictional employee dossiers. Each dossier shows the current grade, post and direction, plus a dated history of decisions. Sign in with the RH demo account above, then select **Carrières** to present it. The disabled **Ajouter une décision** control indicates a possible future workflow; no career record is loaded from or saved to the database.
-- In the RH workspace, **Paie** opens a read-only sketch with a period selector, fictional employee list, and an example pay breakdown. The list hides individual amounts; the detail shows illustrative totals and pay elements. A paid example shows payslip metadata, while preview and download remain disabled. No payroll record or payslip file is loaded from the database.
-- Document requests and RH actions remain a frontend demonstration and are reset on sign-out or reload.
+An employee selects an active document type and submits a request. RH takes it, approves or rejects it with a reason, and issues an approved request. Issuance stores a marked, unsigned demonstration PDF. The owner can download it from **Mes documents**; another employee cannot read the request or download the PDF. Every successful state change inserts a workflow action and an audit event in the same database transaction. A download verifies the stored file checksum and inserts a read audit event before delivery.
 
-Account requests, approved accounts, and catalog changes currently live **in server memory** and disappear when the Node process restarts. Document requests are still browser-only demonstrations, not submitted to the Node server. There are no notifications yet. Use fictional identity data only in this local prototype.
+The PDF says **DOCUMENT DE DÉMONSTRATION — SANS VALEUR OFFICIELLE**. It is not an official attestation, certificate, or signed ministry document. An approved ministry template and signing process are still needed before real issuance.
 
-## Check the implementation
+Account approval compares employee number, first name, last name, date of birth, and work email with an existing `employees` row before creating a linked account. The UI verification checkbox alone cannot attach an account to another employee. The three roles remain fixed.
+
+## Leave journey
+
+An employee submits a request for an active leave type and follows its status and history in **Mes congés**. RH reviews a queue and approves or rejects each request; rejection requires a reason shown to the employee. Submission, decisions, balance changes, workflow history, and audit events are stored in MySQL transactions. Employees can only read their own requests and balances.
+
+Days are counted as **calendar days**, including both start and end dates. Requests spanning two years charge each year separately. For types marked **Décompter du solde individuel**, RH enters an individual annual allocation with a reason. Approval debits that balance; submission does not reserve days. An approval with insufficient balance requires an explicit RH exception reason, recorded in the audit history. Overlapping approved leave is blocked. The catalog's default days are informational and do not allocate entitlement automatically; RH must confirm the ministry's rules for each leave type before using real personnel data.
+
+Catalog changes, account applications, sessions, document and leave requests, workflow actions, audit events, and PDF bytes are stored in MySQL. Career and payroll pages remain read-only sketches with fictional data. Notifications are not implemented.
+
+## Tests
+
+The HTTP integration suite creates temporary databases named `spe_drh_test_<random>`, runs all migrations, and removes those databases afterward. Set `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, and `TEST_DB_PASSWORD` to a **separate local test MySQL user** with database creation rights. Never set these to a production server.
 
 ```powershell
+$env:TEST_DB_HOST='127.0.0.1'
+$env:TEST_DB_PORT='3306'
+$env:TEST_DB_USER='your_test_user'
+$env:TEST_DB_PASSWORD='your_local_test_password'
 npm.cmd test
 ```
 
-The backend tests cover the seed accounts, registration approval and rejection, password non-disclosure, duplicate requests, route access, CSRF, throttling, static file restrictions, and production startup refusal. Frontend smoke tests cover login, role routing, registration, admin review, sign-out, and the three languages.
-
-## Code structure
-
-See [docs/architecture.md](docs/architecture.md) for module responsibilities and where to add future features. The HTTP integration tests are in `tests/server.test.mjs`; the UI smoke tests are in `tests/ui/`. The original database sketch is copied unchanged to `database/reference/BDD.sql` for version control.
+Tests cover migration and server routes, account identity matching, session durability, document and leave transitions, balance exceptions, PDF download, cross-employee denial, and browser smoke flows. See [docs/architecture.md](docs/architecture.md) for module responsibilities. The original schema sketch is retained at `database/reference/BDD.sql`; versioned migrations are under `database/migrations/`.
 
 ## Before any real deployment
 
-Replace the local development accounts and in-memory account requests with a persistent store tied to `employees`, `users`, and `user_roles`; the current SQL schema also needs a table for pending account requests and review decisions. Match applicant details against the official HR employee record before approval. Use strong individual credentials and MFA, terminate TLS correctly, and connect document operations to server-side authorization and durable audit records. The existing browser-side document data is illustrative and must never be treated as protected employee information.
+Replace demo credentials with individual accounts and MFA, approve the official document template and digital signing process, configure TLS and network access, establish backups and retention rules, and review the prototype against the ministry's security and privacy requirements. Never enter real personnel data into the demo database.

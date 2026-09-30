@@ -1,4 +1,3 @@
-import { demoRequests } from "../../demo/data.js";
 import { rolePages } from "../../app/state.js";
 import { getSession, login, logout } from "./api.js";
 
@@ -10,6 +9,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.employeeLeaveCatalogError = "";
     state.employeeLeaveDraft = { typeId: "", startDate: "", endDate: "", reason: "" };
     state.employeeLeaveRequests = [];
+    state.leaveBalances = [];
     state.employeeLeaveStep = 1;
     state.employeeLeaveCreatedId = null;
     state.employeeLeaveSubmitBusy = false;
@@ -46,13 +46,24 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.leaveLoading = false;
     state.leaveBusy = false;
     state.leaveError = "";
-    state.leaveDraft = { nameFr: "", nameEn: "", nameAr: "", defaultDays: "" };
+    state.leaveDraft = { nameFr: "", nameEn: "", nameAr: "", defaultDays: "", requiresBalance: true };
     state.leaveFormOpen = false;
     state.leaveConfirmAction = null;
     state.leaveConfirmTypeId = null;
     state.leaveSearch = "";
     state.leaveStatusFilter = "active";
     clearEmployeeLeaveState();
+    state.leaveRequestsLoading = false;
+    state.leaveRequestsError = "";
+    state.leaveRequestSearch = "";
+    state.leaveRequestStatus = "all";
+    state.selectedLeaveId = null;
+    state.leaveDecision = null;
+    state.leaveDecisionReason = "";
+    state.leaveDecisionBusy = false;
+    state.leaveAllocationYear = "";
+    state.leaveAllocationDays = "";
+    state.leaveAllocationReason = "";
     state.accessError = "";
     state.accessLoading = false;
     state.selectedApprovalRoleId = "";
@@ -80,7 +91,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.signedIn = true;
     state.authError = "";
     state.authDetail = "";
-    state.requests = user.role === "employee" && user.username !== "employee@example.com" ? [] : demoRequests();
+    state.requests = [];
     state.registrationDraft = {};
     state.registrationError = "";
     state.page = "dashboard";

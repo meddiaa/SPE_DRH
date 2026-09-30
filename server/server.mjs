@@ -7,6 +7,11 @@ import { createAccessStore, createAccessHandler } from "./features/access.mjs";
 import { createRegistrationFeature } from "./features/registration.mjs";
 import { createCatalogFeature } from "./features/catalog.mjs";
 import { createLeaveFeature } from "./features/leaves.mjs";
+import { createDocumentFeature } from "./features/documents.mjs";
+import { createLeaveRequestFeature } from "./features/leave-requests.mjs";
+import { openDatabase } from "./db/mysql.mjs";
+import { assertMigrated } from "./db/migrate.mjs";
+import { seedDevelopment } from "./db/seed.mjs";
 import { isLoopbackAddress, requestHasValidHost, sendJson, sendText, setSecurityHeaders } from "./lib/http.mjs";
 import { createStaticHandler } from "./static.mjs";
 
@@ -16,7 +21,9 @@ export async function createPortalServer({
   environment = process.env.NODE_ENV || "development",
   host = "127.0.0.1",
   rootDir = PROJECT_ROOT,
-  logger = value => console.info(value)
+  logger = value => console.info(value),
+  database = null,
+  seedDemo = process.env.DB_SEED_DEMO === "1"
 } = {}) {
   if (environment !== "development") {
     throw new Error("Demo accounts cannot be enabled in production; configure a real authentication provider first");
@@ -26,12 +33,21 @@ export async function createPortalServer({
   }
 
   const root = await realpath(resolve(rootDir));
+  const db = database || await openDatabase();
+  try {
+    await assertMigrated(db);
+    if (seedDemo) await seedDevelopment(db);
+  } catch (error) {
+    if (!database) await db.end();
+    throw error;
+  }
   const access = createAccessStore();
-  const auth = await createAuthFeature({ logger, access });
-  const registration = createRegistrationFeature(auth, access);
-  auth.setRegistrationLookup(registration.loginCandidate);
-  const catalog = createCatalogFeature(auth);
-  const leaves = createLeaveFeature(auth);
+  const auth = await createAuthFeature({ logger, db });
+  const registration = createRegistrationFeature(auth, access, db);
+  const catalog = createCatalogFeature(auth, db);
+  const leaves = createLeaveFeature(auth, db);
+  const documents = createDocumentFeature(auth, db);
+  const leaveRequests = createLeaveRequestFeature(auth, db);
   const handleAccess = createAccessHandler(auth);
   const serveStatic = createStaticHandler(root, auth.getSession);
 
@@ -54,6 +70,8 @@ export async function createPortalServer({
     if (await registration.handle(request, response, url.pathname)) return;
     if (await catalog.handle(request, response, url.pathname)) return;
     if (await leaves.handle(request, response, url.pathname)) return;
+    if (await documents.handle(request, response, url.pathname)) return;
+    if (await leaveRequests.handle(request, response, url.pathname)) return;
     if (await handleAccess(request, response, url.pathname)) return;
     if (url.pathname.startsWith("/api/")) {
       sendJson(response, 404, { error: "Not found" });
@@ -75,6 +93,7 @@ export async function createPortalServer({
   server.once("close", () => {
     auth.dispose();
     registration.dispose();
+    if (!database) void db.end();
   });
   return server;
 }

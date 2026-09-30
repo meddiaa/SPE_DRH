@@ -7,7 +7,7 @@ import { hasPermission } from "../../app/access.js";
 export function requestDetail(s) {
   const r = s.requests.find(item => item.id === s.selectedId);
   if (!r || (s.role === "employee" && r.employee !== "self")) return myRequests(s);
-  const person = personFor(s, r.employee);
+  const person = personFor(s, r);
   const labels = [
     [t(s.lang, "reference"), requestRef(r.id)],
     [t(s.lang, "documentType"), h(documentTypeLabel(s, r.type))],
@@ -32,6 +32,6 @@ function processingPanel(s, r) {
     approved: hasPermission(s, "documents.issue") ? button(t(s.lang, "issue"), "show-issue", "success") : ""
   }[r.status] || "";
   const confirm = s.confirmAction === "reject" ? `<div class="processing-panel"><h3>${t(s.lang, "confirmReject")}</h3><div class="field"><label for="reject-reason">${t(s.lang, "reason")} <span class="required-mark">*</span></label><textarea id="reject-reason" maxlength="500">${h(s.rejectReason)}</textarea></div>${s.formError ? `<p class="form-error" role="alert">${t(s.lang, "reasonRequired")}</p>` : ""}<div class="button-row">${button(t(s.lang, "confirmReject"), "confirm-reject", "danger")}${button(t(s.lang, "cancel"), "cancel-confirm", "secondary")}</div></div>` :
-    s.confirmAction === "issue" ? `<div class="processing-panel"><h3>${t(s.lang, "confirmIssue")}</h3><p>${h(documentTypeLabel(s, r.type))} · ${h(personFor(s, r.employee).name)} · ${requestRef(r.id)}</p><div class="button-row">${button(t(s.lang, "confirmIssue"), "confirm-issue", "success")}${button(t(s.lang, "cancel"), "cancel-confirm", "secondary")}</div></div>` : "";
+    s.confirmAction === "issue" ? `<div class="processing-panel"><h3>${t(s.lang, "confirmIssue")}</h3><p>${h(documentTypeLabel(s, r.type))} · ${h(personFor(s, r).name)} · ${requestRef(r.id)}</p><p>Document de démonstration sans valeur officielle.</p><div class="button-row">${button(t(s.lang, "confirmIssue"), "confirm-issue", "success")}${button(t(s.lang, "cancel"), "cancel-confirm", "secondary")}</div></div>` : "";
   return controls ? `<div class="button-row">${controls}</div>${confirm}` : r.status === "issued" ? `<div class="message-box message-box--success">${t(s.lang, "issuedNote")}</div>` : "";
 }

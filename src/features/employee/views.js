@@ -105,6 +105,7 @@ export function employeeLeaveRequest(s) {
       [t(s.lang, "leaveType"), typeName(selected)],
       [t(s.lang, "leaveStartDate"), dateValue(draft.startDate)],
       [t(s.lang, "leaveEndDate"), dateValue(draft.endDate)],
+      [t(s.lang, "leaveDays"), `${Math.round((Date.parse(draft.endDate) - Date.parse(draft.startDate)) / 86400000) + 1} ${t(s.lang, "days")}`],
       [t(s.lang, "leaveReason"), h(draft.reason || t(s.lang, "noReasonProvided"))]
     ];
     if (Number.isInteger(selected?.defaultDays) && selected.defaultDays > 0) {
@@ -124,8 +125,9 @@ export function employeeLeaveRequest(s) {
         [t(s.lang, "leaveType"), typeName(type)],
         [t(s.lang, "leaveStartDate"), dateValue(request.startDate)],
         [t(s.lang, "leaveEndDate"), dateValue(request.endDate)],
+        [t(s.lang, "leaveDays"), `${h(request.days)} ${t(s.lang, "days")}`],
         [t(s.lang, "leaveReason"), h(request.reason || t(s.lang, "noReasonProvided"))]
-      ])}<div class="button-row">${button(t(s.lang, "dashboard"), "dashboard", "secondary")}${button(t(s.lang, "newLeaveRequest"), "new-leave-request")}</div>`;
+      ])}<div class="button-row">${button(t(s.lang, "dashboard"), "dashboard", "secondary")}${button(t(s.lang, "myLeaves"), "my-leaves")}${button(t(s.lang, "newLeaveRequest"), "new-leave-request")}</div>`;
     }
   }
 

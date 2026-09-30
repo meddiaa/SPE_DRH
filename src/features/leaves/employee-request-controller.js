@@ -7,13 +7,14 @@ const REASON_LIMIT = 1000;
 export function isStrictIsoDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
   const [year, month, day] = value.split("-").map(Number);
-  if (year < 1000 || year > 9999) return false;
+  if (year < 1900 || year > 2100) return false;
   const date = new Date(Date.UTC(year, month - 1, day));
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
 export function isValidLeaveDateRange(startDate, endDate) {
-  return isStrictIsoDate(startDate) && isStrictIsoDate(endDate) && endDate >= startDate;
+  return isStrictIsoDate(startDate) && isStrictIsoDate(endDate) && endDate >= startDate &&
+    (Date.parse(endDate) - Date.parse(startDate)) / 86400000 < 3650;
 }
 
 export function createEmployeeLeaveController({ state, draw }) {
@@ -124,18 +125,18 @@ export function createEmployeeLeaveController({ state, draw }) {
         state.employeeLeaveError = "leaveDatesInvalid";
         return;
       }
-      const reference = `CONGE-DEMO-${String(state.employeeLeaveRequests.length + 1).padStart(6, "0")}`;
-      const request = {
-        reference,
-        typeId: state.employeeLeaveDraft.typeId,
-        startDate: state.employeeLeaveDraft.startDate,
-        endDate: state.employeeLeaveDraft.endDate,
-        reason: state.employeeLeaveDraft.reason.trim(),
-        submittedAt: new Date().toISOString(),
-        status: "demo"
-      };
+      const result = await apiRequest("/api/leave-requests", { method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken },
+        body: JSON.stringify({ ...state.employeeLeaveDraft, reason: state.employeeLeaveDraft.reason.trim() }) });
+      if (!currentFlow(epoch, version) || !canRequest() || state.page !== "leaveRequest") return;
+      if (!result.ok || !result.body?.request) {
+        state.employeeLeaveStep = 1;
+        state.employeeLeaveError = result.status === 400 ? "leaveDatesInvalid" : "leaveRequestUnavailable";
+        return;
+      }
+      const request = result.body.request;
       state.employeeLeaveRequests.unshift(request);
-      state.employeeLeaveCreatedId = reference;
+      state.employeeLeaveCreatedId = request.reference;
       state.employeeLeaveDraft.reason = request.reason;
       state.employeeLeaveStep = 3;
     } catch {

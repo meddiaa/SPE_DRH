@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 
 const users = {
   employee: { id: "3", username: "employee@example.com", role: "employee", permissions: ["requests.create", "requests.view_own", "documents.view_own"], displayName: "Samira Benali", employeeNumber: "EMP-00128" },
+  rh: { id: "2", username: "rh@example.com", role: "hr", permissions: ["requests.view", "requests.process", "employees.manage"], displayName: "Agent RH" },
   admin: { id: "1", username: "admin", role: "admin", permissions: ["accounts.review", "users.view", "audit.view", "catalog.manage", "leave_types.manage"], displayName: "Administrateur" }
 };
 const leaveTypes = [
   { id: "annual", names: { fr: "Congé <annuel>", en: "Annual leave", ar: "إجازة سنوية" }, defaultDays: 30, active: true },
   { id: "retired", names: { fr: "Ancien congé", en: "Retired leave", ar: "إجازة قديمة" }, defaultDays: 12, active: false }
 ];
+const leaveRequests = [];
 let sessionUser = null;
 let pathname = "/";
 let leaveCatalogMode = "ready";
@@ -31,6 +33,46 @@ globalThis.fetch = async (path, options = {}) => {
   }
   if (path === "/api/auth/logout") { sessionUser = null; return response(204); }
   if (path === "/api/document-types") return response(200, { types: [] });
+  if (path === "/api/document-requests") return response(200, { requests: [] });
+  if (path === "/api/leave-balances") return response(200, { balances: [] });
+  if (path === "/api/leave-requests" && options.method === "POST") {
+    assert.equal(sessionUser?.role, "employee");
+    assert.equal(options.headers["X-CSRF-Token"], "session-csrf");
+    const details = JSON.parse(options.body);
+    const id = leaveRequests.length + 1;
+    const request = { id, reference: `CONGE-${String(id).padStart(6, "0")}`,
+      employeeName: "Samira Benali", employeeNumber: "EMP-00128",
+      typeId: details.typeId, typeNames: leaveTypes.find(type => type.id === details.typeId).names,
+      startDate: details.startDate, endDate: details.endDate, reason: details.reason,
+      submittedAt: new Date().toISOString(), status: "submitted", days: 40,
+      requiresBalance: true, charges: [{ year: 2027, days: 40, allocatedDays: null, usedDays: null, availableDays: null }],
+      history: [{ action: "SUBMITTED", actor: "Samira Benali", date: new Date().toISOString() }] };
+    leaveRequests.push(request);
+    return response(201, { request });
+  }
+  if (path === "/api/leave-requests") return response(200, { requests: leaveRequests });
+  if (path === "/api/hr/leave-balances") {
+    assert.equal(sessionUser?.role, "hr");
+    assert.equal(options.headers["X-CSRF-Token"], "session-csrf");
+    const allocation = JSON.parse(options.body);
+    const request = leaveRequests[0];
+    request.charges[0].allocatedDays = allocation.allocatedDays;
+    request.charges[0].usedDays = 0;
+    request.charges[0].availableDays = allocation.allocatedDays;
+    return response(200, { balance: { typeId: request.typeId, year: allocation.year,
+      allocatedDays: allocation.allocatedDays, usedDays: 0, availableDays: allocation.allocatedDays } });
+  }
+  if (path === "/api/leave-requests/1/approve") {
+    assert.equal(sessionUser?.role, "hr");
+    const request = leaveRequests[0];
+    request.status = "approved";
+    request.charges[0].usedDays = request.days;
+    request.charges[0].availableDays -= request.days;
+    request.history.push({ action: "APPROVED", actor: "Agent RH", date: new Date().toISOString() });
+    return response(200, { request });
+  }
+  const leaveDetail = /^\/api\/leave-requests\/(\d+)$/u.exec(path);
+  if (leaveDetail) return response(200, { request: leaveRequests.find(item => item.id === Number(leaveDetail[1])) });
   if (path === "/api/leave-types") {
     if (deferLeaveCatalog) return new Promise(resolve => pendingLeaveCatalogResponses.push(resolve));
     return response(200, { types: leaveCatalogMode === "empty" ? [] : leaveTypes });
@@ -134,22 +176,22 @@ change({ id: "leave-end-date", value: "2027-02-09" });
 click("leave-next");
 click("leave-submit");
 await new Promise(setImmediate);
-contains("Démo");
-contains("CONGE-DEMO-000001");
+contains("Demande enregistrée");
+contains("CONGE-000001");
 assert.ok(app.innerHTML.includes('datetime="2027-01-01"'));
 assert.ok(app.innerHTML.includes('datetime="2027-02-09"'));
 contains("Congé &lt;annuel&gt;");
 contains("Aucun motif indiqué");
 contains("Samira Benali");
 contains("EMP-00128");
-assert.equal(calls.filter(call => call.path.includes("leave-requests")).length, 0);
+assert.ok(calls.some(call => call.path === "/api/leave-requests" && call.options.method === "POST"));
 click("language", { lang: "en" });
 contains("Request leave");
-contains("Demo only");
+contains("Your request is recorded");
 click("language", { lang: "ar" });
 assert.equal(document.documentElement.dir, "rtl");
 contains("طلب إجازة");
-contains("للعرض التجريبي فقط");
+contains("تم تسجيل طلبك");
 click("language", { lang: "fr" });
 
 await signOut();
@@ -190,4 +232,39 @@ assert.ok(!app.innerHTML.includes('data-page="leaveRequest"'));
 click("navigate", { page: "leaveRequest" });
 assert.ok(!app.innerHTML.includes('id="leave-type"'));
 
-console.log("Leave request UI smoke test passed: active catalog, strict dates, review, session reset, role guard, and demo confirmation.");
+await signOut();
+await signIn("employee");
+click("navigate", { page: "myLeaves" });
+await new Promise(setImmediate);
+contains("CONGE-000001");
+click("open-leave-request", { id: "1" });
+contains("Détail du congé");
+contains("Demande déposée");
+click("page-return", { page: "myLeaves" });
+contains("Mes congés");
+
+await signOut();
+await signIn("rh");
+click("navigate", { page: "leave" });
+await new Promise(setImmediate);
+contains("CONGE-000001");
+click("open-leave-request", { id: "1" });
+click("show-leave-allocate");
+contains("Définir le solde");
+input({ id: "leave-allocation-days", value: "50" });
+input({ id: "leave-allocation-reason", value: "Droits vérifiés au dossier RH" });
+click("confirm-leave-allocation");
+await new Promise(setImmediate);
+assert.ok(calls.some(call => call.path === "/api/hr/leave-balances"));
+click("show-leave-approve");
+contains("Confirmer l’approbation");
+click("confirm-leave-decision");
+await new Promise(setImmediate);
+contains("Approuvée");
+await signOut();
+await signIn("employee");
+click("navigate", { page: "myLeaves" });
+await new Promise(setImmediate);
+contains("Approuvée");
+
+console.log("Leave request UI smoke test passed: submission, tracking, RH allocation and approval, translations, and session reset.");

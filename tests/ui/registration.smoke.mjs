@@ -37,6 +37,7 @@ globalThis.fetch = async (url, options = {}) => {
     { id: "salaryCertificate", kind: "attestation", names: { fr: "Attestation de salaire", en: "Salary certificate", ar: "شهادة راتب" } },
     { id: "employmentCertificate", kind: "certificat", names: { fr: "Certificat d'emploi", en: "Employment record", ar: "إثبات التوظيف" } }
   ] });
+  if (url === "/api/document-requests") return makeResponse(200, { requests: [] });
   if (url === "/api/admin/registration-requests/opaque-application-id/approve") {
     assert.equal(sessionUser?.role, "admin");
     assert.equal(options.headers["X-CSRF-Token"], "session-csrf");
@@ -151,6 +152,7 @@ click("language", { lang: "fr" });
 click("create-account");
 contains("Matricule");
 assert.ok(app.innerHTML.includes('role="dialog" aria-modal="true"'));
+assert.match(app.innerHTML, /class="dialog-close"[^>]*data-action="login"[^>]*aria-label="Fermer"/);
 assert.ok(app.innerHTML.includes('id="registration-form"'));
 contains('data-action="toggle-password" data-field="reg-password"');
 contains('data-action="toggle-password" data-field="reg-confirmPassword"');
@@ -188,6 +190,7 @@ assert.equal(registration.elements.password.value, "");
 click("login");
 await submit(form("login-form", { username: "nadia.test@example.com", password: "strong-password-123" }));
 assert.ok(app.innerHTML.includes('role="dialog" aria-modal="true" aria-labelledby="account-status-title"'));
+assert.match(app.innerHTML, /class="dialog-close"[^>]*data-action="dismiss-account-status"[^>]*aria-label="Fermer"/);
 contains('id="account-status-title"');
 contains("Demande en attente");
 contains("Votre demande de compte attend encore la validation");
@@ -238,9 +241,13 @@ contains("طلبات الحسابات");
 click("language", { lang: "fr" });
 click("open-account-request", { id: "opaque-application-id" });
 contains("EMP-00888");
+assert.match(app.innerHTML, /class="page-return"[^>]*>\s*<button[^>]*data-action="page-return"[^>]*data-page="accountRequests"/);
+click("page-return", { page: "accountRequests" });
+click("open-account-request", { id: "opaque-application-id" });
 assert.ok(app.innerHTML.includes('data-page="accountRequests" aria-current="page"'));
 click("show-approve-account");
 assert.ok(app.innerHTML.includes('role="dialog" aria-modal="true"'));
+assert.match(app.innerHTML, /class="dialog-close"[^>]*data-action="cancel-account-review"[^>]*aria-label="Fermer"/);
 click("cancel-account-review");
 assert.ok(!app.innerHTML.includes('role="dialog" aria-modal="true"'));
 click("show-approve-account");
@@ -288,6 +295,7 @@ assert.ok(!app.innerHTML.includes("<img src=x onerror=alert(1)>"));
 click("open-account-request", { id: "opaque-rejection-id" });
 click("show-reject-account");
 assert.ok(app.innerHTML.includes('role="dialog" aria-modal="true"'));
+assert.match(app.innerHTML, /class="dialog-close"[^>]*data-action="cancel-account-review"[^>]*aria-label="Fermer"/);
 assert.ok(app.innerHTML.includes('id="account-reject-form"'));
 await submit(form("account-reject-form", { reason: "" }));
 contains("Indiquez un motif de 5 à 500 caractères");

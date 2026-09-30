@@ -12,7 +12,7 @@ export function modulePreview(s) {
     content += `<ol class="timeline module-content">${events.slice(0, 8).map(e => `<li><strong>${t(s.lang, e.action)} · ${requestRef(e.id)}</strong><time>${format(s, e.date)} · ${h(e.actor)}</time></li>`).join("")}</ol>`;
   } else if (s.page === "documents") {
     const docs = s.requests.filter(r => r.status === "issued");
-    content += `<ul class="module-list">${docs.map(r => `<li><span>${h(documentTypeLabel(s, r.type))} · ${h(people[r.employee].name)}</span><span>${requestRef(r.id)}</span></li>`).join("")}</ul>`;
+    content += `<ul class="module-list">${docs.map(r => `<li><span>${h(documentTypeLabel(s, r.type))} · ${h(r.person?.name || "—")}</span><span>${requestRef(r.id)}</span></li>`).join("")}</ul>`;
   }
   return pageHeading(title, t(s.lang, "sampleModule")) + card(content);
 }

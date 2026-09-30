@@ -7,7 +7,12 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "node server/server.mjs",
+    "start": "node --env-file-if-exists=.env server/server.mjs",
+    "db:migrate": "node --env-file-if-exists=.env server/db/migrate.mjs",
     "test": "node --test tests/server.test.mjs tests/ui/admin-dashboard.test.mjs && node tests/ui/auth.smoke.mjs && node tests/ui/leave-request.smoke.mjs && node tests/ui/careers.smoke.mjs && node tests/ui/payroll.smoke.mjs && node tests/ui/registration.smoke.mjs"
+  },
+  "dependencies": {
+    "mysql2": "^3.15.3",
+    "pdfkit": "^0.20.2"
   }
 }

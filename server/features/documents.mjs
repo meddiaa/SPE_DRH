@@ -1,0 +1,64 @@
+import { safeTokenMatch } from "../lib/crypto.mjs";
+import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
+import { listDocumentRequests, getDocumentRequest, submitDocumentRequest, changeDocumentRequest, downloadDocument } from "../db/documents.mjs";
+
+export function createDocumentFeature(auth, db) {
+  async function handle(request, response, pathname) {
+    const list = pathname === "/api/document-requests";
+    const match = /^\/api\/document-requests\/(\d+)(?:\/(take|approve|reject|issue|download))?$/u.exec(pathname);
+    if (!list && !match) return false;
+    const action = match?.[2];
+    const method = list ? (request.method === "GET" || request.method === "POST") : action === "download" || !action ? request.method === "GET" : request.method === "POST";
+    if (!method) { sendJson(response, 405, { error: "Method not allowed" }); return true; }
+    const current = await auth.getSession(request);
+    if (!current) { sendJson(response, 401, { error: "Authentication required" }); return true; }
+    const viewer = { role: current.session.user.role, employeeId: current.session.employeeId };
+    const permission = list && request.method === "POST" ? "requests.create" :
+      action === "download" ? (viewer.role === "employee" ? "documents.view_own" : "documents.issue") :
+      action === "issue" ? "documents.issue" : action ? "requests.process" :
+      viewer.role === "employee" ? "requests.view_own" : "requests.view";
+    if (!auth.hasPermission(current, permission)) { sendJson(response, 403, { error: "Forbidden" }); return true; }
+    if (request.method !== "GET" && (!hasSameOrigin(request) || !safeTokenMatch(current.session.csrfToken, request.headers["x-csrf-token"]))) {
+      sendJson(response, 403, { error: "Request verification failed" }); return true;
+    }
+    const userId = current.session.userId;
+    const ip = request.socket.remoteAddress || null;
+    if (list && request.method === "GET") {
+      sendJson(response, 200, { requests: await listDocumentRequests(db, viewer) }); return true;
+    }
+    if (list) {
+      if (viewer.role !== "employee" || !viewer.employeeId) { sendJson(response, 403, { error: "Forbidden" }); return true; }
+      const parsed = await readJsonBody(request);
+      const typeId = parsed.value?.typeId;
+      if (parsed.error || Object.keys(parsed.value).length !== 1 || typeof typeId !== "string" ||
+          !/^[a-zA-Z0-9-]{1,100}$/u.test(typeId)) { sendJson(response, 400, { error: "Invalid document type" }); return true; }
+      const result = await submitDocumentRequest(db, { typeId, userId, employeeId: viewer.employeeId, ip, viewer });
+      sendJson(response, result.status, result.request ? { request: result.request } : { error: result.error }); return true;
+    }
+    const id = Number(match[1]);
+    if (!Number.isSafeInteger(id) || id < 1) { sendJson(response, 404, { error: "Not found" }); return true; }
+    if (!action) {
+      const result = await getDocumentRequest(db, id, viewer);
+      sendJson(response, result ? 200 : 404, result ? { request: result } : { error: "Not found" }); return true;
+    }
+    if (action === "download") {
+      const file = await downloadDocument(db, { id, viewer, userId, ip });
+      if (!file) { sendJson(response, 404, { error: "Not found" }); return true; }
+      response.writeHead(200, { "Content-Type": "application/pdf", "Content-Length": file.content.length,
+        "Content-Disposition": `attachment; filename="${file.fileName}"`, "Cache-Control": "no-store" });
+      response.end(file.content);
+      return true;
+    }
+    const parsed = await readJsonBody(request);
+    if (parsed.error || (action !== "reject" && Object.keys(parsed.value).length !== 0) ||
+        (action === "reject" && (Object.keys(parsed.value).length !== 1 || typeof parsed.value.reason !== "string" ||
+        parsed.value.reason !== parsed.value.reason.trim() || parsed.value.reason.length < 5 ||
+        parsed.value.reason.length > 500 || /[\p{Cc}\p{Cf}<>]/u.test(parsed.value.reason)))) {
+      sendJson(response, 400, { error: "Invalid transition details" }); return true;
+    }
+    const result = await changeDocumentRequest(db, { id, action, reason: parsed.value.reason, userId, ip, viewer });
+    sendJson(response, result.status, result.request ? { request: result.request } : { error: result.error || "Not found" });
+    return true;
+  }
+  return { handle };
+}
