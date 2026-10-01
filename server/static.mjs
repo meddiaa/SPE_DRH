@@ -32,6 +32,8 @@ const PUBLIC_FILES = new Map([
   ["/src/features/hr/views.js", "src/features/hr/views.js"],
   ["/src/features/hr/employee-views.js", "src/features/hr/employee-views.js"],
   ["/src/features/hr/employee-controller.js", "src/features/hr/employee-controller.js"],
+  ["/src/features/hr/career-controller.js", "src/features/hr/career-controller.js"],
+  ["/src/features/hr/career-views.js", "src/features/hr/career-views.js"],
   ["/src/features/documents/views.js", "src/features/documents/views.js"],
   ["/src/features/documents/controller.js", "src/features/documents/controller.js"],
   ["/assets/flagpng.png", "assets/flagpng.png"],

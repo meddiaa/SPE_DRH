@@ -56,5 +56,10 @@ export function registrationForm(s) {
 }
 
 export function registrationSubmitted(s) {
-  return `<div class="login-layout">${card(`<div class="login-heading"><h1>${t(s.lang, "accountRequestSent")}</h1><p>${t(s.lang, "accountRequestSentText")}</p></div><div class="button-row">${button(t(s.lang, "backToLogin"), "login", "primary")}</div>`, "login-card")}</div>`;
+  return `${login(s)}<div class="modal-backdrop"><section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="registration-submitted-title" aria-describedby="registration-submitted-description">
+    ${dialogCloseButton(s, "login")}
+    <h2 id="registration-submitted-title">${t(s.lang, "accountRequestSent")}</h2>
+    <div id="registration-submitted-description"><p>${t(s.lang, "accountRequestSentText")}</p><p>${t(s.lang, "accountRequestCheckLater")}</p></div>
+    <div class="button-row button-row--end">${button(t(s.lang, "backToLogin"), "login")}</div>
+  </section></div>`;
 }

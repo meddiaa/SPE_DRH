@@ -832,6 +832,103 @@ EMP-10000,Amine,Benali,1990-01-02,Alger,amine@example.com,,2020-03-04,SDP,ACTIVE
   assert.equal((await database.query("SELECT first_name FROM employees WHERE employee_id = ?", [employeeId]))[0][0].first_name, "Amine");
 });
 
+test("RH career decisions update the dossier atomically with authorization, version checks, and audit", async () => {
+  const [demoPositions] = await database.execute("SELECT title FROM positions WHERE title = 'Poste fictif A'");
+  const [demoGrades] = await database.execute("SELECT grade_name FROM grades WHERE grade_name = 'Grade fictif A'");
+  assert.equal(demoPositions.length, 1);
+  assert.equal(demoGrades.length, 1);
+  const [direction] = await database.execute("INSERT INTO directions (name, direction_type) VALUES ('Direction RH test', 'DIRECTION_NORMALE')");
+  const [position] = await database.execute("INSERT INTO positions (title) VALUES ('Poste test A')");
+  const [grade] = await database.execute("INSERT INTO grades (grade_name, grade_level) VALUES ('Grade test A', 1)");
+  const [laterGrade] = await database.execute("INSERT INTO grades (grade_name, grade_level) VALUES ('Grade test B', 2)");
+  const [people] = await database.execute("SELECT employee_id FROM employees WHERE employee_number = 'EMP-00128'");
+  const employeeId = people[0].employee_id;
+  await database.execute("UPDATE employees SET recruitment_date = '2024-01-01' WHERE employee_id = ?", [employeeId]);
+  const hrLogin = await login("rh@example.com", "rhrh");
+  const employeeLogin = await login("employee@example.com", "employee");
+  const admin = await adminSession();
+  const hr = { cookie: `portal_session=${cookieValue(hrLogin.response, "portal_session")}`,
+    csrfToken: hrLogin.body.csrfToken };
+  const employeeCookie = `portal_session=${cookieValue(employeeLogin.response, "portal_session")}`;
+  const optionsUrl = `${baseUrl}/api/hr/careers/options`;
+  assert.equal((await fetch(optionsUrl)).status, 401);
+  assert.equal((await fetch(optionsUrl, { headers: { Cookie: employeeCookie } })).status, 403);
+  assert.equal((await fetch(optionsUrl, { headers: { Cookie: admin.cookie } })).status, 403);
+  const optionsResponse = await fetch(optionsUrl, { headers: { Cookie: hr.cookie } });
+  assert.equal(optionsResponse.status, 200);
+  const options = await optionsResponse.json();
+  assert.ok(options.directions.some(item => item.id === direction.insertId));
+  assert.ok(options.positions.some(item => item.id === position.insertId));
+  assert.ok(options.grades.some(item => item.id === grade.insertId));
+
+  const url = `${baseUrl}/api/hr/employees/${employeeId}/career-events`;
+  const appointment = { type: "APPOINTMENT", effectiveDate: "2025-01-10", decisionNumber: "DEC-TEST-100",
+    decisionDate: "2025-01-09", description: "Décision fictive test\nVisa RH", directionId: direction.insertId,
+    positionId: position.insertId, gradeId: grade.insertId, expectedVersion: 0 };
+  const post = (details, cookie = hr.cookie, token = hr.csrfToken, requestOrigin = origin()) => fetch(url, {
+    method: "POST", headers: { "Content-Type": "application/json", Origin: requestOrigin,
+      "X-CSRF-Token": token, Cookie: cookie }, body: JSON.stringify(details)
+  });
+  assert.equal((await post(appointment, employeeCookie)).status, 403);
+  assert.equal((await post(appointment, admin.cookie, admin.csrfToken)).status, 403);
+  assert.equal((await post(appointment, hr.cookie, "wrong-token")).status, 403);
+  assert.equal((await post(appointment, hr.cookie, hr.csrfToken, "http://evil.invalid")).status, 403);
+  assert.equal((await post({ ...appointment, effectiveDate: "2023-01-10" })).status, 400);
+  assert.equal((await post({ ...appointment, positionId: 999999 })).status, 400);
+  assert.equal((await post({ ...appointment, decisionNumber: "" })).status, 400);
+  assert.equal((await database.execute("SELECT COUNT(*) AS total FROM career_events WHERE employee_id = ?", [employeeId]))[0][0].total, 0);
+
+  const created = await post(appointment);
+  assert.equal(created.status, 201);
+  const first = (await created.json()).employee;
+  assert.equal(first.position.id, position.insertId);
+  assert.equal(first.grade.id, grade.insertId);
+  assert.equal(first.direction.id, direction.insertId);
+  assert.equal(first.careerEvents.length, 1);
+  assert.equal(first.careerEvents[0].decisionNumber, "DEC-TEST-100");
+  assert.equal(first.careerEvents[0].description, "Décision fictive test\nVisa RH");
+  assert.equal(first.careerEvents[0].recordedBy, "Agent RH");
+  assert.equal(first.careerVersion, first.careerEvents[0].id);
+  assert.equal((await post({ ...appointment, type: "PROMOTION", gradeId: laterGrade.insertId,
+    decisionNumber: "DEC-TEST-101", effectiveDate: "2025-02-01" })).status, 409);
+  const promotion = { ...appointment, type: "PROMOTION", decisionNumber: "DEC-TEST-101",
+    decisionDate: "2025-01-31", effectiveDate: "2025-02-01", gradeId: laterGrade.insertId,
+    expectedVersion: first.careerVersion };
+  assert.equal((await post({ ...promotion, effectiveDate: "2099-01-01" })).status, 400);
+  assert.equal((await post({ ...promotion, positionId: null })).status, 400);
+  assert.equal((await post({ ...promotion, effectiveDate: "2024-01-01" })).status, 409);
+  const secondResponse = await post(promotion);
+  assert.equal(secondResponse.status, 201);
+  const second = (await secondResponse.json()).employee;
+  assert.equal(second.grade.id, laterGrade.insertId);
+  assert.equal(second.careerEvents.length, 2);
+  assert.equal(second.careerEvents[1].previousGrade, "Grade test A");
+  assert.equal(second.careerEvents[1].newGrade, "Grade test B");
+  assert.equal((await post({ ...promotion, expectedVersion: second.careerVersion })).status, 409);
+  const [audit] = await database.execute(`SELECT action_type, entity_type, user_id FROM audit_logs
+    WHERE entity_type IN ('CAREER_EVENT', 'EMPLOYEE_CAREER') ORDER BY audit_id`);
+  assert.deepEqual(audit.map(row => [row.action_type, row.entity_type]),
+    [["CREATE", "CAREER_EVENT"], ["UPDATE", "EMPLOYEE_CAREER"], ["CREATE", "CAREER_EVENT"], ["UPDATE", "EMPLOYEE_CAREER"]]);
+  const [hrRows] = await database.execute("SELECT user_id FROM users WHERE username = 'rh@example.com'");
+  assert.ok(audit.every(row => row.user_id === hrRows[0].user_id));
+
+  await database.query(`CREATE TRIGGER reject_career_audit BEFORE INSERT ON audit_logs FOR EACH ROW
+    BEGIN
+      IF NEW.entity_type = 'CAREER_EVENT' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'test audit failure';
+      END IF;
+    END`);
+  const [otherDirection] = await database.execute("INSERT INTO directions (name, direction_type) VALUES ('Direction RH test B', 'DIRECTION_NORMALE')");
+  const failedDecision = { ...promotion, type: "TRANSFER", directionId: otherDirection.insertId,
+    decisionNumber: "DEC-TEST-102", effectiveDate: "2025-03-01", decisionDate: "2025-02-28",
+    expectedVersion: second.careerVersion };
+  assert.equal((await post(failedDecision)).status, 500);
+  const [afterFailure] = await database.execute(`SELECT direction_id, grade_id FROM employees WHERE employee_id = ?`, [employeeId]);
+  assert.equal(afterFailure[0].direction_id, direction.insertId);
+  assert.equal(afterFailure[0].grade_id, laterGrade.insertId);
+  assert.equal((await database.execute("SELECT COUNT(*) AS total FROM career_events WHERE employee_id = ?", [employeeId]))[0][0].total, 2);
+});
+
 test("static serving blocks traversal and sets browser security headers", async () => {
   const home = await fetch(`${baseUrl}/`);
   assert.equal(home.status, 200);

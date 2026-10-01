@@ -38,7 +38,11 @@ An employee submits a request for an active leave type and follows its status an
 
 Days are counted as **calendar days**, including both start and end dates. Requests spanning two years charge each year separately. For types marked **Décompter du solde individuel**, RH enters an individual annual allocation with a reason. Approval debits that balance; submission does not reserve days. An approval with insufficient balance requires an explicit RH exception reason, recorded in the audit history. Overlapping approved leave is blocked. The catalog's default days are informational and do not allocate entitlement automatically; RH must confirm the ministry's rules for each leave type before using real personnel data.
 
-Catalog changes, account applications, sessions, document and leave requests, workflow actions, audit events, and PDF bytes are stored in MySQL. The RH **Employés** page reads paginated employee records and career events from MySQL; the separate career and payroll pages remain read-only sketches with fictional data. Notifications are not implemented.
+Catalog changes, account applications, sessions, document and leave requests, career decisions, workflow actions, audit events, and PDF bytes are stored in MySQL. The RH **Employés** page reads paginated employee records and career events from MySQL. **Carrières** now records dated decisions against those records; payroll remains a read-only sketch with fictional data. Notifications are not implemented.
+
+## Career decisions
+
+RH can review an employee's current direction, position, grade, and decision history, then record an appointment, promotion, grade change, position change, or transfer. A new decision requires its reference and dates and a change relevant to its type. The server verifies the selected references, rejects a stale dossier or duplicate decision number, and saves the event, current employee state, and audit entries in one transaction. Existing decisions are retained. See [docs/career-decisions.md](docs/career-decisions.md) for the workflow and limits. This prototype does not decide legal eligibility for promotion or transfer.
 
 ## Personnel import and RH dossier
 

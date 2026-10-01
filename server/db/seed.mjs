@@ -24,6 +24,22 @@ export async function seedDevelopment(pool) {
     encoded.push(encodePasswordHash(salt, await hasher(account.password, salt)));
   }
   await inTransaction(pool, async db => {
+    for (const [code, name] of [
+      ["DEMO-DRH", "Direction fictive des ressources humaines"],
+      ["DEMO-FIN", "Direction fictive des finances"]
+    ]) {
+      const [existing] = await db.execute("SELECT direction_id FROM directions WHERE source_code = ?", [code]);
+      if (!existing.length) await db.execute(`INSERT INTO directions
+        (source_code, name, direction_type) VALUES (?, ?, 'DIRECTION_NORMALE')`, [code, name]);
+    }
+    for (const title of ["Poste fictif A", "Poste fictif B"]) {
+      const [existing] = await db.execute("SELECT position_id FROM positions WHERE title = ?", [title]);
+      if (!existing.length) await db.execute("INSERT INTO positions (title) VALUES (?)", [title]);
+    }
+    for (const [name, level] of [["Grade fictif A", 1], ["Grade fictif B", 2]]) {
+      const [existing] = await db.execute("SELECT grade_id FROM grades WHERE grade_name = ?", [name]);
+      if (!existing.length) await db.execute("INSERT INTO grades (grade_name, grade_level) VALUES (?, ?)", [name, level]);
+    }
     for (const person of demoPeople) {
       await db.execute(`INSERT INTO employees
         (employee_number, first_name, last_name, date_of_birth, email)

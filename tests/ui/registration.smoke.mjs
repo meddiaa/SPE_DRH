@@ -185,9 +185,18 @@ const registration = form("registration-form", {
 });
 await submit(registration);
 contains("Demande de compte envoyée");
+assert.ok(app.innerHTML.includes('role="dialog" aria-modal="true" aria-labelledby="registration-submitted-title"'));
+contains("Revenez sur la page de connexion plus tard");
+contains("motif du refus");
+click("language", { lang: "en" });
+contains("Return to the sign-in page later");
+click("language", { lang: "ar" });
+contains("عد إلى صفحة تسجيل الدخول لاحقاً");
+click("language", { lang: "fr" });
 assert.ok(!app.innerHTML.includes("opaque-application-id"));
 assert.equal(registration.elements.password.value, "");
 click("login");
+assert.ok(!app.innerHTML.includes('id="registration-submitted-title"'));
 await submit(form("login-form", { username: "nadia.test@example.com", password: "strong-password-123" }));
 assert.ok(app.innerHTML.includes('role="dialog" aria-modal="true" aria-labelledby="account-status-title"'));
 assert.match(app.innerHTML, /class="dialog-close"[^>]*data-action="dismiss-account-status"[^>]*aria-label="Fermer"/);

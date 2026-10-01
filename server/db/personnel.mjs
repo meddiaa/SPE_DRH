@@ -39,7 +39,8 @@ export async function getPersonnelDossier(db, id) {
   const row = rows[0];
   if (!row) return null;
   const [events] = await db.execute(`SELECT ce.career_event_id, ce.event_type, ce.effective_date,
-    ce.decision_number, ce.decision_date, ce.description,
+    ce.decision_number, ce.decision_date, ce.description, ce.created_at,
+    up.display_name AS recorded_by,
     pd.name AS previous_direction, nd.name AS new_direction,
     pp.title AS previous_position, np.title AS new_position,
     pg.grade_name AS previous_grade, ng.grade_name AS new_grade
@@ -50,13 +51,19 @@ export async function getPersonnelDossier(db, id) {
     LEFT JOIN positions np ON np.position_id = ce.new_position_id
     LEFT JOIN grades pg ON pg.grade_id = ce.previous_grade_id
     LEFT JOIN grades ng ON ng.grade_id = ce.new_grade_id
+    LEFT JOIN audit_logs al ON al.audit_id = (SELECT MIN(a.audit_id) FROM audit_logs a
+      WHERE a.entity_type = 'CAREER_EVENT' AND a.entity_id = ce.career_event_id AND a.action_type = 'CREATE')
+    LEFT JOIN user_profiles up ON up.user_id = al.user_id
     WHERE ce.employee_id = ? ORDER BY ce.effective_date, ce.career_event_id`, [id]);
   return {
     ...summary(row), dateOfBirth: dateText(row.date_of_birth), placeOfBirth: row.place_of_birth,
     email: row.email, phone: row.phone, recruitmentDate: dateText(row.recruitment_date),
+    careerVersion: events.reduce((maximum, event) => Math.max(maximum, Number(event.career_event_id)), 0),
     careerEvents: events.map(event => ({ id: event.career_event_id, type: event.event_type,
       effectiveDate: dateText(event.effective_date), decisionNumber: event.decision_number,
       decisionDate: dateText(event.decision_date), description: event.description,
+      recordedAt: event.created_at instanceof Date ? event.created_at.toISOString() : event.created_at,
+      recordedBy: event.recorded_by,
       previousDirection: event.previous_direction, newDirection: event.new_direction,
       previousPosition: event.previous_position, newPosition: event.new_position,
       previousGrade: event.previous_grade, newGrade: event.new_grade }))

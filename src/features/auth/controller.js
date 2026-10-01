@@ -29,6 +29,25 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.employeeError = "";
   }
 
+  function clearCareerState() {
+    state.careerSearch = "";
+    state.careerPage = 1;
+    state.careerPageSize = 25;
+    state.careerTotal = 0;
+    state.careerEmployees = [];
+    state.careerLoading = false;
+    state.careerError = "";
+    state.careerSelectedEmployeeId = null;
+    state.careerDetail = null;
+    state.careerDetailLoading = false;
+    state.careerOptions = null;
+    state.careerOptionsLoading = false;
+    state.careerFormOpen = false;
+    state.careerFormPhase = "edit";
+    state.careerBusy = false;
+    state.careerDraft = null;
+  }
+
   function clearSession() {
     state.authEpoch += 1;
     state.registrationLoadVersion += 1;
@@ -78,6 +97,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.leaveAllocationDays = "";
     state.leaveAllocationReason = "";
     clearEmployeeDirectoryState();
+    clearCareerState();
     state.accessError = "";
     state.accessLoading = false;
     state.selectedApprovalRoleId = "";
@@ -99,6 +119,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     if (!user || !rolePages[user.role] || typeof body.csrfToken !== "string") return false;
     clearEmployeeLeaveState();
     clearEmployeeDirectoryState();
+    clearCareerState();
     state.user = user;
     state.authEpoch += 1;
     state.role = user.role;

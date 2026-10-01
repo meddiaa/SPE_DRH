@@ -13,7 +13,7 @@ The project uses Node.js and browser JavaScript without a framework or build ste
 | `src/features/admin/`, `employee/`, `hr/`, `documents/`, `leaves/` | Screens and prototype actions for each work area; the documents and leaves controllers load their catalogs. |
 | `src/ui/` | Shared HTML components and escaping for values shown in pages. |
 | `src/shared/i18n.js` | French, English, and Arabic text, date formatting, and shared local search matching. |
-| `src/demo/data.js` | Fictional career, payroll, and remaining preview records only. Never use them as real employee data. |
+| `src/demo/data.js` | Fictional payroll and remaining preview records only. Never use them as real employee data. |
 | `server/server.mjs` | Node server composition and development-only startup checks. |
 | `server/features/` | Authorized HTTP handlers for authentication, applications, catalogs, document requests, and leave requests. |
 | `server/db/` | MySQL pool, migrations, demo seed, repositories, and transactional audit/workflow writes. |
@@ -23,6 +23,7 @@ The project uses Node.js and browser JavaScript without a framework or build ste
 | `server/features/documents.mjs` | Employee submission, RH transitions, and authenticated PDF download. |
 | `server/features/leave-requests.mjs` | Employee leave submission and tracking, RH decisions, and balance allocation. |
 | `server/features/personnel.mjs` | RH-only, audited employee list and dossier endpoints. |
+| `server/features/careers.mjs`, `server/db/careers.mjs` | RH-only career reference lists and transactional, audited decisions. |
 | `server/db/leave-requests.mjs` | Calendar-day accounting, yearly charges, transactional decisions, and audit writes. |
 | `server/db/personnel.mjs` | Paginated employee reads and career history for the RH dossier. |
 | `server/db/personnel-import.mjs`, `server/db/import-personnel.mjs` | Validated, transaction-based CSV import and its dry-run/apply command. |
@@ -45,4 +46,4 @@ The project uses Node.js and browser JavaScript without a framework or build ste
 
 Account requests, rejection reasons, approved accounts, catalog changes, sessions, document and leave requests, leave balances, workflow actions, audits, issued PDF bytes, imported personnel, and import provenance are durable MySQL records. The three sample passwords are development-only; the server binds to loopback and refuses production mode. A real deployment still needs a DRH-approved authoritative employee source, approved signing, TLS, MFA, backups, and retention controls.
 
-The server checks permissions on account review, account list, catalog, document, leave, and RH dossier APIs. Role choices are limited to Employee, RH, and Administration. The separate career and payroll preview modules remain browser demonstrations; their UI permissions are not a substitute for server authorization when those APIs are built.
+The server checks permissions on account review, account list, catalog, document, leave, RH dossier, and career decision APIs. Role choices are limited to Employee, RH, and Administration. Payroll and other preview modules remain browser demonstrations; their UI permissions are not a substitute for server authorization when those APIs are built.
