@@ -4,30 +4,48 @@ import { apiRequest } from "../../api/request.js";
 
 export function createDocumentController({ state, flash, draw }) {
   async function loadRequests() {
-    if (!state.signedIn || !["employee", "hr"].includes(state.role)) return;
+    if (!state.signedIn || !["employee", "hr"].includes(state.role) || state.documentRequestsLoading ||
+        !hasPermission(state, state.role === "employee" ? "requests.view_own" : "requests.view")) return;
     const epoch = state.authEpoch;
+    state.documentRequestsLoading = true;
+    state.documentRequestsError = "";
+    draw();
     try {
       const result = await apiRequest("/api/document-requests");
-      if (state.authEpoch === epoch && result.ok && Array.isArray(result.body?.requests)) {
-        state.requests = result.body.requests;
-        draw();
-      }
-    } catch { if (state.authEpoch === epoch) flash("loginUnavailable"); }
+      if (state.authEpoch !== epoch) return;
+      if (!result.ok || !Array.isArray(result.body?.requests)) throw new Error("Requests unavailable");
+      state.requests = result.body.requests;
+    } catch {
+      if (state.authEpoch === epoch) state.documentRequestsError = "documentRequestsUnavailable";
+    } finally {
+      if (state.authEpoch === epoch) { state.documentRequestsLoading = false; draw(); }
+    }
   }
 
   async function submitRequest(typeId) {
-    if (!state.signedIn || state.role !== "employee" || !hasPermission(state, "requests.create")) return;
+    if (!state.signedIn || state.role !== "employee" || !hasPermission(state, "requests.create") || state.documentSubmitBusy) return;
     const epoch = state.authEpoch;
+    const flow = state.documentFlowVersion;
+    state.documentSubmitBusy = true;
+    state.documentSubmitError = "";
+    draw();
     try {
       const result = await apiRequest("/api/document-requests", { method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken }, body: JSON.stringify({ typeId }) });
       if (state.authEpoch !== epoch) return;
       if (!result.ok || !result.body?.request) throw new Error("submission failed");
       state.requests.unshift(result.body.request);
-      state.createdId = result.body.request.id;
-      state.step = 3;
-      draw(true);
-    } catch { if (state.authEpoch === epoch) flash("loginUnavailable"); }
+      if (state.documentFlowVersion === flow) {
+        state.createdId = result.body.request.id;
+        state.step = 3;
+      } else if (["dashboard", "myRequests", "myDocuments"].includes(state.page)) {
+        draw();
+      }
+    } catch {
+      if (state.authEpoch === epoch && state.documentFlowVersion === flow) state.documentSubmitError = "documentSubmitUnavailable";
+    } finally {
+      if (state.authEpoch === epoch && state.documentFlowVersion === flow) { state.documentSubmitBusy = false; draw(state.step === 3); }
+    }
   }
   async function loadCatalog() {
     if (!state.signedIn || state.catalogLoading) return;

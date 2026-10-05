@@ -1,0 +1,62 @@
+import { t } from "../shared/i18n.js";
+import { canPage } from "../app/access.js";
+import { h } from "./components.js";
+import { icon } from "./icons.js";
+
+// One navigation definition for all workspaces. Permissions still come from the session.
+const groups = {
+  employee: [
+    { items: [["dashboard", "home", "home"]] },
+    { label: "makeRequest", items: [["newRequest", "requestDocument", "document"], ["leaveRequest", "leaveRequest", "calendar"]] },
+    { label: "trackRequests", items: [["myRequests", "documentRequests", "history"], ["myLeaves", "leaveRequests", "calendar"]] },
+    { items: [["myDocuments", "issuedDocuments", "document"], ["help", "help", "help"]] }
+  ],
+  hr: [
+    { items: [["dashboard", "dashboard", "home"]] },
+    { label: "processRequests", items: [["requests", "requests", "document"], ["leave", "leave", "calendar"], ["documents", "documents", "document"]] },
+    { label: "managePersonnel", items: [["employees", "employees", "users"], ["careers", "careers", "career"], ["payroll", "payroll", "payroll"]] },
+    { items: [["history", "history", "history"], ["help", "help", "help"]] }
+  ],
+  admin: [
+    { items: [["dashboard", "dashboard", "home"]] },
+    { label: "manageAccess", items: [["accountRequests", "accountRequests", "users"], ["users", "users", "user"]] },
+    { label: "manageServices", items: [["documentCatalog", "documentCatalog", "document"], ["leaveTypes", "leaveTypes", "calendar"]] },
+    { items: [["history", "history", "history"], ["help", "help", "help"]] }
+  ]
+};
+
+function currentPage(s) {
+  if (s.page === "detail") return s.role === "employee" ? "myRequests" : "requests";
+  if (s.page === "leaveDetail") return s.role === "employee" ? "myLeaves" : "leave";
+  if (s.page === "accountRequestDetail") return "accountRequests";
+  return s.page;
+}
+
+export function navigation(s) {
+  if (!s.signedIn) return "";
+  const active = currentPage(s);
+  const visible = (groups[s.role] || []).map(group => ({ ...group, items: group.items.filter(([page]) => canPage(s, page)) }))
+    .filter(group => group.items.length);
+  const sectionLabel = visible.flatMap(group => group.items).find(([page]) => page === active)?.[1] || "profile";
+  const title = t(s.lang, s.role === "employee" ? "personalWorkspace" : s.role === "hr" ? "hrWorkspace" : "adminWorkspace");
+  return `<div class="mobile-menu-bar"><button type="button" id="workspace-menu-toggle" class="nav-toggle" data-action="menu" aria-controls="workspace-sidebar" aria-expanded="${s.menuOpen}">${icon("menu")}<span>${t(s.lang, "menu")}</span><span class="nav-toggle__current">${t(s.lang, sectionLabel)}</span></button></div>
+    <aside id="workspace-sidebar" class="sidebar${s.menuOpen ? " is-open" : ""}">
+      <div class="sidebar__identity"><span class="sidebar__eyebrow">${title}</span><strong><bdi>${h(s.user?.displayName || s.user?.username)}</bdi></strong></div>
+      <nav aria-label="${t(s.lang, "menu")}">${visible.map((group, index) => `<div class="nav-group"${group.label ? ` role="group" aria-labelledby="nav-group-${index}"` : ""}>
+        ${group.label ? `<h2 id="nav-group-${index}" class="nav-group__title">${t(s.lang, group.label)}</h2>` : ""}
+        ${group.items.map(([page, label, pictogram]) => `<button type="button" class="nav-link" data-action="navigate" data-page="${page}" ${active === page ? 'aria-current="page"' : ""}>${icon(pictogram)}<span>${t(s.lang, label)}</span></button>`).join("")}
+      </div>`).join("")}</nav>
+    </aside>`;
+}
+
+export function createMenuController({ state, root }) {
+  function setOpen(open, restoreFocus = false) {
+    if (!state.signedIn) return;
+    state.menuOpen = open;
+    root.querySelector("#workspace-sidebar")?.classList.toggle("is-open", open);
+    const toggle = root.querySelector("#workspace-menu-toggle");
+    toggle?.setAttribute("aria-expanded", String(open));
+    if (restoreFocus) toggle?.focus({ preventScroll: true });
+  }
+  return { toggle: () => setOpen(!state.menuOpen), close: () => setOpen(false, true) };
+}

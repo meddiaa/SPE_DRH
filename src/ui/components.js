@@ -1,6 +1,7 @@
 import { t, dateText } from "../shared/i18n.js";
 import { people, requestRef } from "../demo/data.js";
 import { hasPermission } from "../app/access.js";
+import { icon } from "./icons.js";
 
 export const h = value => String(value ?? "").replace(/[&<>"']/g, char => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -50,3 +51,24 @@ export const requestTable = (s, requests, employeeView) => {
 };
 export const detailGrid = items => `<dl class="detail-grid">${items.map(([label, value]) => `<div class="detail-item"><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl>`;
 export const personCard = (s, person) => card(`<div class="identity-card"><span class="avatar" aria-hidden="true">${h(person.initials)}</span><div><h2>${h(person.name)}</h2><p>${h(person.number)} · ${h(person.direction)}</p></div></div>`);
+
+export const taskCard = (s, title, description, pictogram, action) => `<button type="button" class="task-card" data-action="${action}"><span class="task-card__icon">${icon(pictogram)}</span><span class="task-card__copy"><span class="task-card__title">${t(s.lang, title)}</span><span class="task-card__description">${t(s.lang, description)}</span></span>${icon("arrow")}</button>`;
+
+export function documentRequestFeedback(s) {
+  if (s.documentRequestsLoading) return `<p role="status">${t(s.lang, "loadingRequests")}</p>`;
+  if (s.documentRequestsError) return `<div class="request-feedback"><p class="form-error" role="alert">${t(s.lang, s.documentRequestsError)}</p>${button(t(s.lang, "reload"), "reload-document-requests", "secondary")}</div>`;
+  return "";
+}
+
+export const requestStepper = (s, step, firstLabel) => `<ol class="stepper" aria-label="${t(s.lang, "requestSteps")}">${[firstLabel, "review", "confirmation"].map((key, index) => `<li ${step === index + 1 ? 'aria-current="step"' : ""} class="${step > index + 1 ? "is-complete" : ""}"><span class="stepper__number">${step > index + 1 ? icon("check") : index + 1}</span>${t(s.lang, key)}</li>`).join("")}</ol>`;
+
+export function statusGuidance(s, status, kind = "document") {
+  const key = {
+    submitted: kind === "leave" ? "leavePendingHelp" : "documentPendingHelp",
+    in_progress: "documentProcessingHelp",
+    approved: kind === "leave" ? "leaveApprovedHelp" : "documentApprovedHelp",
+    rejected: "requestRejectedHelp",
+    issued: "documentIssuedHelp"
+  }[status];
+  return key ? `<p class="status-guidance">${t(s.lang, key)}</p>` : "";
+}

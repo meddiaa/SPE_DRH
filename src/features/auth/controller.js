@@ -57,6 +57,11 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.csrfToken = null;
     state.authDetail = "";
     state.requests = [];
+    state.documentFlowVersion += 1;
+    state.documentRequestsLoading = false;
+    state.documentRequestsError = "";
+    state.documentSubmitBusy = false;
+    state.documentSubmitError = "";
     state.registrationRequests = [];
     state.accountRequestSearch = "";
     state.accountRequestStatus = "all";

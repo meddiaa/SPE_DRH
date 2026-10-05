@@ -2,6 +2,8 @@ export const state = {
   lang: "fr", role: null, user: null, csrfToken: null, page: "login",
   signedIn: false, loading: true, authBusy: false, authError: "", authDetail: "", menuOpen: false,
   requests: [], selectedId: null, step: 1, formKind: "", formType: "",
+  documentRequestsLoading: false, documentRequestsError: "",
+  documentSubmitBusy: false, documentSubmitError: "", documentFlowVersion: 0,
   createdId: null, formError: false, confirmAction: null, rejectReason: "",
   filter: "all", search: "", toast: "",
   registrationDraft: {}, registrationError: "", registrationBusy: false,

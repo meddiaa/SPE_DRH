@@ -1,5 +1,5 @@
 import { t, matchesSearch } from "../../shared/i18n.js";
-import { h, button, card, pageHeading, pill, detailGrid, dialogCloseButton } from "../../ui/components.js";
+import { h, button, card, pageHeading, pill, detailGrid, dialogCloseButton, statusGuidance } from "../../ui/components.js";
 
 const leaveName = (s, request) => request.typeNames?.[s.lang] || request.typeNames?.fr || "—";
 const period = (s, request) => `${h(request.startDate)} → ${h(request.endDate)}`;
@@ -30,11 +30,11 @@ function filters(s) {
 
 export function leaveList(s) {
   const employeeView = s.role === "employee";
-  const title = t(s.lang, employeeView ? "myLeaves" : "leave");
+  const title = t(s.lang, employeeView ? "leaveRequests" : "leave");
   const add = employeeView ? button(t(s.lang, "leaveRequest"), "leave-request") : "";
   return pageHeading(title, t(s.lang, employeeView ? "myLeavesIntro" : "leaveQueueIntro"), add) +
-    card(`${filters(s)}${s.leaveRequestsError ? `<p class="form-error" role="alert">${t(s.lang, s.leaveRequestsError)}</p>` : ""}
-      ${s.leaveRequestsLoading ? `<p role="status">${t(s.lang, "checkingSession")}</p>` : table(s, employeeView)}`);
+    card(`${filters(s)}${s.leaveRequestsError ? `<p class="form-error" role="alert">${t(s.lang, s.leaveRequestsError)}</p>${button(t(s.lang, "reload"), "reload-leave-requests", "secondary")}` :
+      s.leaveRequestsLoading ? `<p role="status">${t(s.lang, "loadingLeaveRequests")}</p>` : table(s, employeeView)}`);
 }
 
 function balancePanel(s, request) {
@@ -85,7 +85,7 @@ export function leaveDetail(s) {
   const canDecide = s.role === "hr" && request.status === "submitted";
   return `<div class="breadcrumbs"><button type="button" data-action="${back}">${t(s.lang, s.role === "employee" ? "myLeaves" : "leave")}</button><span>›</span>${h(request.reference)}</div>` +
     pageHeading(t(s.lang, "leaveDetail"), pill(request.status, s.lang)) +
-    `<div class="layout-two">${card(`<h2 class="section-title">${t(s.lang, "requestInfo")}</h2>${detailGrid(fields)}
+    `<div class="layout-two">${card(`<h2 class="section-title">${t(s.lang, "requestInfo")}</h2>${s.role === "employee" ? statusGuidance(s, request.status, "leave") : ""}${detailGrid(fields)}
       ${canDecide ? `<div class="button-row">${button(t(s.lang, "leaveApprove"), "show-leave-approve", "primary")}${button(t(s.lang, "reject"), "show-leave-reject", "danger")}</div>` : ""}`)}
       ${card(`<h2 class="section-title">${t(s.lang, "leaveBalance")}</h2>${balancePanel(s, request)}
         ${s.role === "hr" && request.requiresBalance ? `<div class="button-row">${button(t(s.lang, "leaveAllocate"), "show-leave-allocate", "secondary")}</div>` : ""}

@@ -12,6 +12,7 @@ The project uses Node.js and browser JavaScript without a framework or build ste
 | `src/features/registration/` | Account application API and browser controller. |
 | `src/features/admin/`, `employee/`, `hr/`, `documents/`, `leaves/` | Screens and prototype actions for each work area; the documents and leaves controllers load their catalogs. |
 | `src/ui/` | Shared HTML components and escaping for values shown in pages. |
+| `src/ui/navigation.js`, `src/ui/icons.js` | Shared role-based sidebar groups, active parent sections, mobile menu behavior and local labeled icons. Opening the menu updates the DOM without replacing form fields. |
 | `src/shared/i18n.js` | French, English, and Arabic text, date formatting, and shared local search matching. |
 | `src/demo/data.js` | Fictional payroll and remaining preview records only. Never use them as real employee data. |
 | `server/server.mjs` | Node server composition and development-only startup checks. |

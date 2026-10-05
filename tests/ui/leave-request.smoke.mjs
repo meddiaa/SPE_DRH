@@ -241,7 +241,7 @@ click("open-leave-request", { id: "1" });
 contains("Détail du congé");
 contains("Demande déposée");
 click("page-return", { page: "myLeaves" });
-contains("Mes congés");
+contains("Demandes de congé");
 
 await signOut();
 await signIn("rh");

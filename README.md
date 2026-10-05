@@ -26,7 +26,7 @@ These credentials are for a **local demonstration only**. The server refuses pro
 
 ## Document journey
 
-An employee selects an active document type and submits a request. RH takes it, approves or rejects it with a reason, and issues an approved request. Issuance stores a marked, unsigned demonstration PDF. The owner can download it from **Mes documents**; another employee cannot read the request or download the PDF. Every successful state change inserts a workflow action and an audit event in the same database transaction. A download verifies the stored file checksum and inserts a read audit event before delivery.
+An employee selects an active document type and submits a request. RH takes it, approves or rejects it with a reason, and issues an approved request. Issuance stores a marked, unsigned demonstration PDF. The owner can download it from **Mes documents délivrés**; another employee cannot read the request or download the PDF. Every successful state change inserts a workflow action and an audit event in the same database transaction. A download verifies the stored file checksum and inserts a read audit event before delivery.
 
 The PDF says **DOCUMENT DE DÉMONSTRATION — SANS VALEUR OFFICIELLE**. It is not an official attestation, certificate, or signed ministry document. An approved ministry template and signing process are still needed before real issuance.
 
@@ -34,7 +34,7 @@ Account approval compares employee number, first name, last name, date of birth,
 
 ## Leave journey
 
-An employee submits a request for an active leave type and follows its status and history in **Mes congés**. RH reviews a queue and approves or rejects each request; rejection requires a reason shown to the employee. Submission, decisions, balance changes, workflow history, and audit events are stored in MySQL transactions. Employees can only read their own requests and balances.
+An employee submits a request for an active leave type and follows its status and history in **Demandes de congé**. RH reviews a queue and approves or rejects each request; rejection requires a reason shown to the employee. Submission, decisions, balance changes, workflow history, and audit events are stored in MySQL transactions. Employees can only read their own requests and balances.
 
 Days are counted as **calendar days**, including both start and end dates. Requests spanning two years charge each year separately. For types marked **Décompter du solde individuel**, RH enters an individual annual allocation with a reason. Approval debits that balance; submission does not reserve days. An approval with insufficient balance requires an explicit RH exception reason, recorded in the audit history. Overlapping approved leave is blocked. The catalog's default days are informational and do not allocate entitlement automatically; RH must confirm the ministry's rules for each leave type before using real personnel data.
 
@@ -51,6 +51,8 @@ The organigram and original SQL sketch define the structure, but neither is an a
 RH can search and open employee dossiers. The list shows limited fields; personal contact and birth data load only when an RH user opens a dossier. Both reads are authorized and audited. Dossier editing and source synchronization are not yet available.
 
 ## Tests
+
+For frontend checks without MySQL, run `npm.cmd run test:ui`. This runs the existing interaction smoke flows and unit tests for grouped navigation, permission filtering, employee-only previews, loading/error states, and document submission guards. It does not replace the database integration suite below.
 
 The HTTP integration suite creates temporary databases named `spe_drh_test_<random>`, runs all migrations, and removes those databases afterward. Set `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, and `TEST_DB_PASSWORD` to a **separate local test MySQL user** with database creation rights. Never set these to a production server.
 

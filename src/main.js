@@ -15,8 +15,10 @@ import { createLeaveJourneyController } from "./features/leaves/journey-controll
 import { accountRequestResults, catalogResults } from "./features/admin/views.js";
 import { leaveResults } from "./features/admin/leave-views.js";
 import { userResults } from "./features/access/views.js";
+import { createMenuController } from "./ui/navigation.js";
 
 const app = document.getElementById("app");
+const menu = createMenuController({ state, root: app });
 let toastTimer;
 const requestKinds = new Set(["attestation", "certificat", "autre"]);
 const auth = createAuthController({ state, draw, go, flash, onAdminSession: () => {
@@ -70,6 +72,11 @@ function draw(focusHeading = false) {
 function go(page) {
   if (state.signedIn && (!rolePages[state.role].has(page) || !canPage(state, page))) return;
   if (!state.signedIn && !["login", "help", "register", "registrationSubmitted"].includes(page)) return;
+  if (state.page === "newRequest" && page !== "newRequest") {
+    state.documentFlowVersion += 1;
+    state.documentSubmitBusy = false;
+    state.documentSubmitError = "";
+  }
   if (state.page === "careers" && page !== "careers") {
     career.invalidate();
     state.careerEmployees = [];
@@ -111,6 +118,9 @@ function go(page) {
   state.registrationRejectReason = "";
   state.registrationRejectReasonError = false;
   if (page === "newRequest") {
+    state.documentFlowVersion += 1;
+    state.documentSubmitBusy = false;
+    state.documentSubmitError = "";
     state.step = 1;
     state.formKind = "";
     state.formType = "";
@@ -190,10 +200,13 @@ app.addEventListener("click", event => {
     state.lang = target.dataset.lang;
     draw();
   } else if (action === "menu") {
-    state.menuOpen = !state.menuOpen;
-    draw();
+    menu.toggle();
   } else if (action === "navigate") {
     go(target.dataset.page);
+  } else if (action === "reload-document-requests") {
+    void documents.loadRequests();
+  } else if (action === "reload-leave-requests") {
+    void leaveJourney.loadRequests();
   } else if (action === "page-return") {
     if (state.page === "detail") go(state.role === "employee" ? "myRequests" : "requests");
     else if (state.page === "leaveDetail") go(state.role === "employee" ? "myLeaves" : "leave");
@@ -585,7 +598,14 @@ app.addEventListener("input", event => {
 app.addEventListener("keydown", event => {
   const accountStatusOpen = !state.signedIn && ["accountPendingLogin", "accountRejectedLogin"].includes(state.authError);
   const registrationSubmittedOpen = !state.signedIn && state.page === "registrationSubmitted";
-  if (!accountStatusOpen && !registrationSubmittedOpen && !state.catalogConfirmAction && !state.catalogFormOpen && !state.leaveConfirmAction && !state.leaveFormOpen && !state.leaveDecision && !state.registrationConfirmAction && !state.careerFormOpen && state.page !== "register") return;
+  const dialogOpen = accountStatusOpen || registrationSubmittedOpen || state.catalogConfirmAction || state.catalogFormOpen ||
+    state.leaveConfirmAction || state.leaveFormOpen || state.leaveDecision || state.registrationConfirmAction || state.careerFormOpen || state.page === "register";
+  if (event.key === "Escape" && state.menuOpen && !dialogOpen) {
+    event.preventDefault();
+    menu.close();
+    return;
+  }
+  if (!dialogOpen) return;
   if (event.key === "Escape") {
     event.preventDefault();
     if (accountStatusOpen) dismissAccountStatus();

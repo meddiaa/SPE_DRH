@@ -13,6 +13,8 @@ const PUBLIC_FILES = new Map([
   ["/src/app/state.js", "src/app/state.js"],
   ["/src/app/access.js", "src/app/access.js"],
   ["/src/ui/components.js", "src/ui/components.js"],
+  ["/src/ui/icons.js", "src/ui/icons.js"],
+  ["/src/ui/navigation.js", "src/ui/navigation.js"],
   ["/src/ui/module-preview.js", "src/ui/module-preview.js"],
   ["/src/features/auth/views.js", "src/features/auth/views.js"],
   ["/src/features/auth/api.js", "src/features/auth/api.js"],
