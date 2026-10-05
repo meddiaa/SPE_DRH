@@ -268,6 +268,7 @@ test("approval requires one of the three fixed roles", async () => {
   assert.equal(body.user.roleId, "hr");
   assert.ok(body.user.permissions.includes("requests.view"));
   const cookie = `portal_session=${cookieValue(response, "portal_session")}`;
+  assert.equal((await fetch(`${baseUrl}/hr`, { headers: { Cookie: cookie } })).status, 200);
   assert.equal((await fetch(`${baseUrl}/rh`, { headers: { Cookie: cookie } })).status, 200);
   assert.equal((await fetch(`${baseUrl}/admin`, { headers: { Cookie: cookie } })).status, 403);
   assert.equal((await fetch(`${baseUrl}/api/admin/users`, { headers: { Cookie: cookie } })).status, 403);
@@ -275,8 +276,8 @@ test("approval requires one of the three fixed roles", async () => {
 
 test("demo accounts authenticate into server assigned roles and role routes enforce access", async () => {
   const credentials = [
-    ["admin", "admin", "admin", "/admin", "/rh"],
-    ["rh@example.com", "rhrh", "hr", "/rh", "/employee"],
+    ["admin", "admin", "admin", "/admin", "/hr"],
+    ["rh@example.com", "rhrh", "hr", "/hr", "/employee"],
     ["employee@example.com", "employee", "employee", "/employee", "/admin"]
   ];
 

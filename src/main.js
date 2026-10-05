@@ -39,10 +39,14 @@ const employees = createEmployeeController({ state, draw });
 const career = createCareerController({ state, draw });
 
 function draw(focusHeading = false) {
+  const previousScroll = window.scrollY || 0;
+  const sidebarScroll = app.querySelector("#workspace-sidebar")?.scrollTop || 0;
   document.documentElement.lang = state.lang;
   document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
   document.title = `${t(state.lang, "portal")} · ${t(state.lang, "ministry")}`;
   app.innerHTML = render(state);
+  const sidebar = app.querySelector("#workspace-sidebar");
+  if (sidebar) sidebar.scrollTop = sidebarScroll;
   if (!state.signedIn && ["accountPendingLogin", "accountRejectedLogin"].includes(state.authError)) {
     app.querySelector('[data-action="dismiss-account-status"]')?.focus({ preventScroll: true });
   } else if (!state.signedIn && state.page === "registrationSubmitted") {
@@ -65,7 +69,9 @@ function draw(focusHeading = false) {
   if (focusHeading && !["register", "registrationSubmitted"].includes(state.page)) {
     const heading = app.querySelector("main h1");
     if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
-    window.scrollTo({ top: 0, behavior: "instant" });
+    // Start the new page without bringing an already dismissed header back into view.
+    const headerHeight = state.signedIn ? app.querySelector("header")?.offsetHeight || 0 : 0;
+    window.scrollTo({ top: Math.min(previousScroll, headerHeight), behavior: "instant" });
   }
 }
 

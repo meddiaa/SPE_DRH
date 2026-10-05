@@ -55,9 +55,9 @@ The browser tabs, address bar, taskbar, news photography, and advertising-like c
 
 ### Main area
 
-- Use a centered workspace of roughly **1,440 px maximum**, with a **240 px** sidebar and a flexible content area. Use **24 px** outer spacing on desktop and **16 px** on mobile. Signed-out pages keep a centered form without the sidebar.
+- Anchor a **288 px** sidebar to the physical left edge of the desktop screen for employee, RH and administration workspaces. Start it directly below the header with no gap; keep the content's 28 px top spacing. Keep the sidebar sticky at the top while scrolling, without a second scroll area inside it. On short screens, the page itself scrolls to reach every link. Cap the content area at roughly **1,200 px**, with **24 px** spacing on its right and **16 px** margins on mobile. Signed-out pages keep a centered form without the sidebar.
 - Put a clear page title at the top, followed by one sentence of guidance only when needed. Use breadcrumbs on deeper RH pages, not on every employee page.
-- Forms sit in white cards. Keep employee forms about **520–600 px maximum** so labels and fields are easy to scan. RH tables can use the full container width.
+- Document and leave request forms use the **full available content width beside the sidebar**, including their step indicator, review and confirmation. Use a shared request layout with generous card padding, two field columns on desktop and one on mobile. Keep grouped content readable; do not stretch the login card or modal forms to the workspace width. RH tables can use the full container width.
 - Leave enough empty space between groups. Avoid the public site's news carousel or image-heavy layout inside the authenticated portal.
 
 ### Footer
@@ -88,14 +88,15 @@ Show only sections the signed-in user may actually open. A user who is both an e
 ### Employee dashboard
 
 - Start with **`Que souhaitez-vous faire ?`** and two large, labeled task cards: **`Demander un document`** and **`Demander un congé`**. Each card gives a short explanation of the action.
-- Show three linked summary cards: documents awaiting processing or issuance, leave requests awaiting a decision, and issued documents available to download. Never present unavailable data as zero; show a loading or unavailable state and a retry action.
-- Below, show up to four recent document and leave requests with their type, reference, date, status, a short next-step explanation and a `Voir la demande` action. Only show the signed-in employee's records. Empty states explain where to start. Do not invent processing deadlines.
-- Finish with a small assistance card. The help page explains how to submit, track and download, using the same navigation labels.
+- Put small count badges beside the employee sidebar links for pending document requests, pending leave requests and issued documents available to download. Count only that employee's records; hide zero counts and counts whose source is loading or unavailable. Keep the badges legible in the active blue link and in Arabic. The related list provides the retry action when its source is unavailable.
+- Below, show up to three recent document and leave requests with their type, reference, date, status, a short next-step explanation and a `Voir la demande` action. Only show the signed-in employee's records. Empty states explain where to start. Do not invent processing deadlines.
+- Show each recent request in its own white card, separated by a gap on the gray background. Keep the quick actions visually prominent. Do not add a bottom assistance promotion to the employee home page; the help page remains accessible through navigation and the footer.
 - Do not expose salary or other sensitive details in dashboard previews unless that employee is authorized to see them.
 
 ### New document request
 
-- Keep the flow to **three short steps at most**: `Choisir le document` → `Vérifier` → `Confirmation`. Use the pill/step idea from the service-form screenshot, but with fewer steps.
+- Keep the flow to **three short steps at most**: `Choisir le document` → `Vérifier` → `Confirmation`. Show three clearly spaced stage cards with numbered circles, separate labels and text indicating current, completed or upcoming stages. Use institutional blue for the current stage and a green check for completed stages; announce `Étape 1 sur 3` in the selected language. Stack the stage cards compactly on mobile without truncating labels.
+- Use one shared blue outlined return button with a directional arrow on all signed-in pages. Mirror its arrow in Arabic and retain the existing return destination and disabled behavior. Separate request form actions from fields with a subtle divider.
 - Select one available document type per request. Prefill the employee identity from the signed-in account; show it for confirmation rather than asking the user to re-enter known data.
 - First select a category, then a document from that category. Add brief help below the labeled dropdowns. Reuse the same three-step component for document and leave requests.
 - The review step states the selected paper and destination employee. The final action is `Envoyer la demande`; secondary action is `Retour`.
@@ -104,7 +105,7 @@ Show only sections the signed-in user may actually open. A user who is both an e
 
 ### My requests and documents
 
-- Show a simple list with **reference, paper type, submitted date, current status, and `Voir`**. Default to newest first. Add a status filter only when the list needs it.
+- Show a list of individual cards with **reference, paper type, submitted date, current status, and `Voir la demande`**. Default to newest first. Use the same shared card renderer for recent activity, document and leave requests, account requests and issued documents. Preserve existing filters, search and action targets when changing presentation.
 - Use readable French labels for the stored statuses: `Soumise`, `En cours`, `Approuvée`, `Refusée`, `Délivrée`, `Annulée`.
 - A request detail page shows its status, the dated steps recorded for it, and any RH message that the employee is allowed to read. Show `Télécharger` only after issuance and authorization checks.
 - Explain what each status means and what the employee can do next. Keep rejection reasons and decision history visible in request details. Preserve the selected document after a failed submission and provide a retry path without claiming success.
@@ -115,7 +116,7 @@ Show only sections the signed-in user may actually open. A user who is both an e
 ### RH dashboard and request queue
 
 - Show counts for `Nouvelles`, `En cours`, `À délivrer`, and `Terminées`. Each count links to a filtered list.
-- The queue is a readable table: request reference, employee, document type, submission date, status, handler, and one `Ouvrir` action. Offer search by reference or employee and filters by status and date.
+- The queue uses the shared request cards: request reference, employee, document type, submission date, status, handler, and one `Ouvrir` action. Keep search and filters above the list. Other data grids, such as balance calculations, personnel directories and payroll, retain their appropriate table layout.
 - Give new and pending requests priority visually without flashing colors or noisy alerts. The queue should remain usable with many rows.
 
 ### Request detail and processing
@@ -142,7 +143,7 @@ Show only sections the signed-in user may actually open. A user who is both an e
 ## 9. Responsive, language, and accessibility requirements
 
 - Design for **desktop, tablet, and phone**. At phone width, use one content column, a compact header, full-width form actions, and cards for request lists. No horizontal scrolling for normal tasks.
-- French is the initial interface language. Provide **French, English and Arabic** switches in the header. Arabic requires proper right-to-left layout, with the sidebar on the right, directional arrows mirrored, and translated labels, guidance, errors, statuses, dates and file actions.
+- French is the initial interface language. Provide **French, English and Arabic** switches in the header. Arabic keeps the sidebar on the physical left, while its text and main content read right to left; mirror directional arrows and translate labels, guidance, errors, statuses, dates and file actions.
 - Every action must be reachable by keyboard. Provide a visible focus style, meaningful page headings, explicit field labels, text alternatives for logos, and status messages that screen readers can announce.
 - Maintain readable contrast on white and pale-gray surfaces. Keep institutional blue and action blue distinguishable, including on mobile and in Arabic layout. Never rely on color alone to communicate approval or rejection.
 - Keep wording direct: `Demander un document`, `Mes demandes`, `Délivrer`, `Télécharger`. Avoid internal database terms such as `entity_type` or `document_request_id` in user-facing labels; display a readable reference instead.

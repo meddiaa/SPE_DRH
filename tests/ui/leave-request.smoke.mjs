@@ -130,7 +130,8 @@ contains("Congé &lt;annuel&gt;");
 assert.ok(!app.innerHTML.includes("Ancien congé"));
 
 change({ id: "leave-type", value: "annual" });
-assert.ok(app.innerHTML.includes('class="section-note"'));
+assert.match(app.innerHTML, /id="leave-type"[^>]*aria-describedby="leave-duration-help"/);
+assert.match(app.innerHTML, /id="leave-duration-help"/);
 contains("30 jours · indicatif");
 change({ id: "leave-start-date", value: "2026-02-30" });
 change({ id: "leave-end-date", value: "2026-03-04" });

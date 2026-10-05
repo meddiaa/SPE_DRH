@@ -114,7 +114,7 @@ const listeners = {};
 const app = {
   innerHTML: "",
   addEventListener(type, callback) { listeners[type] = callback; },
-  querySelector() { return { focus() {} }; }
+  querySelector(selector) { return { focus() {}, ...(selector === "header" ? { offsetHeight: 120 } : {}) }; }
 };
 globalThis.document = {
   documentElement: { lang: "", dir: "" },
@@ -122,7 +122,8 @@ globalThis.document = {
   getElementById(id) { return id === "app" ? app : { innerHTML: "" }; }
 };
 globalThis.window = {
-  scrollTo() {},
+  scrollY: 0,
+  scrollTo({ top }) { this.scrollY = top; },
   history: { replaceState(_state, _title, path) { pathname = path; } }
 };
 
@@ -163,9 +164,16 @@ assert.equal(pathname, "/employee");
 contains("Bonjour, Samira");
 contains('src="assets/flagpng.png"');
 assert.ok(!app.innerHTML.includes("role-select"));
+window.scrollY = 700;
 click("navigate", { page: "profile" });
+assert.equal(window.scrollY, 120, "Page navigation keeps a hidden header out of view and shows the new content from its start");
 assert.match(app.innerHTML, /class="page-return"[^>]*>\s*<button[^>]*data-action="page-return"[^>]*data-page="dashboard"/);
+window.scrollY = 60;
 click("page-return", { page: "dashboard" });
+assert.equal(window.scrollY, 60, "Navigation preserves a partially visible header");
+window.scrollY = 0;
+click("navigate", { page: "dashboard" });
+assert.equal(window.scrollY, 0, "Navigation at the top does not hide the header");
 contains("Bonjour, Samira");
 click("navigate", { page: "users" });
 contains("Bonjour, Samira");
@@ -384,13 +392,15 @@ assert.equal(calls.filter(call => call.path === "/api/admin/leave-types/leave-ne
 change({ id: "leave-status", value: "retired" });
 click("language", { lang: "fr" });
 contains("Congé annuel");
+contains("Ministère des Hydrocarbures");
 click("history");
 contains("Historique");
 click("language", { lang: "ar" });
 assert.equal(document.documentElement.dir, "rtl");
-contains("وزارة المحروقات والمناجم");
+contains("وزارة المحروقات");
 click("language", { lang: "en" });
 assert.equal(document.documentElement.dir, "ltr");
+contains("Ministry of Hydrocarbons");
 contains("History");
 await signOut();
 await signIn("employee");

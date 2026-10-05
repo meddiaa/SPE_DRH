@@ -32,6 +32,20 @@ function currentPage(s) {
   return s.page;
 }
 
+function employeeNavigationCounts(s) {
+  if (s.role !== "employee") return {};
+  const documents = s.documentRequestsLoading || s.documentRequestsError ? [] :
+    s.requests.filter(request => request.employee === "self");
+  return {
+    myRequests: !s.documentRequestsLoading && !s.documentRequestsError ?
+      [documents.filter(request => ["submitted", "in_progress", "approved"].includes(request.status)).length, "documentsPending"] : null,
+    myLeaves: !s.leaveRequestsLoading && !s.leaveRequestsError ?
+      [s.employeeLeaveRequests.filter(request => request.status === "submitted").length, "leavesPending"] : null,
+    myDocuments: !s.documentRequestsLoading && !s.documentRequestsError ?
+      [documents.filter(request => request.status === "issued").length, "documentsReady"] : null
+  };
+}
+
 export function navigation(s) {
   if (!s.signedIn) return "";
   const active = currentPage(s);
@@ -39,12 +53,17 @@ export function navigation(s) {
     .filter(group => group.items.length);
   const sectionLabel = visible.flatMap(group => group.items).find(([page]) => page === active)?.[1] || "profile";
   const title = t(s.lang, s.role === "employee" ? "personalWorkspace" : s.role === "hr" ? "hrWorkspace" : "adminWorkspace");
+  const counts = employeeNavigationCounts(s);
+  const badge = page => {
+    const [count, label] = counts[page] || [];
+    return count > 0 ? `<span class="nav-link__badge" aria-label="${h(`${count} ${t(s.lang, label)}`)}">${count}</span>` : "";
+  };
   return `<div class="mobile-menu-bar"><button type="button" id="workspace-menu-toggle" class="nav-toggle" data-action="menu" aria-controls="workspace-sidebar" aria-expanded="${s.menuOpen}">${icon("menu")}<span>${t(s.lang, "menu")}</span><span class="nav-toggle__current">${t(s.lang, sectionLabel)}</span></button></div>
     <aside id="workspace-sidebar" class="sidebar${s.menuOpen ? " is-open" : ""}">
       <div class="sidebar__identity"><span class="sidebar__eyebrow">${title}</span><strong><bdi>${h(s.user?.displayName || s.user?.username)}</bdi></strong></div>
       <nav aria-label="${t(s.lang, "menu")}">${visible.map((group, index) => `<div class="nav-group"${group.label ? ` role="group" aria-labelledby="nav-group-${index}"` : ""}>
         ${group.label ? `<h2 id="nav-group-${index}" class="nav-group__title">${t(s.lang, group.label)}</h2>` : ""}
-        ${group.items.map(([page, label, pictogram]) => `<button type="button" class="nav-link" data-action="navigate" data-page="${page}" ${active === page ? 'aria-current="page"' : ""}>${icon(pictogram)}<span>${t(s.lang, label)}</span></button>`).join("")}
+        ${group.items.map(([page, label, pictogram]) => `<button type="button" class="nav-link" data-action="navigate" data-page="${page}" ${active === page ? 'aria-current="page"' : ""}>${icon(pictogram)}<span>${t(s.lang, label)}</span>${badge(page)}</button>`).join("")}
       </div>`).join("")}</nav>
     </aside>`;
 }

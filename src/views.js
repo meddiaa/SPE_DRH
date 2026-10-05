@@ -1,6 +1,6 @@
 import { t } from "./shared/i18n.js";
 import { requestRef } from "./demo/data.js";
-import { button, pageHeading, card, requestTable, documentRequestFeedback } from "./ui/components.js";
+import { button, pageHeading, card, documentRequestList, documentRequestFeedback, pageReturnButton } from "./ui/components.js";
 import { modulePreview } from "./ui/module-preview.js";
 import { employeeDashboard, requestForm, myRequests, myDocuments, profile, employeeLeaveRequest } from "./features/employee/views.js";
 import { hrDashboard, queue, payroll } from "./features/hr/views.js";
@@ -56,7 +56,7 @@ export function render(s) {
   const returnPage = s.page === "detail" ? s.role === "employee" ? "myRequests" : "requests" :
     s.page === "leaveDetail" ? s.role === "employee" ? "myLeaves" : "leave" :
     s.page === "accountRequestDetail" ? "accountRequests" : "dashboard";
-  const returnButton = s.signedIn && s.page !== "dashboard" ? `<div class="page-return">${button(t(s.lang, returnPage === "dashboard" ? "backToDashboard" : "backToList"), "page-return", "secondary", `data-page="${returnPage}" ${s.employeeLeaveSubmitBusy ? "disabled" : ""}`)}</div>` : "";
+  const returnButton = s.signedIn && s.page !== "dashboard" ? `<div class="page-return">${pageReturnButton(s, returnPage, s.employeeLeaveSubmitBusy)}</div>` : "";
   return `<div class="app-frame">
     <a class="skip-link" href="#main">${t(s.lang, "skipToContent")}</a>
     <header>
@@ -75,6 +75,6 @@ export function queueResults(s) {
   const feedback = documentRequestFeedback(s);
   if (feedback) return feedback;
   const term = s.search.trim().toLocaleLowerCase();
-  return requestTable(s, s.requests.filter(r => (s.filter === "all" || r.status === s.filter) &&
+  return documentRequestList(s, s.requests.filter(r => (s.filter === "all" || r.status === s.filter) &&
     (!term || `${requestRef(r.id)} ${r.person?.name || ""}`.toLocaleLowerCase().includes(term))).sort((a, b) => b.id - a.id), false);
 }

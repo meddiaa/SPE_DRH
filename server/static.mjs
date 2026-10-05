@@ -49,7 +49,7 @@ const CONTENT_TYPES = new Map([
   [".svg", "image/svg+xml"]
 ]);
 
-const ROLE_PATHS = new Map([["/employee", "employee"], ["/rh", "hr"], ["/admin", "admin"]]);
+const ROLE_PATHS = new Map([["/employee", "employee"], ["/hr", "hr"], ["/rh", "hr"], ["/admin", "admin"]]);
 
 function isWithinRoot(root, target) {
   const childPath = relative(root, target);
@@ -58,6 +58,16 @@ function isWithinRoot(root, target) {
 
 export function createStaticHandler(root, getSession) {
   return async (request, response, pathname) => {
+    const canonicalRolePath = pathname.endsWith("/") ? pathname.slice(0, -1) : "";
+    if (ROLE_PATHS.has(canonicalRolePath)) {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        sendText(response, 405, "Method not allowed", { Allow: "GET, HEAD" });
+      } else {
+        response.writeHead(308, { Location: canonicalRolePath, "Content-Length": "0" });
+        response.end();
+      }
+      return;
+    }
     if (ROLE_PATHS.has(pathname)) {
       if (request.method !== "GET" && request.method !== "HEAD") {
         sendText(response, 405, "Method not allowed", { Allow: "GET, HEAD" });

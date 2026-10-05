@@ -1,26 +1,25 @@
 import { t, matchesSearch } from "../../shared/i18n.js";
-import { h, button, card, pageHeading, pill, detailGrid, dialogCloseButton, statusGuidance } from "../../ui/components.js";
+import { h, button, card, pageHeading, pill, detailGrid, dialogCloseButton, statusGuidance, recordCard, recordList } from "../../ui/components.js";
 
 const leaveName = (s, request) => request.typeNames?.[s.lang] || request.typeNames?.fr || "—";
-const period = (s, request) => `${h(request.startDate)} → ${h(request.endDate)}`;
 const count = (s, days) => `${h(days)} ${t(s.lang, "days")}`;
 
-function table(s, employeeView) {
+function requestCards(s, employeeView) {
   const requests = s.employeeLeaveRequests.filter(request =>
     (s.leaveRequestStatus === "all" || request.status === s.leaveRequestStatus) &&
     matchesSearch(s.leaveRequestSearch, request.reference, request.employeeName, request.employeeNumber,
       leaveName(s, request)));
   if (!requests.length) return `<div class="empty-state">${t(s.lang, "noLeaveRequests")}</div>`;
-  const columns = ["reference", ...(!employeeView ? ["employee"] : []), "leaveType", "leavePeriod", "leaveDays", "status", "action"];
-  return `<div class="table-wrap"><table><thead><tr>${columns.map(key => `<th scope="col">${t(s.lang, key)}</th>`).join("")}</tr></thead><tbody>${requests.map(request => `<tr>
-    <td data-label="${t(s.lang, "reference")}">${h(request.reference)}</td>
-    ${!employeeView ? `<td data-label="${t(s.lang, "employee")}">${h(request.employeeName)}</td>` : ""}
-    <td data-label="${t(s.lang, "leaveType")}">${h(leaveName(s, request))}</td>
-    <td data-label="${t(s.lang, "leavePeriod")}">${period(s, request)}</td>
-    <td data-label="${t(s.lang, "leaveDays")}">${count(s, request.days)}</td>
-    <td data-label="${t(s.lang, "status")}">${pill(request.status, s.lang)}</td>
-    <td data-label="${t(s.lang, "action")}">${button(t(s.lang, "view"), "open-leave-request", "secondary", `data-id="${request.id}"`)}</td>
-  </tr>`).join("")}</tbody></table></div>`;
+  return recordList(requests.map(request => recordCard(s, {
+    title: leaveName(s, request), kind: t(s.lang, "leaveRequestKind"), status: request.status,
+    metadata: [
+      [t(s.lang, "reference"), request.reference],
+      ...(!employeeView ? [[t(s.lang, "employee"), request.employeeName]] : []),
+      [t(s.lang, "leavePeriod"), `${request.startDate} → ${request.endDate}`],
+      [t(s.lang, "leaveDays"), `${request.days} ${t(s.lang, "days")}`]
+    ], guidanceKind: employeeView ? "leave" : undefined,
+    actions: button(t(s.lang, "viewRequest"), "open-leave-request", "secondary", `data-id="${h(request.id)}"`)
+  })));
 }
 
 function filters(s) {
@@ -34,7 +33,7 @@ export function leaveList(s) {
   const add = employeeView ? button(t(s.lang, "leaveRequest"), "leave-request") : "";
   return pageHeading(title, t(s.lang, employeeView ? "myLeavesIntro" : "leaveQueueIntro"), add) +
     card(`${filters(s)}${s.leaveRequestsError ? `<p class="form-error" role="alert">${t(s.lang, s.leaveRequestsError)}</p>${button(t(s.lang, "reload"), "reload-leave-requests", "secondary")}` :
-      s.leaveRequestsLoading ? `<p role="status">${t(s.lang, "loadingLeaveRequests")}</p>` : table(s, employeeView)}`);
+      s.leaveRequestsLoading ? `<p role="status">${t(s.lang, "loadingLeaveRequests")}</p>` : requestCards(s, employeeView)}`, "card--list");
 }
 
 function balancePanel(s, request) {

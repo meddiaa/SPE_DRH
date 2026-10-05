@@ -1,6 +1,6 @@
 import { t } from "../shared/i18n.js";
 import { people, requestRef } from "../demo/data.js";
-import { h, documentTypeLabel, pageHeading, card, format, documentRequestFeedback } from "./components.js";
+import { h, documentTypeLabel, pageHeading, card, format, documentRequestFeedback, recordCard, recordList } from "./components.js";
 
 export function modulePreview(s) {
   const title = t(s.lang, s.page);
@@ -14,7 +14,10 @@ export function modulePreview(s) {
     const feedback = documentRequestFeedback(s);
     if (feedback) return pageHeading(title, t(s.lang, "sampleModule")) + card(content + feedback);
     const docs = s.requests.filter(r => r.status === "issued");
-    content += `<ul class="module-list">${docs.map(r => `<li><span>${h(documentTypeLabel(s, r.type))} · ${h(r.person?.name || "—")}</span><span>${requestRef(r.id)}</span></li>`).join("")}</ul>`;
+    content += recordList(docs.map(r => recordCard(s, {
+      title: documentTypeLabel(s, r.type), status: r.status,
+      metadata: [[t(s.lang, "reference"), requestRef(r.id)], [t(s.lang, "employee"), r.person?.name || "—"], [t(s.lang, "issuedOn"), r.issuedAt ? format(s, r.issuedAt) : "—"]]
+    })));
   }
   return pageHeading(title, t(s.lang, "sampleModule")) + card(content);
 }

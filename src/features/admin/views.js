@@ -1,5 +1,5 @@
 import { t, matchesSearch } from "../../shared/i18n.js";
-import { h, button, dialogCloseButton, pageHeading, card, stat, pill, format, detailGrid } from "../../ui/components.js";
+import { h, button, dialogCloseButton, pageHeading, card, stat, pill, format, detailGrid, recordCard, recordList } from "../../ui/components.js";
 import { assignableRoles, hasPermission } from "../../app/access.js";
 
 const algiersDateKey = value => {
@@ -88,21 +88,18 @@ export function accountRequestResults(s) {
     matchesSearch(s.accountRequestSearch, r.firstName, r.lastName, `${r.firstName} ${r.lastName}`, r.employeeNumber, r.email))
     .sort((a, b) => new Date(b.submittedAt) - new Date(a.submittedAt));
   if (!items.length) return `<div class="empty-state" role="status">${t(s.lang, "noMatchingAccountRequests")}</div>`;
-  return `<p class="filter-count" role="status">${t(s.lang, "resultCount").replace("{count}", items.length)}</p><div class="table-wrap"><table><thead><tr>${["applicant", "employeeNumber", "email", "receivedOn", "status", "action"].map(k => `<th scope="col">${t(s.lang, k)}</th>`).join("")}</tr></thead><tbody>${items.map(r => `<tr>
-      <td data-label="${t(s.lang, "applicant")}">${h(r.firstName)} ${h(r.lastName)}</td>
-      <td data-label="${t(s.lang, "employeeNumber")}">${h(r.employeeNumber)}</td>
-      <td data-label="${t(s.lang, "email")}">${h(r.email)}</td>
-      <td data-label="${t(s.lang, "receivedOn")}">${format(s, r.submittedAt)}</td>
-      <td data-label="${t(s.lang, "status")}">${pill(r.status, s.lang)}</td>
-      <td data-label="${t(s.lang, "action")}"><button type="button" class="text-button" data-action="open-account-request" data-id="${h(r.requestId)}">${t(s.lang, "reviewApplication")}</button></td>
-    </tr>`).join("")}</tbody></table></div>`;
+  return `<p class="filter-count" role="status">${t(s.lang, "resultCount").replace("{count}", items.length)}</p>` + recordList(items.map(r => recordCard(s, {
+    title: `${r.firstName} ${r.lastName}`, status: r.status,
+    metadata: [[t(s.lang, "employeeNumber"), r.employeeNumber], [t(s.lang, "email"), r.email], [t(s.lang, "receivedOn"), format(s, r.submittedAt)]],
+    actions: button(t(s.lang, "reviewApplication"), "open-account-request", "secondary", `data-id="${h(r.requestId)}"`)
+  })));
 }
 
 export function accountRequests(s) {
   const content = s.registrationLoading ? `<p role="status">${t(s.lang, "checkingSession")}</p>` :
     s.registrationError ? `<p class="form-error" role="alert">${t(s.lang, s.registrationError)}</p>${button(t(s.lang, "reload"), "reload-account-requests", "secondary")}` :
     `<div class="filters"><div class="field field--search"><label for="account-request-search">${t(s.lang, "search")}</label><input class="filter-input" id="account-request-search" type="search" value="${h(s.accountRequestSearch)}" placeholder="${t(s.lang, "accountSearchHint")}"></div><div class="field"><label for="account-request-status">${t(s.lang, "status")}</label><select id="account-request-status" class="filter-input">${["all", "pending", "approved", "rejected"].map(key => `<option value="${key}" ${s.accountRequestStatus === key ? "selected" : ""}>${t(s.lang, key === "all" ? "allStatuses" : key === "pending" ? "pendingReview" : key)}</option>`).join("")}</select></div></div><div id="account-request-results">${accountRequestResults(s)}</div>`;
-  return pageHeading(t(s.lang, "accountRequests"), t(s.lang, "accountRequestsIntro"), button(t(s.lang, "reload"), "reload-account-requests", "secondary")) + card(content);
+  return pageHeading(t(s.lang, "accountRequests"), t(s.lang, "accountRequestsIntro"), button(t(s.lang, "reload"), "reload-account-requests", "secondary")) + card(content, "card--list");
 }
 
 export function accountRequestDetail(s) {

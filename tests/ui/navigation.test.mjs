@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { state as initialState } from "../../src/app/state.js";
 import { render } from "../../src/views.js";
-import { employeeDashboard } from "../../src/features/employee/views.js";
+import { navigation } from "../../src/ui/navigation.js";
+import { employeeDashboard, myRequests, myDocuments } from "../../src/features/employee/views.js";
+import { leaveList } from "../../src/features/leaves/request-views.js";
+import { accountRequestResults } from "../../src/features/admin/views.js";
 
 const permissions = {
   employee: ["requests.create", "requests.view_own", "documents.view_own"],
@@ -65,9 +68,10 @@ test("employee home makes both request journeys available without leaking anothe
   assert.doesNotMatch(html, /private-document|DEM-000999/u);
 });
 
-test("unavailable leave data is shown as unavailable rather than a zero count", () => {
-  const html = employeeDashboard(pageState("employee", { leaveRequestsError: "leaveRequestUnavailable" }));
-  assert.match(html, /stat-card__value">—<\/span><span class="stat-card__label">Congés en attente/u);
+test("sidebar hides leave counts while requests are unavailable", () => {
+  const html = render(pageState("employee", { leaveRequestsError: "leaveRequestUnavailable",
+    employeeLeaveRequests: leaveRequests }));
+  assert.doesNotMatch(html.match(/data-page="myLeaves"[\s\S]*?<\/button>/u)?.[0] || "", /nav-link__badge/u);
 });
 
 test("the same task navigation works in French, English and Arabic", () => {
@@ -86,4 +90,90 @@ test("RH document screens show an unavailable source and retry instead of an emp
     assert.match(html, /data-action="reload-document-requests"/u, page);
     assert.doesNotMatch(html, /stat-card__value">0</u, page);
   }
+});
+
+const documents = [
+  { id: 1, employee: "self", type: "workCertificate", status: "submitted", created: "2026-10-04", history: [] },
+  { id: 2, employee: "self", type: "workCertificate", status: "issued", created: "2026-10-03", issuedAt: "2026-10-05", history: [] },
+  { id: 999, employee: "other", type: "private-document", status: "issued", created: "2026-10-05", history: [] }
+];
+const leaveRequests = [
+  { id: 10, reference: "CONGE-000010", typeNames: { fr: "Congé <annuel>" }, status: "submitted", startDate: "2026-11-01", endDate: "2026-11-03", days: 3, submittedAt: "2026-10-05" },
+  { id: 11, reference: "CONGE-000011", typeNames: { fr: "Congé exceptionnel" }, status: "approved", startDate: "2026-11-05", endDate: "2026-11-05", days: 1, submittedAt: "2026-10-03" }
+];
+
+test("home prioritizes quick actions and removes the count strip and help promotion", () => {
+  const html = employeeDashboard(pageState("employee", { requests: documents, employeeLeaveRequests: leaveRequests }));
+  assert.ok(html.indexOf('class="task-grid"') < html.indexOf('id="recent-requests-title"'));
+  assert.doesNotMatch(html, /request-summary|stat-card|assistance-card|Besoin d’aide|Vos demandes en un coup d’œil/u);
+  assert.equal((html.match(/<li class="record-card"/gu) || []).length, 3);
+  assert.doesNotMatch(html, /CONGE-000011/u);
+  assert.doesNotMatch(html, /private-document|DEM-000999/u);
+});
+
+test("employee sidebar shows only positive counts for that employee on the matching links", () => {
+  const html = render(pageState("employee", { requests: documents, employeeLeaveRequests: leaveRequests }));
+  for (const page of ["myRequests", "myLeaves", "myDocuments"]) {
+    const item = html.match(new RegExp(`data-page="${page}"[\\s\\S]*?<\\/button>`, "u"))?.[0] || "";
+    assert.match(item, /class="nav-link__badge"[^>]*>1<\/span>/u, page);
+  }
+  assert.equal((html.match(/class="nav-link__badge"/gu) || []).length, 3);
+  assert.doesNotMatch(html, /private-document|DEM-000999/u);
+  const zero = render(pageState("employee", { requests: [], employeeLeaveRequests: [] }));
+  assert.doesNotMatch(zero, /nav-link__badge/u);
+  const loading = render(pageState("employee", { requests: documents, employeeLeaveRequests: leaveRequests,
+    documentRequestsLoading: true, leaveRequestsLoading: true }));
+  assert.doesNotMatch(loading, /nav-link__badge/u);
+  const limited = render(pageState("employee", { requests: documents, employeeLeaveRequests: leaveRequests,
+    user: { displayName: "Limited", permissions: ["requests.create", "requests.view_own"] } }));
+  assert.doesNotMatch(limited, /data-page="myDocuments"/u);
+  assert.equal((limited.match(/class="nav-link__badge"/gu) || []).length, 2);
+  for (const role of ["hr", "admin"]) {
+    const other = navigation(pageState(role, { requests: documents, employeeLeaveRequests: leaveRequests }));
+    assert.doesNotMatch(other, /nav-link__badge/u);
+  }
+  for (const lang of ["fr", "en", "ar"]) {
+    const translated = navigation(pageState("employee", { lang, requests: documents, employeeLeaveRequests: leaveRequests }));
+    assert.equal((translated.match(/class="nav-link__badge"/gu) || []).length, 3, lang);
+    assert.match(translated, /aria-label="1 [^"]+"/u, lang);
+  }
+});
+
+test("employee document and download cards preserve ownership, escaping and action targets", () => {
+  const state = pageState("employee", { requests: documents,
+    documentCatalog: [{ id: "workCertificate", names: { fr: '<img src=x onerror="alert(1)">' } }] });
+  const requests = myRequests(state);
+  assert.equal((requests.match(/<li class="record-card"/gu) || []).length, 2);
+  assert.match(requests, /data-action="open-request" data-id="1"/u);
+  const downloads = myDocuments(state);
+  assert.equal((downloads.match(/<li class="record-card"/gu) || []).length, 1);
+  assert.match(downloads, /data-action="download" data-id="2"/u);
+  for (const html of [requests, downloads]) {
+    assert.doesNotMatch(html, /<img|private-document|DEM-000999/u);
+    assert.match(html, /&lt;img src=x/u);
+  }
+});
+
+test("leave cards retain date and duration information and status/search filters", () => {
+  const state = pageState("employee", { employeeLeaveRequests: leaveRequests, leaveRequestStatus: "submitted", leaveRequestSearch: "annuel" });
+  const html = leaveList(state);
+  assert.equal((html.match(/<li class="record-card"/gu) || []).length, 1);
+  assert.match(html, /Congé &lt;annuel&gt;/u);
+  assert.match(html, /2026-11-01/u);
+  assert.match(html, /3 jours/u);
+  assert.match(html, /data-action="open-leave-request" data-id="10"/u);
+  assert.doesNotMatch(html, /CONGE-000011/u);
+});
+
+test("account request cards retain review actions and filtered results", () => {
+  const state = pageState("admin", { accountRequestStatus: "pending", accountRequestSearch: "Agent",
+    registrationRequests: [
+      { requestId: "ACC-1", firstName: "Agent", lastName: "<test>", employeeNumber: "EMP-1", email: "agent@example.test", status: "pending", submittedAt: "2026-10-05" },
+      { requestId: "ACC-2", firstName: "Agent", lastName: "Other", status: "approved", submittedAt: "2026-10-04" }
+    ] });
+  const html = accountRequestResults(state);
+  assert.equal((html.match(/<li class="record-card"/gu) || []).length, 1);
+  assert.match(html, /data-action="open-account-request" data-id="ACC-1"/u);
+  assert.match(html, /Agent &lt;test&gt;/u);
+  assert.doesNotMatch(html, /ACC-2|Agent <test>/u);
 });
