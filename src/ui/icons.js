@@ -9,6 +9,7 @@ const paths = {
   payroll: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1M17 12h1"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3c-1 0-1 1-1 2M12 17h.01"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  chevronDown: '<path d="m6 9 6 6 6-6"/>',
   arrow: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
   back: '<path d="M19 12H5m5-5-5 5 5 5"/>',
   check: '<path d="m5 12 4 4L19 6"/>',

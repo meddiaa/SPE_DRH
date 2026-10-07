@@ -63,16 +63,19 @@ export function documentRequestFeedback(s) {
   return "";
 }
 
-export const pageReturnButton = (s, page, disabled = false) => button(`${icon("back")}<span>${t(s.lang, page === "dashboard" ? "backToDashboard" : "backToList")}</span>`, "page-return", "return", `data-page="${page}" ${disabled ? "disabled" : ""}`);
+export const pageReturnButton = (s, page, disabled = false) => button(`${icon("back")}<span>${t(s.lang, page === "dashboard" ? "backToDashboard" : page === "careers" ? "careerBackToSections" : "backToList")}</span>`, "page-return", "return", `data-page="${page}" ${disabled ? "disabled" : ""}`);
 
-export function requestStepper(s, step, firstLabel) {
-  const progress = t(s.lang, "stepProgress").replace("{step}", step).replace("{total}", 3);
-  return `<div class="request-progress"><p class="request-progress__summary" role="status">${progress}</p><ol class="stepper" role="list" aria-label="${t(s.lang, "requestSteps")}">${[firstLabel, "review", "confirmation"].map((key, index) => {
+export function formStepper(s, step, labels, { className = "", label = t(s.lang, "requestSteps"), summary } = {}) {
+  const progress = summary ?? t(s.lang, "stepProgress").replace("{step}", step).replace("{total}", labels.length);
+  return `<div class="request-progress"><p class="request-progress__summary" role="status">${h(progress)}</p><ol class="stepper ${h(className)}" role="list" aria-label="${h(label)}">${labels.map((text, index) => {
     const complete = step > index + 1;
     const current = step === index + 1;
-    return `<li ${current ? 'aria-current="step"' : ""} class="${complete ? "is-complete" : ""}"><span class="stepper__number" aria-hidden="true">${complete ? icon("check") : index + 1}</span><span class="stepper__copy"><span class="stepper__label">${t(s.lang, key)}</span><span class="stepper__state">${t(s.lang, complete ? "stepComplete" : current ? "stepCurrent" : "stepUpcoming")}</span></span></li>`;
+    return `<li ${current ? 'aria-current="step"' : ""} class="${complete ? "is-complete" : ""}"><span class="stepper__number" aria-hidden="true">${complete ? icon("check") : index + 1}</span><span class="stepper__copy"><span class="stepper__label">${h(text)}</span><span class="stepper__state">${t(s.lang, complete ? "stepComplete" : current ? "stepCurrent" : "stepUpcoming")}</span></span></li>`;
   }).join("")}</ol></div>`;
 }
+
+export const requestStepper = (s, step, firstLabel) =>
+  formStepper(s, step, [firstLabel, "review", "confirmation"].map(key => t(s.lang, key)));
 
 export const requestLayout = (s, step, firstLabel, content) => `<div class="request-layout">${requestStepper(s, step, firstLabel)}${card(content, "request-card")}</div>`;
 

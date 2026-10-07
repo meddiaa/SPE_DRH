@@ -38,6 +38,26 @@ test("refreshed role URLs canonicalize safely and retain role checks", async () 
     assert.equal((await fetch(`${base}/hr`, { headers: { "x-test-role": "employee" } })).status, 403);
     assert.equal((await fetch(`${base}/employee/unknown`, { headers: { "x-test-role": "employee" } })).status, 404);
     assert.equal((await fetch(`${base}/server/server.mjs`, { headers: { "x-test-role": "employee" } })).status, 404);
+    for (const module of ["fields", "views", "controller"]) {
+      const result = await fetch(`${base}/src/features/hr/civil-status-${module}.js`);
+      assert.equal(result.status, 200, `The browser must be able to load the ${module} module`);
+      assert.match(result.headers.get("content-type"), /javascript/u);
+    }
+    for (const weight of ["Regular", "Bold"]) {
+      const font = await fetch(`${base}/assets/fonts/NotoSansArabic-${weight}.ttf`);
+      assert.equal(font.status, 200, "Arabic fonts must be available from the portal itself");
+      assert.equal(font.headers.get("content-type"), "font/ttf");
+      const bytes = new Uint8Array(await font.arrayBuffer());
+      assert.deepEqual(Array.from(bytes.slice(0, 4)), [0, 1, 0, 0], "Serve a TrueType font, not an error page");
+    }
+    for (const file of ["career-form-components", "career-form-controller", "career-field-validation", "career-calculations", "career-registry-filters", "career-section-controller", "career-register-fields", "career-register-views", "career-workbook-data", "career-workbook-logic", "administrative-status-fields", "administrative-status-views", "administrative-status-controller"]) {
+      const result = await fetch(`${base}/src/features/hr/${file}.js`);
+      assert.equal(result.status, 200);
+      assert.match(result.headers.get("content-type"), /javascript/u);
+    }
+    for (const path of ["/.env", "/docs/careers-civil-status.md", "/assets/personnel.xlsm"]) {
+      assert.equal((await fetch(`${base}${path}`)).status, 404);
+    }
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }

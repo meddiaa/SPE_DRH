@@ -5,6 +5,10 @@ import { modulePreview } from "./ui/module-preview.js";
 import { employeeDashboard, requestForm, myRequests, myDocuments, profile, employeeLeaveRequest } from "./features/employee/views.js";
 import { hrDashboard, queue, payroll } from "./features/hr/views.js";
 import { careers } from "./features/hr/career-views.js";
+import { careerRegister } from "./features/hr/career-register-views.js";
+import { careerSectionPages } from "./features/hr/civil-status-controller.js";
+import { civilStatus } from "./features/hr/civil-status-views.js";
+import { administrativeStatus } from "./features/hr/administrative-status-views.js";
 import { employeesPage } from "./features/hr/employee-views.js";
 import { requestDetail } from "./features/documents/views.js";
 import { adminDashboard, accountRequests, accountRequestDetail, documentCatalog } from "./features/admin/views.js";
@@ -40,6 +44,11 @@ function content(s) {
     if (s.page === "employees") return employeesPage(s);
     if (s.page === "leave") return leaveList(s);
     if (s.page === "careers") return careers(s);
+    if (careerSectionPages.has(s.page)) {
+      if (s.careerSectionMode === "dossier") return careers(s);
+      if (s.careerSectionMode === "form") return s.page === "careerCivilStatus" ? civilStatus(s) : administrativeStatus(s);
+      return careerRegister(s);
+    }
     if (s.page === "payroll") return payroll(s);
   }
   if (s.role === "admin" && s.page === "dashboard") return adminDashboard(s);
@@ -55,16 +64,18 @@ function content(s) {
 export function render(s) {
   const returnPage = s.page === "detail" ? s.role === "employee" ? "myRequests" : "requests" :
     s.page === "leaveDetail" ? s.role === "employee" ? "myLeaves" : "leave" :
-    s.page === "accountRequestDetail" ? "accountRequests" : "dashboard";
+    s.page === "accountRequestDetail" ? "accountRequests" :
+    careerSectionPages.has(s.page) && s.careerSectionMode !== "list" ? s.page : "dashboard";
   const returnButton = s.signedIn && s.page !== "dashboard" ? `<div class="page-return">${pageReturnButton(s, returnPage, s.employeeLeaveSubmitBusy)}</div>` : "";
   return `<div class="app-frame">
     <a class="skip-link" href="#main">${t(s.lang, "skipToContent")}</a>
     <header>
       <div class="identity-band">
         <div class="brand"><img class="brand__flag" src="assets/flagpng.png" alt="${t(s.lang, "flagAlt")}"><div class="brand__copy"><div class="brand__kicker">${t(s.lang, "republic")}</div><div class="brand__title">${t(s.lang, "ministry")}</div><span class="brand__portal">${t(s.lang, "portal")}</span></div></div>
-        <div class="header-controls"><div class="control-group" aria-label="${t(s.lang, "language")}">${["fr", "en", "ar"].map(k => `<button type="button" class="language-button" data-action="language" data-lang="${k}" aria-pressed="${s.lang === k}">${k.toUpperCase()}</button>`).join("")}</div>${s.signedIn ? `${s.role === "employee" && canPage(s, "profile") ? `<button type="button" class="text-button account-profile" data-action="navigate" data-page="profile" ${s.page === "profile" ? 'aria-current="page"' : ""}>${t(s.lang, "profile")}</button>` : ""}<button type="button" class="text-button" data-action="sign-out">${t(s.lang, "signOut")}</button>` : !s.loading ? `<button type="button" class="text-button" data-action="help">${t(s.lang, "help")}</button>` : ""}</div>
+        <div class="header-controls">${s.presentationMode ? `<div class="presentation-role"><label for="presentation-role">${t(s.lang, "presentationRole")}</label><select id="presentation-role">${["employee", "hr", "admin"].map(role => `<option value="${role}" ${s.role === role ? "selected" : ""}>${t(s.lang, role)}</option>`).join("")}</select></div>` : ""}<div class="control-group" aria-label="${t(s.lang, "language")}">${["fr", "en", "ar"].map(k => `<button type="button" class="language-button" data-action="language" data-lang="${k}" aria-pressed="${s.lang === k}">${k.toUpperCase()}</button>`).join("")}</div>${s.presentationMode ? "" : s.signedIn ? `${s.role === "employee" && canPage(s, "profile") ? `<button type="button" class="text-button account-profile" data-action="navigate" data-page="profile" ${s.page === "profile" ? 'aria-current="page"' : ""}>${t(s.lang, "profile")}</button>` : ""}<button type="button" class="text-button" data-action="sign-out">${t(s.lang, "signOut")}</button>` : !s.loading ? `<button type="button" class="text-button" data-action="help">${t(s.lang, "help")}</button>` : ""}</div>
       </div>
     </header>
+    ${s.presentationMode ? `<div class="presentation-banner" role="note">${t(s.lang, "presentationNotice")}</div>` : ""}
     <div class="${s.signedIn ? "workspace-layout" : "guest-layout"}">${navigation(s)}<main class="main-shell ${s.loading || (!s.signedIn && ["login", "register", "registrationSubmitted"].includes(s.page)) ? "main-shell--login" : ""}" id="main" tabindex="-1">${returnButton}${content(s)}</main></div>
     <footer class="footer"><div class="footer-inner"><span>© 2026 ${t(s.lang, "ministry")} · ${t(s.lang, "footerDemo")}</span><div class="footer-links"><button type="button" class="text-button" data-action="help">${t(s.lang, "help")}</button><span>${t(s.lang, "privacy")}</span><span>${t(s.lang, "accessibility")}</span><a href="https://www.oilmines.gov.dz/" target="_blank" rel="noopener noreferrer">${t(s.lang, "publicSite")}</a></div></div></footer>
     ${s.toast ? `<div class="toast" role="status">${t(s.lang, s.toast)}</div>` : ""}

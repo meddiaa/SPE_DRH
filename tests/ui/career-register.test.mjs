@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { careerRegister } from "../../src/features/hr/career-register-views.js";
+import { careerRegisterColumns, careerRegisterDirectoryColumns, careerRegisterFieldMapping } from "../../src/features/hr/career-register-fields.js";
+
+const stateFor = (overrides = {}) => ({
+  lang: "fr", signedIn: true, role: "hr", page: "careerCivilStatus", presentationMode: true,
+  user: { permissions: ["employees.manage"] }, careerEmployees: [], careerTotal: 0, careerPage: 1, careerPageSize: 20,
+  careerSearch: "", careerNameFilter: "", careerCodeFilter: "", careerStatusFilter: "", ...overrides
+});
+
+test("career register preserves each workbook table schema and maps calculated fields", () => {
+  assert.deepEqual(Object.fromEntries(Object.entries(careerRegisterFieldMapping).map(([page, mapping]) => [page, [mapping.worksheet, mapping.table, mapping.ref]])), {
+    careerCivilStatus: ["bas_don_eta_siv", "bas_don_eta_siv", "A2:X3"],
+    careerInitialSituation: ["bas_situ_adm_pre_recru", "bas_don_eta_siv139", "A2:W4"],
+    careerCurrentSituation: ["bas_situ_adm_actu", "bas_don_eta_siv13", "A2:AO4"]
+  });
+  assert.deepEqual(Object.fromEntries(Object.entries(careerRegisterColumns).map(([page, columns]) => [page, columns.length])), {
+    careerCivilStatus: 24, careerInitialSituation: 23, careerCurrentSituation: 41
+  });
+  assert.deepEqual(careerRegisterColumns.careerCivilStatus.slice(0, 6).map(column => column.sourceHeader), ["N", "ID2", "الاسم", "اللقب", "NOM", "Prenom"]);
+  assert.deepEqual(careerRegisterColumns.careerInitialSituation.slice(0, 7).map(column => column.sourceHeader), [" ", "ID2", "الاسم", "اللقب", "طبيعة علاقة العمل", "منصب العمل", "الوضعية الإدارية"]);
+  assert.deepEqual(careerRegisterColumns.careerCurrentSituation.slice(12, 22).map(column => column.sourceHeader), ["الرتبة  الحالية", "إبتداء من (الرتبة)", "رقم القرار أو المقرر (الرتبة)", "تاريخ القرار أو المقرر (الرتبة)", "رقم تأشيرة المراقب المالي (الرتبة)", "تاريخ  تأشيرة المراقب المالي (الرتبة)", "الصنف", "الدرجة", "إبتداء من(الدرجة)", "الرقم الاستدلالي"]);
+  assert.deepEqual(careerRegisterColumns.careerInitialSituation.slice(-3).map(column => column.sourceHeader), ["الصنف في الوظيفة العليا", "الاقدمية في الوظيفة العليا", "الرقم الاستدلالي في الوظيفة العليا"]);
+  assert.deepEqual(careerRegisterColumns.careerCurrentSituation.slice(-3).map(column => column.sourceHeader), ["الصنف في الوظيفة العليا", "الاقدمية في الوظيفة العليا", "الرقم الاستدلالي في الوظيفة العليا"]);
+  for (const [page, mapping] of Object.entries(careerRegisterFieldMapping)) {
+    assert.equal(mapping.columns, careerRegisterColumns[page]);
+    assert.ok(mapping.columns.every(column => column.sourceHeader !== undefined && column.sourceColumn && column.label.fr && column.label.en && column.label.ar));
+  }
+  assert.deepEqual(careerRegisterDirectoryColumns.map(column => column.property), ["fullName", "employeeNumber"]);
+  assert.equal(careerRegisterColumns.careerInitialSituation[5].key, "employmentPosition");
+  assert.equal(careerRegisterColumns.careerInitialSituation[20].fieldKey, "category");
+  assert.equal(careerRegisterColumns.careerInitialSituation[20].calculated, true);
+  assert.equal(careerRegisterColumns.careerCurrentSituation[18].fieldKey, "gradeCategory");
+  assert.equal(careerRegisterColumns.careerCurrentSituation[18].calculated, true);
+  assert.equal(careerRegisterColumns.careerCurrentSituation[38].fieldKey, "seniorFunctionCategory");
+  assert.equal(careerRegisterColumns.careerCurrentSituation[38].calculated, true);
+});
+
+test("career register renders authorized localized section lists with safe available data", () => {
+  const employee = {
+    id: 17, internalCode: "<img src=x>", employeeNumber: "HR-007", firstName: "Amina", lastName: "Example",
+    dateOfBirth: "1990-02-03", birthWilaya: "Alger", maritalStatus: "Married", gender: "Female"
+  };
+  const html = careerRegister(stateFor({ careerEmployees: [employee], careerTotal: 1 }));
+  assert.match(html, /data-action="career-new-record" data-section="careerCivilStatus"/u);
+  assert.match(html, /data-action="career-open" data-employee-id="17" data-section="careerCivilStatus"/u);
+  assert.match(html, /Amina Example/u);
+  assert.match(html, /HR-007/u);
+  assert.match(html, /data-label="Prénom en arabe">—<\/td>/u);
+  assert.match(html, /data-label="Nom en arabe">—<\/td>/u);
+  assert.match(html, /data-label="Nom de famille en caractères latins">—<\/td>/u);
+  assert.match(html, /&lt;img src=x&gt;/u);
+  assert.doesNotMatch(html, /<img src=x>/u);
+  assert.match(html, /aucune ligne du classeur n’a été importée/u);
+  assert.match(careerRegister(stateFor({ lang: "en" })), /There are no employees/u);
+  assert.match(careerRegister(stateFor({ lang: "ar", page: "careerCurrentSituation" })), /ملف جديد/u);
+});
+
+test("career register handles denied access, loading, errors and empty filtered results", () => {
+  for (const override of [
+    { signedIn: false }, { role: "employee" }, { user: { permissions: [] } }, { page: "careers" }
+  ]) assert.match(careerRegister(stateFor(override)), /role="alert"/u);
+
+  assert.match(careerRegister(stateFor({ careerLoading: true })), /role="status"/u);
+  assert.match(careerRegister(stateFor({ careerError: "careerUnavailable" })), /role="alert"/u);
+  assert.match(careerRegister(stateFor()), /Aucun agent à afficher/u);
+  assert.match(careerRegister(stateFor({ careerSearch: "missing" })), /Aucun agent ne correspond aux filtres/u);
+  assert.match(careerRegister(stateFor({ careerTotal: 3, careerPage: 2, careerPageSize: 2, careerEmployees: [{ id: 3 }] })), /data-action="career-page"/u);
+});

@@ -26,6 +26,10 @@ EMP-EXEMPLE-001,Amine,Benali,1990-01-02,Alger,amine@example.invalid,,2020-03-04,
 
 `employee_number`, names, and `date_of_birth` are required. The direction code and work email may be blank, but an employee without a verified work email cannot pass the current account-approval identity check. Dates use `YYYY-MM-DD`. Status defaults to `ACTIVE` if blank; allowed values are `ACTIVE`, `SUSPENDED`, `ON_LEAVE`, `RETIRED`, and `TERMINATED`. Position and grade are outside this initial import and remain empty until an approved reference source is available.
 
+The optional final column `internal_code` is accepted after `employment_status`. It is separate from `employee_number`; leading zeroes are preserved. Values may contain 1–64 ASCII letters, digits, dots, underscores or hyphens. Empty values remain unassigned. Codes must be unique and cannot be taken from another employee. Replaying a ten-column source preserves an existing code; supplying a conflicting code rejects the import. Existing employees are never overwritten by the importer.
+
+Run migration 007 before using internal-code searches. New official codes will use a database sequence after the ministry confirms its coding rules; the UI does not allocate identifiers.
+
 ## Review, then apply
 
 Use a dedicated development database with `DB_SEED_DEMO=0`. Run migrations first. The command performs a **dry run by default**, reports counts only, and does not print names or CSV contents:

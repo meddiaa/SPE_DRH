@@ -1,0 +1,92 @@
+import { civilStatusFields } from "../../src/features/hr/civil-status-fields.js";
+import { administrativeStatusForms } from "../../src/features/hr/administrative-status-fields.js";
+import { isValidCareerField } from "../../src/features/hr/career-field-validation.js";
+import { calculateCareerFields } from "../../src/features/hr/career-workbook-logic.js";
+
+const formFields = Object.freeze({
+  civil: civilStatusFields,
+  initial: administrativeStatusForms.careerInitialSituation.fields,
+  current: administrativeStatusForms.careerCurrentSituation.fields
+});
+const adminIdentityFields = new Set(["firstName", "familyName"]);
+const adminDerivedFields = Object.freeze({
+  firstName: civil => civil.firstNameLatin,
+  familyName: civil => civil.familyNameLatin
+});
+const calculatedPage = Object.freeze({ civil: "civilStatus", initial: "initial", current: "current" });
+const maxFields = 128;
+const unsafeFreeText = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]/u;
+
+function isPlainObject(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function normalizedFieldValue(field, value, values) {
+  if (typeof value === "number" && Number.isSafeInteger(value)) value = String(value);
+  if (typeof value !== "string") return undefined;
+  const identifier = Boolean(field.validationRule);
+  const normalized = identifier ? value : value.normalize("NFC").trim();
+  const boundedField = { ...field, maxLength: Math.min(field.maxLength ?? 1000, 1000) };
+  if (["text", "textarea", "tel"].includes(field.type) && unsafeFreeText.test(normalized)) return undefined;
+  return isValidCareerField(boundedField, normalized, values) ? normalized : undefined;
+}
+
+function getAllowedInputNames(section, fields) {
+  return new Set(fields.map(field => field.name)
+    .concat(section === "initial" || section === "current" ? [...adminIdentityFields] : []));
+}
+
+function deriveCalculatedValues(section, data, context) {
+  if (section === "civil") {
+    const values = {};
+    if (data.nin) values.birthActNumber = data.nin.slice(10, 14);
+    if (context.internalCode) values.internalCode = String(context.internalCode);
+    return { values, errors: context.internalCode ? {} : { internalCode: "INTERNAL_CODE_PENDING" } };
+  }
+  const civil = context.civilData;
+  if (!isPlainObject(civil)) return { values: {}, errors: { civilData: "MISSING_INPUT" } };
+  const values = {
+    internalCode: String(context.internalCode ?? ""),
+    firstName: String(adminDerivedFields.firstName(civil) ?? ""),
+    familyName: String(adminDerivedFields.familyName(civil) ?? "")
+  };
+  const result = calculateCareerFields(calculatedPage[section], data, {
+    employeeId: context.employeeId,
+    internalCode: context.internalCode
+  });
+  return { values: { ...values, ...result.values }, errors: result.errors };
+}
+
+export function validateCareerRecord(section, input, context = {}) {
+  const fields = formFields[section];
+  if (!fields) return { data: null, fields: ["section"] };
+  if (!isPlainObject(input) || Object.keys(input).length > maxFields) return { data: null, fields: ["data"] };
+
+  const allowed = getAllowedInputNames(section, fields);
+  const invalid = new Set(Object.keys(input).some(name => !allowed.has(name)) ? ["data"] : []);
+  const result = {};
+  for (const field of fields) {
+    if (!allowed.has(field.name)) continue;
+    if (field.readonly || field.disabled || field.calculated) continue;
+    if ((section === "initial" || section === "current") && adminIdentityFields.has(field.name)) continue;
+    const value = input[field.name];
+    if (value === undefined || value === null || value === "") {
+      if (field.required) invalid.add(field.name);
+      else if (value === "") result[field.name] = "";
+      continue;
+    }
+    const normalized = normalizedFieldValue(field, value, result);
+    if (normalized === undefined) invalid.add(field.name);
+    else result[field.name] = normalized;
+  }
+
+  const derived = deriveCalculatedValues(section, result, context);
+  for (const [name, error] of Object.entries(derived.errors)) {
+    if (error && (name !== "internalCode" || !context.internalCode)) invalid.add(name);
+  }
+  Object.assign(result, derived.values);
+  const fieldNames = [...invalid].sort();
+  return { data: fieldNames.length ? null : result, fields: fieldNames };
+}

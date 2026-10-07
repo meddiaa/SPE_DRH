@@ -11,6 +11,8 @@ import { createDocumentFeature } from "./features/documents.mjs";
 import { createLeaveRequestFeature } from "./features/leave-requests.mjs";
 import { createPersonnelFeature } from "./features/personnel.mjs";
 import { createCareerFeature } from "./features/careers.mjs";
+import { createCareerRecordsFeature } from "./features/career-records.mjs";
+import { createPersonnelProtection } from "./lib/personnel-protection.mjs";
 import { openDatabase } from "./db/mysql.mjs";
 import { assertMigrated } from "./db/migrate.mjs";
 import { seedDevelopment } from "./db/seed.mjs";
@@ -25,7 +27,8 @@ export async function createPortalServer({
   rootDir = PROJECT_ROOT,
   logger = value => console.info(value),
   database = null,
-  seedDemo = process.env.DB_SEED_DEMO === "1"
+  seedDemo = process.env.DB_SEED_DEMO === "1",
+  personnelProtection = undefined
 } = {}) {
   if (environment !== "development") {
     throw new Error("Demo accounts cannot be enabled in production; configure a real authentication provider first");
@@ -52,6 +55,14 @@ export async function createPortalServer({
   const leaveRequests = createLeaveRequestFeature(auth, db);
   const personnel = createPersonnelFeature(auth, db);
   const careers = createCareerFeature(auth, db);
+  // An unavailable key disables only the protected dossier API. Never fall back
+  // to plaintext or generate a replacement key that would orphan saved records.
+  let protection = personnelProtection;
+  if (protection === undefined) {
+    try { protection = createPersonnelProtection(); }
+    catch { protection = null; }
+  }
+  const careerRecords = createCareerRecordsFeature(auth, db, protection);
   const handleAccess = createAccessHandler(auth);
   const serveStatic = createStaticHandler(root, auth.getSession);
 
@@ -76,6 +87,7 @@ export async function createPortalServer({
     if (await leaves.handle(request, response, url.pathname)) return;
     if (await documents.handle(request, response, url.pathname)) return;
     if (await leaveRequests.handle(request, response, url.pathname)) return;
+    if (await careerRecords.handle(request, response, url.pathname)) return;
     if (await personnel.handle(request, response, url.pathname)) return;
     if (await careers.handle(request, response, url.pathname)) return;
     if (await handleAccess(request, response, url.pathname)) return;

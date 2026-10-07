@@ -1,6 +1,6 @@
 const dateText = value => value instanceof Date ? value.toISOString().slice(0, 10) : value ? String(value).slice(0, 10) : null;
 
-const employeeColumns = `e.employee_id, e.employee_number, e.first_name, e.last_name, e.employment_status,
+const employeeColumns = `e.employee_id, e.employee_number, e.internal_code, e.first_name, e.last_name, e.employment_status,
   d.direction_id, d.name AS direction_name, d.direction_type, d.parent_direction_id,
   p.position_id, p.title AS position_title, g.grade_id, g.grade_name, g.grade_level`;
 const employeeJoins = `FROM employees e
@@ -10,7 +10,7 @@ const employeeJoins = `FROM employees e
 
 function summary(row) {
   return {
-    id: row.employee_id, employeeNumber: row.employee_number,
+    id: row.employee_id, employeeNumber: row.employee_number, internalCode: row.internal_code,
     firstName: row.first_name, lastName: row.last_name, employmentStatus: row.employment_status,
     direction: row.direction_id ? { id: row.direction_id, name: row.direction_name,
       type: row.direction_type, parentId: row.parent_direction_id } : null,
@@ -19,14 +19,31 @@ function summary(row) {
   };
 }
 
-export async function listPersonnel(db, { query = "", page = 1, pageSize = 25 } = {}) {
+export async function listPersonnel(db, { query = "", name = "", internalCode = "", status = "", page = 1, pageSize = 25 } = {}) {
   if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) ||
       pageSize < 1 || pageSize > 100 || !Number.isSafeInteger((page - 1) * pageSize)) {
     throw new Error("Invalid personnel page");
   }
-  const where = query ? ` WHERE INSTR(LOWER(CONCAT_WS(' ', e.employee_number, e.first_name,
-    e.last_name, d.name)), LOWER(?)) > 0` : "";
-  const args = query ? [query] : [];
+  const clauses = [];
+  const args = [];
+  if (query) {
+    clauses.push(`INSTR(LOWER(CONCAT_WS(' ', e.internal_code, e.employee_number,
+      e.first_name, e.last_name, d.name)), LOWER(?)) > 0`);
+    args.push(query);
+  }
+  if (name) {
+    clauses.push(`INSTR(LOWER(CONCAT_WS(' ', e.first_name, e.last_name)), LOWER(?)) > 0`);
+    args.push(name);
+  }
+  if (internalCode) {
+    clauses.push(`INSTR(LOWER(COALESCE(e.internal_code, '')), LOWER(?)) > 0`);
+    args.push(internalCode);
+  }
+  if (status) {
+    clauses.push("e.employment_status = ?");
+    args.push(status);
+  }
+  const where = clauses.length ? ` WHERE ${clauses.join(" AND ")}` : "";
   const [countRows] = await db.execute(`SELECT COUNT(*) AS total ${employeeJoins}${where}`, args);
   const [rows] = await db.execute(`SELECT ${employeeColumns} ${employeeJoins}${where}
     ORDER BY e.last_name, e.first_name, e.employee_id LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`, args);

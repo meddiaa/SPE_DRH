@@ -1,6 +1,7 @@
 import { t } from "../../shared/i18n.js";
 import { h, pageHeading, card, detailGrid, button, format, dialogCloseButton } from "../../ui/components.js";
 import { hasPermission } from "../../app/access.js";
+import { canUseCareer } from "./career-section-controller.js";
 
 const careerText = (s, value) => {
   if (typeof value === "string") return value;
@@ -13,11 +14,27 @@ const auditDate = (s, value) => value ? `<time datetime="${h(value)}">${new Intl
 const statusName = (s, status) => status ? t(s.lang, `employmentStatus_${status}`) : "—";
 const optionName = item => String(item?.name || item?.title || "");
 
+const registryCopy = (s, key) => ({
+  nameFilter: ["Nom complet", "Full name", "الاسم الكامل"],
+  internalCode: ["Code interne", "Internal code", "الرمز الداخلي"],
+  statusFilter: ["Statut professionnel", "Employment status", "الحالة المهنية"],
+  allStatuses: ["Tous les statuts", "All statuses", "كل الحالات"],
+  registrySource: [
+    "Registre du personnel — bas_don_eta_siv. Les comptes utilisateurs du portail sont gérés séparément.",
+    "Personnel registry — bas_don_eta_siv. Portal user accounts are managed separately.",
+    "سجل الموظفين — bas_don_eta_siv. تُدار حسابات مستخدمي البوابة بشكل منفصل."
+  ]
+}[key]?.[{ fr: 0, en: 1, ar: 2 }[s.lang] ?? 0] || "");
+
 function results(s) {
-  if (!s.careerTotal) return `<div class="empty-state" role="status">${t(s.lang, s.careerSearch.trim() ? "careerNoResults" : "careerNoEmployees")}</div>`;
+  if (!s.careerTotal) {
+    const hasFilters = [s.careerSearch, s.careerNameFilter, s.careerCodeFilter, s.careerStatusFilter].some(value => String(value || "").trim());
+    return `<div class="empty-state" role="status">${t(s.lang, hasFilters ? "careerNoResults" : "careerNoEmployees")}</div>`;
+  }
   const start = (s.careerPage - 1) * s.careerPageSize + 1;
   const end = Math.min(s.careerPage * s.careerPageSize, s.careerTotal);
   const rows = s.careerEmployees.map(employee => `<tr>
+    <td data-label="${h(registryCopy(s, "internalCode"))}"><bdi dir="ltr">${h(employee.internalCode || "\u2014")}</bdi></td>
     <td data-label="${h(t(s.lang, "name"))}"><strong>${h(`${employee.firstName || ""} ${employee.lastName || ""}`.trim() || "—")}</strong></td>
     <td data-label="${h(t(s.lang, "employeeNumber"))}"><bdi dir="ltr">${h(employee.employeeNumber || "—")}</bdi></td>
     <td data-label="${h(t(s.lang, "careerDirection"))}">${h(relationName(s, employee.direction) || "—")}</td>
@@ -29,7 +46,7 @@ function results(s) {
   const previous = s.careerPage > 1 ? button(t(s.lang, "previousPage"), "career-page", "secondary", `data-page="${s.careerPage - 1}"`) : "";
   const next = end < s.careerTotal ? button(t(s.lang, "nextPage"), "career-page", "secondary", `data-page="${s.careerPage + 1}"`) : "";
   return `<p class="filter-count" role="status">${t(s.lang, "employeeResultRange").replace("{start}", start).replace("{end}", end).replace("{total}", s.careerTotal)}</p>
-    <div class="table-wrap"><table><thead><tr>${["name", "employeeNumber", "careerDirection", "careerPosition", "careerGrade", "employmentStatus", "action"].map(key => `<th scope="col">${t(s.lang, key)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="table-wrap"><table><thead><tr>${["internalCode", "name", "employeeNumber", "careerDirection", "careerPosition", "careerGrade", "employmentStatus", "action"].map(key => `<th scope="col">${key === "internalCode" ? h(registryCopy(s, key)) : t(s.lang, key)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
     <div class="pagination" aria-label="${h(t(s.lang, "employeePagination"))}">${previous}<span>${t(s.lang, "employeePageNumber").replace("{page}", s.careerPage)}</span>${next}</div>`;
 }
 
@@ -121,7 +138,7 @@ function dossier(s, employee) {
 }
 
 export function careers(s) {
-  if (!hasPermission(s, "employees.manage")) return pageHeading(t(s.lang, "careerTitle")) + card(`<p class="notice" role="alert">${t(s.lang, "careerAccessDenied")}</p>`);
+  if (!canUseCareer(s) || (s.page !== "careers" && s.careerSectionMode !== "dossier")) return pageHeading(t(s.lang, "careerTitle")) + card(`<p class="notice" role="alert">${t(s.lang, "careerAccessDenied")}</p>`);
   if (s.careerSelectedEmployeeId !== null) {
     if (s.careerDetailLoading || (!s.careerDetail && !s.careerError)) return pageHeading(t(s.lang, "careerDossierTitle")) + card(`<p role="status">${t(s.lang, "employeeDossierLoading")}</p>`);
     if (s.careerError && !s.careerDetail) return pageHeading(t(s.lang, "careerDossierTitle"), "", button(t(s.lang, "careerBack"), "career-back", "secondary")) + card(`<p class="form-error" role="alert">${t(s.lang, s.careerError)}</p>${button(t(s.lang, "retry"), "reload-careers", "secondary")}`);
@@ -130,5 +147,11 @@ export function careers(s) {
   const heading = pageHeading(t(s.lang, "careerTitle"), t(s.lang, "careerLiveIntro"), button(t(s.lang, "reload"), "reload-careers", "secondary"));
   if (s.careerLoading) return heading + card(`<p role="status">${t(s.lang, "careerListLoading")}</p>`);
   if (s.careerError) return heading + card(`<p class="form-error" role="alert">${t(s.lang, s.careerError)}</p>${button(t(s.lang, "retry"), "reload-careers", "secondary")}`);
-  return heading + card(`<form class="filters" id="career-search-form"><div class="field field--search"><label for="career-search">${t(s.lang, "careerSearchLabel")}</label><input class="filter-input" id="career-search" type="search" maxlength="100" value="${h(s.careerSearch)}" placeholder="${h(t(s.lang, "careerSearchPlaceholder"))}"></div><button class="button button--secondary" type="submit">${t(s.lang, "search")}</button></form><div id="career-results">${results(s)}</div>`);
+  return heading + card(`<p class="help-text">${h(registryCopy(s, "registrySource"))}</p><form class="filters" id="career-search-form">
+    <div class="field field--search"><label for="career-search">${t(s.lang, "careerSearchLabel")}</label><input class="filter-input" id="career-search" type="search" maxlength="100" value="${h(s.careerSearch || "")}" placeholder="${h(t(s.lang, "careerSearchPlaceholder"))}"></div>
+    <div class="field"><label for="career-name-filter">${h(registryCopy(s, "nameFilter"))}</label><input class="filter-input" id="career-name-filter" type="search" maxlength="100" value="${h(s.careerNameFilter || "")}"></div>
+    <div class="field"><label for="career-code-filter">${h(registryCopy(s, "internalCode"))}</label><input class="filter-input" id="career-code-filter" type="search" maxlength="64" value="${h(s.careerCodeFilter || "")}"></div>
+    <div class="field"><label for="career-status-filter">${h(registryCopy(s, "statusFilter"))}</label><select id="career-status-filter"><option value="">${h(registryCopy(s, "allStatuses"))}</option>${["ACTIVE", "SUSPENDED", "ON_LEAVE", "RETIRED", "TERMINATED"].map(status => `<option value="${status}" ${s.careerStatusFilter === status ? "selected" : ""}>${h(statusName(s, status))}</option>`).join("")}</select></div>
+    <button class="button button--secondary" type="submit">${t(s.lang, "search")}</button><button class="button button--secondary" type="button" data-action="career-reset-filters">${s.lang === "ar" ? "مسح المرشحات" : s.lang === "en" ? "Clear filters" : "Effacer les filtres"}</button>
+  </form><div id="career-results">${results(s)}</div>`);
 }

@@ -30,3 +30,15 @@ test("personnel CSV rejects hierarchy violations and unexpected columns", () => 
   assert.throws(() => parsePersonnelSources(directions.replace("SOUS_DIRECTION,DRH", "DIRECTION_GENERALE,DRH"), employees), /hierarchy/i);
   assert.throws(() => parsePersonnelSources(directions.replace("code,name,", "code,secret,name,"), employees), /header/i);
 });
+
+test("optional internal codes preserve leading zeroes and remain separate from matricules", () => {
+  const csv = employees.trimEnd().split(/\r?\n/u).map((line, index) => `${line},${index === 0 ? "internal_code" : "00199012"}`).join("\n");
+  const parsed = parsePersonnelSources(directions, csv);
+  assert.equal(parsed.employees[0].internalCode, "00199012");
+  assert.equal(parsed.employees[0].employeeNumber, "EMP-10000");
+  assert.equal(parsed.employees[0].internalCodeProvided, true);
+  assert.equal(parsePersonnelSources(directions, employees).employees[0].internalCodeProvided, false);
+  assert.throws(() => parsePersonnelSources(directions, csv.replace("00199012", "<script>")), /internal_code/u);
+  const duplicate = `${csv}\n${csv.split("\n")[1].replace("EMP-10000", "EMP-10001").replace("amine@example.com", "amine2@example.com")}`;
+  assert.throws(() => parsePersonnelSources(directions, duplicate), /Duplicate internal code/u);
+});

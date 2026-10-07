@@ -30,10 +30,20 @@ export const state = {
   leaveRequestSearch: "", leaveRequestStatus: "all", selectedLeaveId: null,
   leaveDecision: null, leaveDecisionReason: "", leaveDecisionBusy: false,
   leaveAllocationYear: "", leaveAllocationDays: "", leaveAllocationReason: "",
-  careerSearch: "", careerPage: 1, careerPageSize: 25, careerTotal: 0,
+  careerSearch: "", careerNameFilter: "", careerCodeFilter: "", careerStatusFilter: "",
+  careerWorkbookContext: {}, careerCalculationErrors: {}, careerPage: 1, careerPageSize: 25, careerTotal: 0,
   careerEmployees: [], careerLoading: false, careerError: "", careerSelectedEmployeeId: null,
   careerDetail: null, careerDetailLoading: false, careerOptions: null, careerOptionsLoading: false,
   careerFormOpen: false, careerFormPhase: "edit", careerBusy: false, careerDraft: null,
+  careerMenuOpen: false, careerSectionMode: "list", careerInspectionMode: false,
+  careerRecordMode: "list", careerRecordConfirm: false, careerRecordBusy: false, careerRecordReason: "",
+  careerRecordError: "", careerRecordVersion: 0, careerRecordCivilVersion: 0, careerRecords: null,
+  careerRecordChoosingEmployee: false, careerRecordSavingEmployeeId: null, careerRecordSaved: false, careerRecordSavedVersion: null,
+  careerRecordHistory: [], careerRecordHistoryLoading: false, careerRecordHistoryError: "", careerRecordHistoryOpen: false,
+  careerRecordHistoryPage: 1, careerRecordHistoryPageSize: 100, careerRecordHistoryTotal: 0,
+  careerChooseSearch: "", careerChoosePage: 1, careerChoosePageSize: 25, careerChooseTotal: 0,
+  civilStatusDraft: {}, civilStatusPhase: "edit", civilStatusError: "", civilStatusFieldErrors: {}, civilStatusStep: 1,
+  careerAdministrativeDraft: {}, careerAdministrativePhase: "edit", careerAdministrativeError: "", careerAdministrativeFieldErrors: {}, careerAdministrativeStep: 1,
   hrEmployees: [], employeeSearch: "", employeePage: 1, employeePageSize: 25, employeeTotal: 0,
   employeeLoading: false, employeeDetailLoading: false, employeeSelectedId: null, employeeDetail: null, employeeError: "",
   payrollSearch: "", payrollPeriod: "2026-08", payrollSelectedRecordId: null,
@@ -42,6 +52,6 @@ export const state = {
 
 export const rolePages = {
   employee: new Set(["dashboard", "newRequest", "leaveRequest", "myLeaves", "leaveDetail", "myRequests", "myDocuments", "profile", "help", "detail"]),
-  hr: new Set(["dashboard", "requests", "employees", "documents", "leave", "leaveDetail", "careers", "payroll", "history", "help", "detail"]),
+  hr: new Set(["dashboard", "requests", "employees", "documents", "leave", "leaveDetail", "careers", "careerCivilStatus", "careerInitialSituation", "careerCurrentSituation", "payroll", "history", "help", "detail"]),
   admin: new Set(["dashboard", "accountRequests", "accountRequestDetail", "users", "documentCatalog", "leaveTypes", "history", "help"])
 };
