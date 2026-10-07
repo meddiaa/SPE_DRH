@@ -6,6 +6,8 @@ import { sendText } from "./lib/http.mjs";
 const PUBLIC_FILES = new Map([
   ["/styles.css", "styles.css"],
   ["/src/main.js", "src/main.js"],
+  ["/src/presentation/main.js", "src/presentation/main.js"],
+  ["/src/presentation/state.js", "src/presentation/state.js"],
   ["/src/views.js", "src/views.js"],
   ["/src/shared/i18n.js", "src/shared/i18n.js"],
   ["/src/demo/data.js", "src/demo/data.js"],
@@ -13,6 +15,8 @@ const PUBLIC_FILES = new Map([
   ["/src/app/state.js", "src/app/state.js"],
   ["/src/app/access.js", "src/app/access.js"],
   ["/src/ui/components.js", "src/ui/components.js"],
+  ["/src/ui/icons.js", "src/ui/icons.js"],
+  ["/src/ui/navigation.js", "src/ui/navigation.js"],
   ["/src/ui/module-preview.js", "src/ui/module-preview.js"],
   ["/src/features/auth/views.js", "src/features/auth/views.js"],
   ["/src/features/auth/api.js", "src/features/auth/api.js"],
@@ -33,10 +37,32 @@ const PUBLIC_FILES = new Map([
   ["/src/features/hr/employee-views.js", "src/features/hr/employee-views.js"],
   ["/src/features/hr/employee-controller.js", "src/features/hr/employee-controller.js"],
   ["/src/features/hr/career-controller.js", "src/features/hr/career-controller.js"],
+  ["/src/features/hr/career-record-api.js", "src/features/hr/career-record-api.js"],
+  ["/src/features/hr/career-record-controller.js", "src/features/hr/career-record-controller.js"],
+  ["/src/features/hr/career-record-components.js", "src/features/hr/career-record-components.js"],
   ["/src/features/hr/career-views.js", "src/features/hr/career-views.js"],
+  ["/src/features/hr/civil-status-fields.js", "src/features/hr/civil-status-fields.js"],
+  ["/src/features/hr/civil-status-views.js", "src/features/hr/civil-status-views.js"],
+  ["/src/features/hr/civil-status-controller.js", "src/features/hr/civil-status-controller.js"],
+  ["/src/features/hr/career-form-components.js", "src/features/hr/career-form-components.js"],
+  ["/src/features/hr/career-form-controller.js", "src/features/hr/career-form-controller.js"],
+  ["/src/features/hr/career-field-validation.js", "src/features/hr/career-field-validation.js"],
+  ["/src/features/hr/career-registry-filters.js", "src/features/hr/career-registry-filters.js"],
+  ["/src/features/hr/career-section-controller.js", "src/features/hr/career-section-controller.js"],
+  ["/src/features/hr/career-register-fields.js", "src/features/hr/career-register-fields.js"],
+  ["/src/features/hr/career-register-views.js", "src/features/hr/career-register-views.js"],
+  ["/src/features/hr/career-calculations.js", "src/features/hr/career-calculations.js"],
+  ["/src/features/hr/career-workbook-data.js", "src/features/hr/career-workbook-data.js"],
+  ["/src/features/hr/career-workbook-logic.js", "src/features/hr/career-workbook-logic.js"],
+  ["/src/presentation/career-registry.js", "src/presentation/career-registry.js"],
+  ["/src/features/hr/administrative-status-fields.js", "src/features/hr/administrative-status-fields.js"],
+  ["/src/features/hr/administrative-status-views.js", "src/features/hr/administrative-status-views.js"],
+  ["/src/features/hr/administrative-status-controller.js", "src/features/hr/administrative-status-controller.js"],
   ["/src/features/documents/views.js", "src/features/documents/views.js"],
   ["/src/features/documents/controller.js", "src/features/documents/controller.js"],
   ["/assets/flagpng.png", "assets/flagpng.png"],
+  ["/assets/fonts/NotoSansArabic-Regular.ttf", "assets/fonts/NotoSansArabic-Regular.ttf"],
+  ["/assets/fonts/NotoSansArabic-Bold.ttf", "assets/fonts/NotoSansArabic-Bold.ttf"],
   ["/assets/algeria-flag.svg", "assets/algeria-flag.svg"]
 ]);
 
@@ -44,10 +70,11 @@ const CONTENT_TYPES = new Map([
   [".css", "text/css; charset=utf-8"],
   [".js", "text/javascript; charset=utf-8"],
   [".png", "image/png"],
+  [".ttf", "font/ttf"],
   [".svg", "image/svg+xml"]
 ]);
 
-const ROLE_PATHS = new Map([["/employee", "employee"], ["/rh", "hr"], ["/admin", "admin"]]);
+const ROLE_PATHS = new Map([["/employee", "employee"], ["/hr", "hr"], ["/rh", "hr"], ["/admin", "admin"]]);
 
 function isWithinRoot(root, target) {
   const childPath = relative(root, target);
@@ -56,6 +83,16 @@ function isWithinRoot(root, target) {
 
 export function createStaticHandler(root, getSession) {
   return async (request, response, pathname) => {
+    const canonicalRolePath = pathname.endsWith("/") ? pathname.slice(0, -1) : "";
+    if (ROLE_PATHS.has(canonicalRolePath)) {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        sendText(response, 405, "Method not allowed", { Allow: "GET, HEAD" });
+      } else {
+        response.writeHead(308, { Location: canonicalRolePath, "Content-Length": "0" });
+        response.end();
+      }
+      return;
+    }
     if (ROLE_PATHS.has(pathname)) {
       if (request.method !== "GET" && request.method !== "HEAD") {
         sendText(response, 405, "Method not allowed", { Allow: "GET, HEAD" });

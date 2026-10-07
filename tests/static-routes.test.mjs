@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { createStaticHandler } from "../server/static.mjs";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+
+test("refreshed role URLs canonicalize safely and retain role checks", async () => {
+  const serve = createStaticHandler(root, async request => {
+    const role = request.headers["x-test-role"];
+    return role ? { session: { user: { role } } } : null;
+  });
+  const server = createServer((request, response) => {
+    void serve(request, response, new URL(request.url, "http://localhost").pathname);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    for (const [path, role] of [["employee", "employee"], ["hr", "hr"], ["rh", "hr"], ["admin", "admin"]]) {
+      const redirect = await fetch(`${base}/${path}/`, { redirect: "manual", headers: { "x-test-role": role } });
+      assert.equal(redirect.status, 308);
+      assert.equal(redirect.headers.get("location"), `/${path}`);
+      const refreshed = await fetch(new URL(redirect.headers.get("location"), base), { headers: { "x-test-role": role } });
+      assert.equal(refreshed.status, 200);
+      assert.match(refreshed.headers.get("content-type"), /text\/html/u);
+      const stylesheet = await fetch(new URL("styles.css", refreshed.url));
+      assert.equal(stylesheet.status, 200);
+    }
+    assert.equal((await fetch(`${base}/hr/`, { method: "HEAD", redirect: "manual" })).status, 308);
+    assert.equal((await fetch(`${base}/hr/`, { method: "POST", redirect: "manual" })).status, 405);
+    assert.equal((await fetch(`${base}/employee`, { redirect: "manual" })).status, 302);
+    assert.equal((await fetch(`${base}/employee`, { headers: { "x-test-role": "rh" } })).status, 403);
+    assert.equal((await fetch(`${base}/hr`, { redirect: "manual" })).status, 302);
+    assert.equal((await fetch(`${base}/hr`, { headers: { "x-test-role": "employee" } })).status, 403);
+    assert.equal((await fetch(`${base}/employee/unknown`, { headers: { "x-test-role": "employee" } })).status, 404);
+    assert.equal((await fetch(`${base}/server/server.mjs`, { headers: { "x-test-role": "employee" } })).status, 404);
+    for (const module of ["fields", "views", "controller"]) {
+      const result = await fetch(`${base}/src/features/hr/civil-status-${module}.js`);
+      assert.equal(result.status, 200, `The browser must be able to load the ${module} module`);
+      assert.match(result.headers.get("content-type"), /javascript/u);
+    }
+    for (const weight of ["Regular", "Bold"]) {
+      const font = await fetch(`${base}/assets/fonts/NotoSansArabic-${weight}.ttf`);
+      assert.equal(font.status, 200, "Arabic fonts must be available from the portal itself");
+      assert.equal(font.headers.get("content-type"), "font/ttf");
+      const bytes = new Uint8Array(await font.arrayBuffer());
+      assert.deepEqual(Array.from(bytes.slice(0, 4)), [0, 1, 0, 0], "Serve a TrueType font, not an error page");
+    }
+    for (const file of ["career-form-components", "career-form-controller", "career-field-validation", "career-calculations", "career-registry-filters", "career-section-controller", "career-register-fields", "career-register-views", "career-workbook-data", "career-workbook-logic", "administrative-status-fields", "administrative-status-views", "administrative-status-controller"]) {
+      const result = await fetch(`${base}/src/features/hr/${file}.js`);
+      assert.equal(result.status, 200);
+      assert.match(result.headers.get("content-type"), /javascript/u);
+    }
+    for (const path of ["/.env", "/docs/careers-civil-status.md", "/assets/personnel.xlsm"]) {
+      assert.equal((await fetch(`${base}${path}`)).status, 404);
+    }
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});

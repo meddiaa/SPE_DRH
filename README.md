@@ -24,9 +24,15 @@ Open `http://127.0.0.1:3000/`. The server binds only to loopback. `.env` is igno
 
 These credentials are for a **local demonstration only**. The server refuses production mode until a real identity provider and deployment security are designed.
 
+## Presentation mode (no login)
+
+For a meeting, run `npm.cmd run present` and open `http://127.0.0.1:3000/`. This separate, loopback-only server opens the employee home screen directly. Use **Voir l'espace** in the header to switch between employee, RH and administration. The language switch still supports French, English and Arabic. Refreshing a selected role keeps it selected.
+
+Presentation mode uses fictional data, has no database connection, and is read-only: request submission, decisions, downloads and account changes are unavailable. Stop it with `Ctrl+C` before using `npm.cmd start` on the same port. The normal server keeps its existing authentication and authorization checks.
+
 ## Document journey
 
-An employee selects an active document type and submits a request. RH takes it, approves or rejects it with a reason, and issues an approved request. Issuance stores a marked, unsigned demonstration PDF. The owner can download it from **Mes documents**; another employee cannot read the request or download the PDF. Every successful state change inserts a workflow action and an audit event in the same database transaction. A download verifies the stored file checksum and inserts a read audit event before delivery.
+An employee selects an active document type and submits a request. RH takes it, approves or rejects it with a reason, and issues an approved request. Issuance stores a marked, unsigned demonstration PDF. The owner can download it from **Mes documents délivrés**; another employee cannot read the request or download the PDF. Every successful state change inserts a workflow action and an audit event in the same database transaction. A download verifies the stored file checksum and inserts a read audit event before delivery.
 
 The PDF says **DOCUMENT DE DÉMONSTRATION — SANS VALEUR OFFICIELLE**. It is not an official attestation, certificate, or signed ministry document. An approved ministry template and signing process are still needed before real issuance.
 
@@ -34,13 +40,17 @@ Account approval compares employee number, first name, last name, date of birth,
 
 ## Leave journey
 
-An employee submits a request for an active leave type and follows its status and history in **Mes congés**. RH reviews a queue and approves or rejects each request; rejection requires a reason shown to the employee. Submission, decisions, balance changes, workflow history, and audit events are stored in MySQL transactions. Employees can only read their own requests and balances.
+An employee submits a request for an active leave type and follows its status and history in **Demandes de congé**. RH reviews a queue and approves or rejects each request; rejection requires a reason shown to the employee. Submission, decisions, balance changes, workflow history, and audit events are stored in MySQL transactions. Employees can only read their own requests and balances.
 
 Days are counted as **calendar days**, including both start and end dates. Requests spanning two years charge each year separately. For types marked **Décompter du solde individuel**, RH enters an individual annual allocation with a reason. Approval debits that balance; submission does not reserve days. An approval with insufficient balance requires an explicit RH exception reason, recorded in the audit history. Overlapping approved leave is blocked. The catalog's default days are informational and do not allocate entitlement automatically; RH must confirm the ministry's rules for each leave type before using real personnel data.
 
 Catalog changes, account applications, sessions, document and leave requests, career decisions, workflow actions, audit events, and PDF bytes are stored in MySQL. The RH **Employés** page reads paginated employee records and career events from MySQL. **Carrières** now records dated decisions against those records; payroll remains a read-only sketch with fictional data. Notifications are not implemented.
 
 ## Career decisions
+
+**Gestion des carrières** expands/collapses three translated sections inside the RH sidebar. Each section opens its own workbook-shaped personnel list with full-name, internal-code and employment-status filters. Choose **Nouveau dossier** to open its form. **État civil** offers five steps (identity, birth, parents, family, contact). Initial recruitment has three steps; current administrative status has five. All use the same progress, validation, Back/Next and complete-review components. Enable **Mode inspection** to browse incomplete steps and review calculations; disabling it restores normal validation. Closing returns to the same list. Workbook classifications and indices are read-only calculations; ambiguous workbook lookups show an unresolved reference message. See [docs/career-workbook-formulas.md](docs/career-workbook-formulas.md) for the copied formulas and limitations.
+
+The normal authenticated portal saves all three workbook forms to MySQL through versioned, encrypted employee records. RH can create and modify, with a correction reason and audited revision history; deletion is unavailable. Each section register lists its saved records, and administrative forms select the same saved civil employee. Matricules/internal codes are generated transactionally using the confirmed 12-digit rule. The isolated presentation and inspection mode remain unsaved. Configure `PERSONNEL_ENCRYPTION_KEY` locally, then run `npm.cmd run db:migrate`. See [linked career persistence and security boundaries](docs/career-record-persistence.md).
 
 RH can review an employee's current direction, position, grade, and decision history, then record an appointment, promotion, grade change, position change, or transfer. A new decision requires its reference and dates and a change relevant to its type. The server verifies the selected references, rejects a stale dossier or duplicate decision number, and saves the event, current employee state, and audit entries in one transaction. Existing decisions are retained. See [docs/career-decisions.md](docs/career-decisions.md) for the workflow and limits. This prototype does not decide legal eligibility for promotion or transfer.
 
@@ -51,6 +61,10 @@ The organigram and original SQL sketch define the structure, but neither is an a
 RH can search and open employee dossiers. The list shows limited fields; personal contact and birth data load only when an RH user opens a dossier. Both reads are authorized and audited. Dossier editing and source synchronization are not yet available.
 
 ## Tests
+
+For frontend checks without MySQL, run `npm.cmd run test:ui`. This runs the existing interaction smoke flows and unit tests for grouped navigation, permission filtering, employee-only previews, loading/error states, and document submission guards. It does not replace the database integration suite below.
+
+Optional Chrome check: `node tests/ui/civil-status.browser.mjs`. It starts its own temporary presentation server and isolated headless browser, tests form review/edit, required fields, language switching, RTL/mobile layout and draft cleanup, and verifies that no API receives draft data. Set `CHROME_PATH` if Chrome is installed outside the default Windows location. It uses synthetic values and never connects to MySQL.
 
 The HTTP integration suite creates temporary databases named `spe_drh_test_<random>`, runs all migrations, and removes those databases afterward. Set `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, and `TEST_DB_PASSWORD` to a **separate local test MySQL user** with database creation rights. Never set these to a production server.
 

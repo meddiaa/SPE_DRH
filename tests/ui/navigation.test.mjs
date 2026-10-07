@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { state as initialState } from "../../src/app/state.js";
+import { render } from "../../src/views.js";
+import { navigation } from "../../src/ui/navigation.js";
+import { employeeDashboard, myRequests, myDocuments } from "../../src/features/employee/views.js";
+import { leaveList } from "../../src/features/leaves/request-views.js";
+import { accountRequestResults } from "../../src/features/admin/views.js";
+
+const permissions = {
+  employee: ["requests.create", "requests.view_own", "documents.view_own"],
+  hr: ["requests.view", "requests.process", "documents.issue", "employees.view", "employees.manage", "payroll.view", "history.view"],
+  admin: ["accounts.review", "users.view", "audit.view", "catalog.manage", "leave_types.manage"]
+};
+function pageState(role = "employee", overrides = {}) {
+  return { ...structuredClone(initialState), signedIn: true, loading: false, role, page: "dashboard",
+    user: { displayName: "Agent <test>", username: "agent@example.test", employeeNumber: "EMP-20", permissions: permissions[role] },
+    ...overrides };
+}
+
+test("employee navigation groups the available tasks and exposes a controlled mobile menu", () => {
+  const html = render(pageState());
+  assert.match(html, /<aside[^>]+id="workspace-sidebar"/u);
+  assert.match(html, /aria-controls="workspace-sidebar" aria-expanded="false"/u);
+  assert.match(html, /Faire une demande/u);
+  assert.match(html, /Suivre mes demandes/u);
+  assert.match(html, /data-page="newRequest"/u);
+  assert.match(html, /data-page="leaveRequest"/u);
+  assert.doesNotMatch(html, /data-page="users"|data-page="careers"/u);
+  assert.doesNotMatch(html, /Agent <test>/u);
+});
+
+test("a request detail keeps its parent section visibly selected", () => {
+  for (const [role, page, want] of [
+    ["employee", "detail", "myRequests"], ["employee", "leaveDetail", "myLeaves"],
+    ["hr", "detail", "requests"], ["hr", "leaveDetail", "leave"],
+    ["admin", "accountRequestDetail", "accountRequests"]
+  ]) {
+    const html = render(pageState(role, { page }));
+    const active = [...html.matchAll(/data-page="([^"]+)" aria-current="page"/gu)].map(match => match[1]);
+    assert.deepEqual(active, [want], `${role}/${page} must identify its parent section`);
+  }
+});
+
+test("navigation hides every task for which the session lacks permission", () => {
+  const html = render(pageState("hr", { user: { displayName: "Limited RH", permissions: ["employees.view"] } }));
+  assert.match(html, /data-page="employees"/u);
+  assert.doesNotMatch(html, /data-page="requests"|data-page="careers"|data-page="payroll"|data-page="documents"/u);
+});
+
+test("signed-out screens do not expose workspace navigation", () => {
+  const html = render(pageState("employee", { signedIn: false, role: null, user: null, page: "login" }));
+  assert.doesNotMatch(html, /id="workspace-sidebar"|data-action="menu"/u);
+});
+
+test("employee home makes both request journeys available without leaking another employee's request", () => {
+  const html = employeeDashboard(pageState("employee", {
+    requests: [
+      { id: 1, employee: "self", type: "workCertificate", status: "issued", created: "2026-10-01", history: [] },
+      { id: 999, employee: "other", type: "private-document", status: "submitted", created: "2026-10-05", history: [] }
+    ],
+    employeeLeaveRequests: [{ id: 2, reference: "CONGE-000002", typeNames: { fr: "Congé annuel" }, status: "submitted", submittedAt: "2026-10-04" }]
+  }));
+  assert.match(html, /data-action="new-request"/u);
+  assert.match(html, /data-action="leave-request"/u);
+  assert.match(html, /data-action="open-leave-request" data-id="2"/u);
+  assert.match(html, /Congé annuel/u);
+  assert.doesNotMatch(html, /private-document|DEM-000999/u);
+});
+
+test("sidebar hides leave counts while requests are unavailable", () => {
+  const html = render(pageState("employee", { leaveRequestsError: "leaveRequestUnavailable",
+    employeeLeaveRequests: leaveRequests }));
+  assert.doesNotMatch(html.match(/data-page="myLeaves"[\s\S]*?<\/button>/u)?.[0] || "", /nav-link__badge/u);
+});
+
+test("the same task navigation works in French, English and Arabic", () => {
+  for (const [lang, label] of [["fr", "Faire une demande"], ["en", "Make a request"], ["ar", "تقديم طلب"]]) {
+    const html = render(pageState("employee", { lang, menuOpen: true }));
+    assert.ok(html.includes(label));
+    assert.match(html, /aria-controls="workspace-sidebar" aria-expanded="true"/u);
+    assert.match(html, /data-page="leaveRequest"/u);
+  }
+});
+
+test("RH document screens show an unavailable source and retry instead of an empty queue", () => {
+  for (const page of ["dashboard", "requests", "documents"]) {
+    const html = render(pageState("hr", { page, documentRequestsError: "documentRequestsUnavailable" }));
+    assert.match(html, /role="alert"/u, page);
+    assert.match(html, /data-action="reload-document-requests"/u, page);
+    assert.doesNotMatch(html, /stat-card__value">0</u, page);
+  }
+});
+
+const documents = [
+  { id: 1, employee: "self", type: "workCertificate", status: "submitted", created: "2026-10-04", history: [] },
+  { id: 2, employee: "self", type: "workCertificate", status: "issued", created: "2026-10-03", issuedAt: "2026-10-05", history: [] },
+  { id: 999, employee: "other", type: "private-document", status: "issued", created: "2026-10-05", history: [] }
+];
+const leaveRequests = [
+  { id: 10, reference: "CONGE-000010", typeNames: { fr: "Congé <annuel>" }, status: "submitted", startDate: "2026-11-01", endDate: "2026-11-03", days: 3, submittedAt: "2026-10-05" },
+  { id: 11, reference: "CONGE-000011", typeNames: { fr: "Congé exceptionnel" }, status: "approved", startDate: "2026-11-05", endDate: "2026-11-05", days: 1, submittedAt: "2026-10-03" }
+];
+
+test("home prioritizes quick actions and removes the count strip and help promotion", () => {
+  const html = employeeDashboard(pageState("employee", { requests: documents, employeeLeaveRequests: leaveRequests }));
+  assert.ok(html.indexOf('class="task-grid"') < html.indexOf('id="recent-requests-title"'));
+  assert.doesNotMatch(html, /request-summary|stat-card|assistance-card|Besoin d’aide|Vos demandes en un coup d’œil/u);
+  assert.equal((html.match(/<li class="record-card"/gu) || []).length, 3);
+  assert.doesNotMatch(html, /CONGE-000011/u);
+  assert.doesNotMatch(html, /private-document|DEM-000999/u);
+});
+
+test("employee sidebar shows only positive counts for that employee on the matching links", () => {
+  const html = render(pageState("employee", { requests: documents, employeeLeaveRequests: leaveRequests }));
+  for (const page of ["myRequests", "myLeaves", "myDocuments"]) {
+    const item = html.match(new RegExp(`data-page="${page}"[\\s\\S]*?<\\/button>`, "u"))?.[0] || "";
+    assert.match(item, /class="nav-link__badge"[^>]*>1<\/span>/u, page);
+  }
+  assert.equal((html.match(/class="nav-link__badge"/gu) || []).length, 3);
+  assert.doesNotMatch(html, /private-document|DEM-000999/u);
+  const zero = render(pageState("employee", { requests: [], employeeLeaveRequests: [] }));
+  assert.doesNotMatch(zero, /nav-link__badge/u);
+  const loading = render(pageState("employee", { requests: documents, employeeLeaveRequests: leaveRequests,
+    documentRequestsLoading: true, leaveRequestsLoading: true }));
+  assert.doesNotMatch(loading, /nav-link__badge/u);
+  const limited = render(pageState("employee", { requests: documents, employeeLeaveRequests: leaveRequests,
+    user: { displayName: "Limited", permissions: ["requests.create", "requests.view_own"] } }));
+  assert.doesNotMatch(limited, /data-page="myDocuments"/u);
+  assert.equal((limited.match(/class="nav-link__badge"/gu) || []).length, 2);
+  for (const role of ["hr", "admin"]) {
+    const other = navigation(pageState(role, { requests: documents, employeeLeaveRequests: leaveRequests }));
+    assert.doesNotMatch(other, /nav-link__badge/u);
+  }
+  for (const lang of ["fr", "en", "ar"]) {
+    const translated = navigation(pageState("employee", { lang, requests: documents, employeeLeaveRequests: leaveRequests }));
+    assert.equal((translated.match(/class="nav-link__badge"/gu) || []).length, 3, lang);
+    assert.match(translated, /aria-label="1 [^"]+"/u, lang);
+  }
+});
+
+test("employee document and download cards preserve ownership, escaping and action targets", () => {
+  const state = pageState("employee", { requests: documents,
+    documentCatalog: [{ id: "workCertificate", names: { fr: '<img src=x onerror="alert(1)">' } }] });
+  const requests = myRequests(state);
+  assert.equal((requests.match(/<li class="record-card"/gu) || []).length, 2);
+  assert.match(requests, /data-action="open-request" data-id="1"/u);
+  const downloads = myDocuments(state);
+  assert.equal((downloads.match(/<li class="record-card"/gu) || []).length, 1);
+  assert.match(downloads, /data-action="download" data-id="2"/u);
+  for (const html of [requests, downloads]) {
+    assert.doesNotMatch(html, /<img|private-document|DEM-000999/u);
+    assert.match(html, /&lt;img src=x/u);
+  }
+});
+
+test("leave cards retain date and duration information and status/search filters", () => {
+  const state = pageState("employee", { employeeLeaveRequests: leaveRequests, leaveRequestStatus: "submitted", leaveRequestSearch: "annuel" });
+  const html = leaveList(state);
+  assert.equal((html.match(/<li class="record-card"/gu) || []).length, 1);
+  assert.match(html, /Congé &lt;annuel&gt;/u);
+  assert.match(html, /2026-11-01/u);
+  assert.match(html, /3 jours/u);
+  assert.match(html, /data-action="open-leave-request" data-id="10"/u);
+  assert.doesNotMatch(html, /CONGE-000011/u);
+});
+
+test("account request cards retain review actions and filtered results", () => {
+  const state = pageState("admin", { accountRequestStatus: "pending", accountRequestSearch: "Agent",
+    registrationRequests: [
+      { requestId: "ACC-1", firstName: "Agent", lastName: "<test>", employeeNumber: "EMP-1", email: "agent@example.test", status: "pending", submittedAt: "2026-10-05" },
+      { requestId: "ACC-2", firstName: "Agent", lastName: "Other", status: "approved", submittedAt: "2026-10-04" }
+    ] });
+  const html = accountRequestResults(state);
+  assert.equal((html.match(/<li class="record-card"/gu) || []).length, 1);
+  assert.match(html, /data-action="open-account-request" data-id="ACC-1"/u);
+  assert.match(html, /Agent &lt;test&gt;/u);
+  assert.doesNotMatch(html, /ACC-2|Agent <test>/u);
+});

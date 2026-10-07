@@ -1,6 +1,7 @@
 import { t, dateText } from "../shared/i18n.js";
 import { people, requestRef } from "../demo/data.js";
 import { hasPermission } from "../app/access.js";
+import { icon } from "./icons.js";
 
 export const h = value => String(value ?? "").replace(/[&<>"']/g, char => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -29,24 +30,62 @@ export const pageHeading = (title, intro = "", action = "") =>
 export const card = (content, className = "") => `<section class="card ${className}">${content}</section>`;
 export const stat = (value, label, color = "blue", action = "") =>
   `<${action ? "button type=\"button\"" : "div"} class="stat-card stat-card--${color}" ${action ? `data-action="${action}"` : ""}><span class="stat-card__value">${value}</span><span class="stat-card__label">${label}</span></${action ? "button" : "div"}>`;
-export const pill = (s, lang) => `<span class="status-pill status--${s}">${t(lang, s)}</span>`;
+export const pill = (s, lang) => `<span class="status-pill status--${h(s)}">${h(t(lang, s))}</span>`;
 export const format = (s, value) => dateText(s.lang, value);
-const requestRows = (s, requests, employeeView) => requests.map(r => {
-  const cells = [
-    [t(s.lang, "reference"), `<span class="table-reference">${requestRef(r.id)}</span>`],
-    ...(!employeeView ? [[t(s.lang, "employee"), h(personFor(s, r).name)]] : []),
-    [t(s.lang, "documentType"), h(documentTypeLabel(s, r.type))],
-    [t(s.lang, "submittedOn"), format(s, r.created)],
-    [t(s.lang, "status"), pill(r.status, s.lang)],
-    ...(!employeeView ? [[t(s.lang, "handler"), h(r.handler || t(s.lang, "unassigned"))]] : []),
-    [t(s.lang, "action"), `<button type="button" class="text-button" data-action="open-request" data-id="${r.id}">${t(s.lang, employeeView ? "view" : "open")}</button>`]
-  ];
-  return `<tr>${cells.map(([label, value]) => `<td data-label="${h(label)}">${value}</td>`).join("")}</tr>`;
-}).join("");
-export const requestTable = (s, requests, employeeView) => {
-  if (!requests.length) return `<div class="empty-state"><strong>${t(s.lang, "noRequests")}</strong>${employeeView && hasPermission(s, "requests.create") ? button(t(s.lang, "requestDocument"), "new-request") : ""}</div>`;
-  const columns = ["reference", ...(!employeeView ? ["employee"] : []), "documentType", "submittedOn", "status", ...(!employeeView ? ["handler"] : []), "action"];
-  return `<div class="table-wrap"><table><thead><tr>${columns.map(k => `<th scope="col">${t(s.lang, k)}</th>`).join("")}</tr></thead><tbody>${requestRows(s, requests, employeeView)}</tbody></table></div>`;
-};
+
+// Titles and metadata are plain text. Actions are trusted HTML from button().
+export const recordCard = (s, { title, kind = "", status, metadata = [], actions = "", guidanceKind }) => `<li class="record-card"><div class="record-card__body"><div class="record-card__heading"><div>${kind ? `<span class="record-card__kind">${h(kind)}</span>` : ""}<h3><bdi>${h(title)}</bdi></h3></div></div>${metadata.length ? `<dl class="record-card__metadata">${metadata.map(([label, value]) => `<div><dt>${h(label)}</dt><dd><bdi>${h(value)}</bdi></dd></div>`).join("")}</dl>` : ""}${guidanceKind ? statusGuidance(s, status, guidanceKind) : ""}</div>${status || actions ? `<div class="record-card__controls">${status ? pill(status, s.lang) : ""}${actions ? `<div class="record-card__actions">${actions}</div>` : ""}</div>` : ""}</li>`;
+export const recordList = items => `<ul class="record-list" role="list">${items.join("")}</ul>`;
+
+export function documentRequestList(s, requests, employeeView) {
+  const visible = employeeView ? requests.filter(r => r.employee === "self") : requests;
+  if (!visible.length) return `<div class="empty-state"><strong>${t(s.lang, "noRequests")}</strong>${employeeView && hasPermission(s, "requests.create") ? button(t(s.lang, "requestDocument"), "new-request") : ""}</div>`;
+  return recordList(visible.map(r => recordCard(s, {
+    title: documentTypeLabel(s, r.type), kind: t(s.lang, "documentRequestKind"), status: r.status,
+    metadata: [
+      [t(s.lang, "reference"), requestRef(r.id)],
+      ...(!employeeView ? [[t(s.lang, "employee"), personFor(s, r).name]] : []),
+      [t(s.lang, "submittedOn"), format(s, r.created)],
+      ...(!employeeView ? [[t(s.lang, "handler"), r.handler || t(s.lang, "unassigned")]] : [])
+    ],
+    guidanceKind: employeeView ? "document" : undefined,
+    actions: button(t(s.lang, employeeView ? "viewRequest" : "open"), "open-request", "secondary", `data-id="${h(r.id)}"`)
+  })));
+}
 export const detailGrid = items => `<dl class="detail-grid">${items.map(([label, value]) => `<div class="detail-item"><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl>`;
 export const personCard = (s, person) => card(`<div class="identity-card"><span class="avatar" aria-hidden="true">${h(person.initials)}</span><div><h2>${h(person.name)}</h2><p>${h(person.number)} · ${h(person.direction)}</p></div></div>`);
+
+export const taskCard = (s, title, description, pictogram, action) => `<button type="button" class="task-card" data-action="${action}"><span class="task-card__icon">${icon(pictogram)}</span><span class="task-card__copy"><span class="task-card__title">${t(s.lang, title)}</span><span class="task-card__description">${t(s.lang, description)}</span></span>${icon("arrow")}</button>`;
+
+export function documentRequestFeedback(s) {
+  if (s.documentRequestsLoading) return `<p role="status">${t(s.lang, "loadingRequests")}</p>`;
+  if (s.documentRequestsError) return `<div class="request-feedback"><p class="form-error" role="alert">${t(s.lang, s.documentRequestsError)}</p>${button(t(s.lang, "reload"), "reload-document-requests", "secondary")}</div>`;
+  return "";
+}
+
+export const pageReturnButton = (s, page, disabled = false) => button(`${icon("back")}<span>${t(s.lang, page === "dashboard" ? "backToDashboard" : page === "careers" ? "careerBackToSections" : "backToList")}</span>`, "page-return", "return", `data-page="${page}" ${disabled ? "disabled" : ""}`);
+
+export function formStepper(s, step, labels, { className = "", label = t(s.lang, "requestSteps"), summary } = {}) {
+  const progress = summary ?? t(s.lang, "stepProgress").replace("{step}", step).replace("{total}", labels.length);
+  return `<div class="request-progress"><p class="request-progress__summary" role="status">${h(progress)}</p><ol class="stepper ${h(className)}" role="list" aria-label="${h(label)}">${labels.map((text, index) => {
+    const complete = step > index + 1;
+    const current = step === index + 1;
+    return `<li ${current ? 'aria-current="step"' : ""} class="${complete ? "is-complete" : ""}"><span class="stepper__number" aria-hidden="true">${complete ? icon("check") : index + 1}</span><span class="stepper__copy"><span class="stepper__label">${h(text)}</span><span class="stepper__state">${t(s.lang, complete ? "stepComplete" : current ? "stepCurrent" : "stepUpcoming")}</span></span></li>`;
+  }).join("")}</ol></div>`;
+}
+
+export const requestStepper = (s, step, firstLabel) =>
+  formStepper(s, step, [firstLabel, "review", "confirmation"].map(key => t(s.lang, key)));
+
+export const requestLayout = (s, step, firstLabel, content) => `<div class="request-layout">${requestStepper(s, step, firstLabel)}${card(content, "request-card")}</div>`;
+
+export function statusGuidance(s, status, kind = "document") {
+  const key = {
+    submitted: kind === "leave" ? "leavePendingHelp" : "documentPendingHelp",
+    in_progress: "documentProcessingHelp",
+    approved: kind === "leave" ? "leaveApprovedHelp" : "documentApprovedHelp",
+    rejected: "requestRejectedHelp",
+    issued: "documentIssuedHelp"
+  }[status];
+  return key ? `<p class="status-guidance">${t(s.lang, key)}</p>` : "";
+}

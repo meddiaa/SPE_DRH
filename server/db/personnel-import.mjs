@@ -11,7 +11,7 @@ const sourceCodePattern = /^[A-Za-z0-9._-]{1,64}$/u;
 const sourceHash = value => createHash("sha256").update(value, "utf8").digest("hex");
 const asDate = value => value instanceof Date ? value.toISOString().slice(0, 10) : value ? String(value).slice(0, 10) : "";
 
-function csvRows(source, headers, label) {
+function csvRows(source, headers, label, optionalHeaders = []) {
   if (typeof source !== "string" || Buffer.byteLength(source, "utf8") > 25 * 1024 * 1024) {
     throw new Error(`${label}: CSV must be UTF-8 and at most 25 MB`);
   }
@@ -48,12 +48,14 @@ function csvRows(source, headers, label) {
   }
   if (state === "quoted") throw new Error(`${label}: unterminated quote`);
   if (row.length || field || state === "afterQuote") finishRow();
-  if (!rows.length || rows[0].length !== headers.length || rows[0].some((fieldName, index) => fieldName !== headers[index])) {
+  const extendedHeaders = [...headers, ...optionalHeaders];
+  const actualHeaders = optionalHeaders.length && rows[0]?.length === extendedHeaders.length ? extendedHeaders : headers;
+  if (!rows.length || rows[0].length !== actualHeaders.length || rows[0].some((fieldName, index) => fieldName !== actualHeaders[index])) {
     throw new Error(`${label}: unexpected CSV header`);
   }
   return rows.slice(1).map((fields, index) => {
-    if (fields.length !== headers.length) throw new Error(`${label}: wrong number of columns in row ${index + 2}`);
-    return Object.fromEntries(headers.map((key, column) => [key, fields[column]]));
+    if (fields.length !== actualHeaders.length) throw new Error(`${label}: wrong number of columns in row ${index + 2}`);
+    return Object.fromEntries(actualHeaders.map((key, column) => [key, fields[column]]));
   });
 }
 
@@ -85,7 +87,7 @@ function codeField(value, label, required = false) {
 
 export function parsePersonnelSources(directionsCsv, employeesCsv) {
   const directionRows = csvRows(directionsCsv, DIRECTION_HEADERS, "directions");
-  const employeeRows = csvRows(employeesCsv, EMPLOYEE_HEADERS, "employees");
+  const employeeRows = csvRows(employeesCsv, EMPLOYEE_HEADERS, "employees", ["internal_code"]);
   const directions = directionRows.map((row, index) => {
     const direction = {
       code: codeField(row.code, "direction code", true), name: textField(row.name, "direction name", 150, true),
@@ -118,6 +120,8 @@ export function parsePersonnelSources(directionsCsv, employeesCsv) {
 
   const employees = employeeRows.map((row, index) => {
     const employeeNumber = textField(row.employee_number, "employee_number", 50, true);
+    const internalCode = textField(row.internal_code ?? "", "internal_code", 64);
+    if (internalCode && !sourceCodePattern.test(internalCode)) throw new Error(`Invalid internal_code in row ${index + 2}`);
     const email = textField(row.email, "email", 150).toLowerCase();
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) throw new Error(`Invalid email in row ${index + 2}`);
     const directionCode = codeField(row.direction_code, "direction_code");
@@ -125,7 +129,8 @@ export function parsePersonnelSources(directionsCsv, employeesCsv) {
     const status = row.employment_status.trim() || "ACTIVE";
     if (!EMPLOYMENT_STATUSES.has(status)) throw new Error(`Invalid employment_status in row ${index + 2}`);
     return {
-      employeeNumber, firstName: textField(row.first_name, "first_name", 100, true),
+      employeeNumber, internalCode, internalCodeProvided: Object.hasOwn(row, "internal_code"),
+      firstName: textField(row.first_name, "first_name", 100, true),
       lastName: textField(row.last_name, "last_name", 100, true),
       dateOfBirth: dateField(row.date_of_birth, "date_of_birth", true),
       placeOfBirth: textField(row.place_of_birth, "place_of_birth", 150), email,
@@ -134,11 +139,13 @@ export function parsePersonnelSources(directionsCsv, employeesCsv) {
       directionCode, status, row: index + 2
     };
   });
-  const numbers = new Set(), emails = new Set();
+  const numbers = new Set(), emails = new Set(), internalCodes = new Set();
   for (const employee of employees) {
     const numberKey = employee.employeeNumber.toLocaleUpperCase("fr");
     if (numbers.has(numberKey)) throw new Error(`Duplicate employee number in row ${employee.row}`);
     numbers.add(numberKey);
+    if (employee.internalCode && internalCodes.has(employee.internalCode)) throw new Error(`Duplicate internal code in row ${employee.row}`);
+    if (employee.internalCode) internalCodes.add(employee.internalCode);
     if (employee.email && emails.has(employee.email)) throw new Error(`Duplicate employee email in row ${employee.row}`);
     if (employee.email) emails.add(employee.email);
   }
@@ -182,17 +189,23 @@ export async function importPersonnel(pool, { directionsCsv, employeesCsv, sourc
     const [existingEmployees] = await db.query(`SELECT e.*, d.source_code AS direction_code FROM employees e
       LEFT JOIN directions d ON d.direction_id = e.direction_id`);
     const employeeByNumber = new Map(existingEmployees.map(row => [row.employee_number.toLocaleUpperCase("fr"), row]));
+    const codeOwners = new Map(existingEmployees.filter(row => row.internal_code).map(row =>
+      [row.internal_code, row.employee_number.toLocaleUpperCase("fr")]));
     const emailOwners = new Map(existingEmployees.filter(row => row.email).map(row =>
       [row.email.toLowerCase(), row.employee_number.toLocaleUpperCase("fr")]));
     let newEmployees = 0;
     for (const employee of parsed.employees) {
       const key = employee.employeeNumber.toLocaleUpperCase("fr");
+      if (employee.internalCode && codeOwners.has(employee.internalCode) && codeOwners.get(employee.internalCode) !== key) {
+        throw new Error(`Internal code belongs to another record in row ${employee.row}`);
+      }
       if (employee.email && emailOwners.has(employee.email) && emailOwners.get(employee.email) !== key) {
         throw new Error(`Employee email belongs to another record in row ${employee.row}`);
       }
       const prior = employeeByNumber.get(key);
       if (prior) {
         if (prior.first_name !== employee.firstName || prior.last_name !== employee.lastName ||
+            (employee.internalCodeProvided && (prior.internal_code || "") !== employee.internalCode) ||
             asDate(prior.date_of_birth) !== employee.dateOfBirth || (prior.place_of_birth || "") !== employee.placeOfBirth ||
             (prior.email || "").toLowerCase() !== employee.email || (prior.phone || "") !== employee.phone ||
             asDate(prior.recruitment_date) !== employee.recruitmentDate ||
@@ -222,11 +235,11 @@ export async function importPersonnel(pool, { directionsCsv, employeesCsv, sourc
       if (employeeByNumber.has(employee.employeeNumber.toLocaleUpperCase("fr"))) continue;
       const [created] = await db.execute(`INSERT INTO employees
         (employee_number, first_name, last_name, date_of_birth, place_of_birth, email, phone,
-         recruitment_date, direction_id, employment_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         recruitment_date, direction_id, employment_status, internal_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [employee.employeeNumber, employee.firstName, employee.lastName, employee.dateOfBirth,
         employee.placeOfBirth || null, employee.email || null, employee.phone || null,
         employee.recruitmentDate || null, employee.directionCode ? directionIds.get(employee.directionCode) : null,
-        employee.status]);
+        employee.status, employee.internalCode || null]);
       await appendAudit(db, { action: "CREATE", entityType: "EMPLOYEE", entityId: created.insertId,
         description: "Employee imported from supplied source", newValues: { batchId: batch.insertId } });
     }

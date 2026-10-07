@@ -1,0 +1,286 @@
+import { inTransaction } from "./mysql.mjs";
+import { appendAudit } from "./audit.mjs";
+import { validateCareerRecord } from "../lib/career-record-validation.mjs";
+
+const SECTIONS = new Set(["civil", "initial", "current"]);
+const statuses = new Set(["ACTIVE", "SUSPENDED", "ON_LEAVE", "RETIRED", "TERMINATED"]);
+const safeDate = value => value instanceof Date ? value.toISOString().slice(0, 10) : value ? String(value).slice(0, 10) : null;
+const contextFor = (employeeId, section, version) => ({ employeeId: Number(employeeId), section, version: Number(version) });
+const versionOf = row => row ? Number(row.version) : 0;
+const genericConflict = { status: 409, error: "Career record conflict" };
+
+function mask(value, visible = 4) {
+  if (!value) return null;
+  const text = String(value);
+  return `${"•".repeat(Math.max(4, text.length - visible))}${text.slice(-visible)}`;
+}
+
+function employeeView(row) {
+  return {
+    id: Number(row.employee_id), employeeNumber: row.employee_number, internalCode: row.internal_code,
+    firstName: row.first_name, lastName: row.last_name, employmentStatus: row.employment_status
+  };
+}
+
+function links(employeeId, internalCode, versions) {
+  return { employeeId: Number(employeeId), internalCode,
+    civilVersion: versionOf(versions.civil), initialVersion: versionOf(versions.initial), currentVersion: versionOf(versions.current) };
+}
+
+async function employeeRow(db, employeeId, lock = false) {
+  const [rows] = await db.execute(`SELECT employee_id, employee_number, internal_code, first_name, last_name, employment_status, date_of_birth
+    FROM employees WHERE employee_id = ?${lock ? " FOR UPDATE" : ""}`, [employeeId]);
+  return rows[0] || null;
+}
+
+async function recordRows(db, employeeId, lock = false) {
+  const [rows] = await db.execute(`SELECT section, version, encrypted_payload, updated_by_user_id, updated_at,
+    nin_hmac, social_security_hmac, code_counter FROM employee_career_records
+    WHERE employee_id = ?${lock ? " FOR UPDATE" : ""}`, [employeeId]);
+  return Object.fromEntries(rows.map(row => [row.section, row]));
+}
+
+function publicRecord(row, protection, employeeId) {
+  if (!row) return null;
+  const data = protection.decrypt(row.encrypted_payload, contextFor(employeeId, row.section, row.version));
+  return { section: row.section, version: Number(row.version), data,
+    updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
+    updatedBy: row.updated_by_user_id === null ? null : Number(row.updated_by_user_id) };
+}
+
+async function auditRead(db, { userId, ip, entityType, employeeId = null, description, details = null }) {
+  await appendAudit(db, { userId, action: "READ", entityType, entityId: employeeId, ip, description,
+    newValues: details });
+}
+
+async function versionsWithData(db, employeeId, protection, lock = false) {
+  const rows = await recordRows(db, employeeId, lock);
+  const records = Object.fromEntries(["civil", "initial", "current"].map(section => [section,
+    publicRecord(rows[section], protection, employeeId)]));
+  const civilData = records.civil?.data;
+  if (civilData) {
+    for (const section of ["initial", "current"]) {
+      const record = records[section];
+      if (!record) continue;
+      const derived = validateCareerRecord(section, record.data, { civilData, internalCode: civilData.internalCode, employeeId });
+      if (!derived.fields.length) record.data = derived.data;
+    }
+  }
+  return { rows, records };
+}
+
+export async function listCareerRecords(pool, { section, q = "", name = "", internalCode = "", status = "", page = 1, userId, ip }, protection) {
+  if (!SECTIONS.has(section) || !Number.isSafeInteger(page) || page < 1 || page > 100000 ||
+      [q, name, internalCode, status].some(value => typeof value !== "string" || value.length > 100) ||
+      (status && !statuses.has(status))) return { status: 400, error: "Invalid search" };
+  return inTransaction(pool, async db => {
+    const clauses = ["r.employee_id = e.employee_id", "r.section = ?"];
+    const args = [section];
+    if (q) { clauses.push("INSTR(LOWER(CONCAT_WS(' ', e.first_name, e.last_name, e.internal_code, e.employee_number)), LOWER(?)) > 0"); args.push(q); }
+    if (name) { clauses.push("INSTR(LOWER(CONCAT_WS(' ', e.first_name, e.last_name)), LOWER(?)) > 0"); args.push(name); }
+    if (internalCode) { clauses.push("INSTR(LOWER(COALESCE(e.internal_code, '')), LOWER(?)) > 0"); args.push(internalCode); }
+    if (status) { clauses.push("e.employment_status = ?"); args.push(status); }
+    const where = clauses.join(" AND ");
+    const [countRows] = await db.execute(`SELECT COUNT(*) AS total FROM employees e JOIN employee_career_records r ON ${where}`, args);
+    const pageSize = 25;
+    const offset = (page - 1) * pageSize;
+    const [rows] = await db.execute(`SELECT e.employee_id, e.employee_number, e.internal_code, e.first_name, e.last_name,
+      e.employment_status, r.version, r.encrypted_payload, r.updated_by_user_id, r.updated_at
+      FROM employees e JOIN employee_career_records r ON ${where}
+      ORDER BY e.last_name, e.first_name, e.employee_id LIMIT ${pageSize} OFFSET ${offset}`, args);
+    const employees = rows.map(row => {
+      const data = protection.decrypt(row.encrypted_payload, contextFor(row.employee_id, section, row.version));
+      const safeDisplayFields = { ...data };
+      if (section === "civil") {
+        for (const field of ["fatherFirstNameAr", "fatherFirstNameLatin", "motherFirstNameAr", "motherFirstNameLatin",
+          "motherFamilyNameAr", "motherFamilyNameLatin", "address", "phone", "birthActNumber"]) delete safeDisplayFields[field];
+        delete safeDisplayFields.birthDate;
+        safeDisplayFields.nin = mask(safeDisplayFields.nin);
+        safeDisplayFields.socialSecurityNumber = mask(safeDisplayFields.socialSecurityNumber);
+      } else {
+        safeDisplayFields.internalCode = row.internal_code;
+        safeDisplayFields.firstName = row.first_name;
+        safeDisplayFields.familyName = row.last_name;
+      }
+      return { ...employeeView(row), ...safeDisplayFields,
+        recordVersion: Number(row.version), sections: { [section]: Number(row.version) } };
+    });
+    await auditRead(db, { userId, ip, entityType: "CAREER_RECORD_LIST", description: "RH career record list read",
+      details: { section, page, results: employees.length } });
+    return { status: 200, employees, page, pageSize, total: Number(countRows[0].total) };
+  });
+}
+
+export async function getCareerRecords(pool, { employeeId, userId, ip }, protection) {
+  if (!Number.isSafeInteger(employeeId) || employeeId < 1) return { status: 404, error: "Not found" };
+  return inTransaction(pool, async db => {
+    const employee = await employeeRow(db, employeeId);
+    if (!employee) return { status: 404, error: "Not found" };
+    const { rows, records } = await versionsWithData(db, employeeId, protection);
+    await auditRead(db, { userId, ip, entityType: "CAREER_RECORDS", employeeId, description: "RH career records read" });
+    return { status: 200, employee: employeeView(employee), records,
+      links: links(employeeId, employee.internal_code, rows) };
+  });
+}
+
+async function nextCounter(db) {
+  const [rows] = await db.execute(`SELECT GREATEST(last_counter,
+    COALESCE((SELECT MAX(CAST(LEFT(internal_code, 6) AS UNSIGNED)) FROM employees WHERE internal_code REGEXP '^[0-9]{12}$'), 0),
+    COALESCE((SELECT MAX(CAST(LEFT(employee_number, 6) AS UNSIGNED)) FROM employees WHERE employee_number REGEXP '^[0-9]{12}$'), 0),
+    COALESCE((SELECT MAX(code_counter) FROM employee_career_records), 0)) AS last_counter
+    FROM employee_internal_code_sequence WHERE sequence_id = 1 FOR UPDATE`);
+  if (!rows.length) throw new Error("Sequence unavailable");
+  const next = Number(rows[0].last_counter) + 1;
+  if (!Number.isSafeInteger(next) || next > 999999) return null;
+  await db.execute("UPDATE employee_internal_code_sequence SET last_counter = ? WHERE sequence_id = 1", [next]);
+  return next;
+}
+
+function generatedCode(counter, data) {
+  const year = String(data.birthDate).slice(2, 4);
+  const nin = String(data.nin || "");
+  if (!/^\d{6}$/u.test(String(counter).padStart(6, "0")) || !/^\d{4}$/u.test(nin.slice(10, 14)) || !/^\d{4}-\d{2}-\d{2}$/u.test(data.birthDate || "")) return null;
+  return `${String(counter).padStart(6, "0")}${year}${nin.slice(10, 14)}`;
+}
+
+async function putRecord(db, { employeeId, section, version, data, reason, userId, protection, exists = false,
+  ninHmac = null, socialHmac = null, codeCounter = null }) {
+  const context = contextFor(employeeId, section, version);
+  const encrypted = protection.encrypt(data, context);
+  if (exists) {
+    await db.execute(`UPDATE employee_career_records SET version = ?, encrypted_payload = ?, updated_by_user_id = ?,
+      updated_at = UTC_TIMESTAMP(3), nin_hmac = ?, social_security_hmac = ?, code_counter = ?
+      WHERE employee_id = ? AND section = ?`, [version, encrypted, userId, ninHmac, socialHmac, codeCounter, employeeId, section]);
+  } else {
+    await db.execute(`INSERT INTO employee_career_records
+      (employee_id, section, version, encrypted_payload, updated_by_user_id, nin_hmac, social_security_hmac, code_counter,
+       created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
+    [employeeId, section, version, encrypted, userId, ninHmac, socialHmac, codeCounter]);
+  }
+  await db.execute(`INSERT INTO employee_career_record_revisions
+    (employee_id, section, version, encrypted_payload, encrypted_reason, actor_user_id, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3))`, [employeeId, section, version, encrypted,
+    reason ? protection.encrypt({ reason }, { ...context, purpose: "reason" }) : null, userId]);
+}
+
+export async function saveCareerRecord(pool, input, protection) {
+  const { section, employeeId: suppliedId, data, expectedVersion, expectedCivilVersion, reason, userId, ip } = input;
+  if (!SECTIONS.has(section) || !data || typeof data !== "object" || Array.isArray(data) ||
+      !Number.isSafeInteger(expectedVersion) || expectedVersion < 0 ||
+      (suppliedId !== null && (!Number.isSafeInteger(suppliedId) || suppliedId < 1)) ||
+      (expectedCivilVersion !== undefined && (!Number.isSafeInteger(expectedCivilVersion) || expectedCivilVersion < 0)) ||
+      (reason !== undefined && (typeof reason !== "string" || reason.length > 500 || reason !== reason.trim()))) {
+    return { status: 400, error: "Invalid career record" };
+  }
+  if ((section !== "civil" || suppliedId !== null) && !suppliedId) return { status: 400, error: "Invalid career record" };
+  if (expectedVersion > 0 && (!reason || reason.length < 5)) return { status: 400, error: "Invalid career record" };
+
+  try {
+    return await inTransaction(pool, async db => {
+      let employeeId = suppliedId;
+      let employee = employeeId ? await employeeRow(db, employeeId, true) : null;
+      if (employeeId && !employee) return { status: 404, error: "Not found" };
+      let prior = employeeId ? await versionsWithData(db, employeeId, protection, true) : { rows: {}, records: {} };
+      const current = prior.rows[section];
+      if (versionOf(current) !== expectedVersion) return genericConflict;
+      if (section !== "civil") {
+        const civil = prior.records.civil;
+        if (!civil) return { status: 409, error: "Civil status is required" };
+        if (expectedCivilVersion !== versionOf(prior.rows.civil)) return genericConflict;
+        const validated = validateCareerRecord(section, data, { civilData: civil.data, internalCode: employee.internal_code, employeeId });
+        if (validated.fields.length) return { status: 400, error: "Invalid fields", fields: validated.fields };
+        const version = expectedVersion + 1;
+        await putRecord(db, { employeeId, section, version, data: validated.data, reason, userId, protection,
+          exists: Boolean(current) });
+        await appendAudit(db, { userId, action: expectedVersion ? "UPDATE" : "CREATE", entityType: "CAREER_RECORD",
+          entityId: employeeId, ip, description: `RH ${section} career record ${expectedVersion ? "updated" : "created"}`,
+          oldValues: expectedVersion ? { section, version: expectedVersion } : null,
+          newValues: { section, version } });
+        const { rows, records } = await versionsWithData(db, employeeId, protection);
+        return { status: expectedVersion ? 200 : 201, employee: employeeView(employee),
+          record: publicRecord(rows[section], protection, employeeId), links: links(employeeId, employee.internal_code, rows), records };
+      }
+
+      const validated = validateCareerRecord("civil", data, { internalCode: "pending" });
+      if (validated.fields.length) return { status: 400, error: "Invalid fields", fields: validated.fields };
+      const ninHmac = protection.blindIndex(validated.data.nin, "nin");
+      const socialHmac = protection.blindIndex(validated.data.socialSecurityNumber, "socialSecurityNumber");
+
+      if (employeeId && !current) {
+        const sameNames = employee.first_name.normalize("NFC").trim().toLocaleLowerCase() === validated.data.firstNameLatin.normalize("NFC").trim().toLocaleLowerCase() &&
+          employee.last_name.normalize("NFC").trim().toLocaleLowerCase() === validated.data.familyNameLatin.normalize("NFC").trim().toLocaleLowerCase();
+        const sameBirthDate = safeDate(employee.date_of_birth) === validated.data.birthDate;
+        if (!sameNames || !sameBirthDate) return { status: 409, error: "Career record identity conflict" };
+      }
+
+      let codeCounter = current?.code_counter ?? null;
+      if (employeeId && current && codeCounter === null) return { status: 409, error: "Career record conflict" };
+      if (!current) {
+        codeCounter = await nextCounter(db);
+        if (codeCounter === null) return { status: 409, error: "Internal code sequence exhausted" };
+      }
+      const code = generatedCode(codeCounter, validated.data);
+      if (!code) return { status: 400, error: "Invalid fields", fields: ["nin", "birthDate"] };
+
+      const previousInternalCode = employee?.internal_code ?? null;
+      if (!employeeId) {
+        const firstName = validated.data.firstNameLatin;
+        const lastName = validated.data.familyNameLatin;
+        const [created] = await db.execute(`INSERT INTO employees
+          (employee_number, internal_code, first_name, last_name, employment_status)
+          VALUES (?, ?, ?, ?, 'ACTIVE')`, [code, code, firstName, lastName]);
+        employeeId = Number(created.insertId);
+        employee = await employeeRow(db, employeeId, true);
+      } else {
+        const oldCode = employee.internal_code;
+        const newFirst = validated.data.firstNameLatin;
+        const newLast = validated.data.familyNameLatin;
+        const number = expectedVersion > 0 && employee.employee_number === oldCode ? code : employee.employee_number;
+        await db.execute(`UPDATE employees SET internal_code = ?, employee_number = ?, first_name = ?, last_name = ?
+          WHERE employee_id = ?`, [code, number, newFirst, newLast, employeeId]);
+        await employeeRow(db, employeeId, true);
+        employee = { ...employee, internal_code: code, employee_number: number, first_name: newFirst, last_name: newLast };
+      }
+      const version = expectedVersion + 1;
+      const civilData = { ...validated.data, internalCode: code };
+      await putRecord(db, { employeeId, section, version, data: civilData, reason, userId, protection,
+        exists: Boolean(current), ninHmac, socialHmac, codeCounter });
+      await appendAudit(db, { userId, action: expectedVersion ? "UPDATE" : "CREATE", entityType: "CAREER_RECORD",
+        entityId: employeeId, ip, description: `RH civil career record ${expectedVersion ? "updated" : "created"}`,
+        oldValues: expectedVersion ? { section, version: expectedVersion, internalCode: previousInternalCode } : null,
+        newValues: { section, version, internalCode: code } });
+      const { rows, records } = await versionsWithData(db, employeeId, protection);
+      return { status: expectedVersion ? 200 : 201, employee: employeeView(employee),
+        record: publicRecord(rows[section], protection, employeeId), links: links(employeeId, employee.internal_code, rows), records };
+    });
+  } catch (error) {
+    if (["ER_DUP_ENTRY", "ER_LOCK_DEADLOCK", "ER_LOCK_WAIT_TIMEOUT"].includes(error?.code)) return genericConflict;
+    throw error;
+  }
+}
+
+export async function getCareerRecordHistory(pool, { employeeId, userId, ip, page = 1 }, protection) {
+  if (!Number.isSafeInteger(employeeId) || employeeId < 1) return { status: 404, error: "Not found" };
+  if (!Number.isSafeInteger(page) || page < 1 || page > 100000) return { status: 400, error: "Invalid history page" };
+  return inTransaction(pool, async db => {
+    const employee = await employeeRow(db, employeeId);
+    if (!employee) return { status: 404, error: "Not found" };
+    const [countRows] = await db.execute("SELECT COUNT(*) AS total FROM employee_career_record_revisions WHERE employee_id = ?", [employeeId]);
+    const pageSize = 100;
+    const offset = (page - 1) * pageSize;
+    const [rows] = await db.execute(`SELECT section, version, encrypted_payload, encrypted_reason, actor_user_id, created_at
+      FROM employee_career_record_revisions WHERE employee_id = ? ORDER BY created_at DESC, section, version DESC
+      LIMIT ${pageSize} OFFSET ${offset}`, [employeeId]);
+    const history = rows.map(row => {
+      const context = contextFor(employeeId, row.section, row.version);
+      const reason = row.encrypted_reason ? protection.decrypt(row.encrypted_reason, { ...context, purpose: "reason" })?.reason || null : null;
+      return { section: row.section, version: Number(row.version), data: protection.decrypt(row.encrypted_payload, context),
+        reason, updatedBy: row.actor_user_id === null ? null : Number(row.actor_user_id),
+        updatedAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at };
+    });
+    await auditRead(db, { userId, ip, entityType: "CAREER_RECORD_HISTORY", employeeId,
+      description: "RH career record history read", details: { revisions: history.length } });
+    return { status: 200, history, page, pageSize, total: Number(countRows[0].total) };
+  });
+}

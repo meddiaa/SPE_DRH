@@ -83,7 +83,7 @@ async function demoPdf({ reference, employeeName, employeeNumber, typeName }) {
   const finished = new Promise((resolve, reject) => { doc.on("end", () => resolve(Buffer.concat(chunks))); doc.on("error", reject); });
   doc.rect(0, 0, 595, 842).fill("#ffffff");
   doc.fillColor("#174f79").fontSize(17).text("République algérienne démocratique et populaire", { align: "center" });
-  doc.fontSize(13).text("Ministère des Hydrocarbures et des Mines", { align: "center" });
+  doc.fontSize(13).text("Ministère des Hydrocarbures", { align: "center" });
   doc.moveDown(3).fillColor("#ab2020").fontSize(20).text("DOCUMENT DE DÉMONSTRATION", { align: "center" });
   doc.fontSize(14).text("SANS VALEUR OFFICIELLE", { align: "center" });
   doc.moveDown(3).fillColor("#222222").fontSize(13);

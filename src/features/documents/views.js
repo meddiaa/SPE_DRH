@@ -1,6 +1,6 @@
 import { t } from "../../shared/i18n.js";
 import { requestRef } from "../../demo/data.js";
-import { h, documentTypeLabel, personFor, button, pageHeading, card, pill, format, detailGrid } from "../../ui/components.js";
+import { h, documentTypeLabel, personFor, button, pageHeading, card, pill, format, detailGrid, statusGuidance } from "../../ui/components.js";
 import { myRequests } from "../employee/views.js";
 import { hasPermission } from "../../app/access.js";
 
@@ -22,7 +22,7 @@ export function requestDetail(s) {
     r.status === "issued" && hasPermission(s, "documents.view_own") ? `<div class="button-row">${button(t(s.lang, "download"), "download", "primary", `data-id="${r.id}"`)}</div>` : "";
   return `<div class="breadcrumbs"><button type="button" data-action="${backAction}">${t(s.lang, backAction === "requests" ? "requests" : "myRequests")}</button><span>›</span>${requestRef(r.id)}</div>` +
     pageHeading(t(s.lang, "requestDetail"), pill(r.status, s.lang)) +
-    `<div class="layout-two">${card(`<h2 class="section-title">${t(s.lang, "requestInfo")}</h2>${detailGrid(labels)}${actions}`)}${card(`<h2 class="section-title">${t(s.lang, "progress")}</h2>${timeline}`)}</div>`;
+    `<div class="layout-two">${card(`<h2 class="section-title">${t(s.lang, "requestInfo")}</h2>${s.role === "employee" ? statusGuidance(s, r.status) : ""}${detailGrid(labels)}${actions}`)}${card(`<h2 class="section-title">${t(s.lang, "progress")}</h2>${timeline}`)}</div>`;
 }
 
 function processingPanel(s, r) {

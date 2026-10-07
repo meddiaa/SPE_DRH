@@ -1,0 +1,338 @@
+// Optional real-browser check: node tests/ui/civil-status.browser.mjs
+// Uses Chrome and Node's built-in CDP/WebSocket support; no database is touched.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { createPresentationServer } from "../../server/presentation.mjs";
+
+const chromePath = process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe";
+const profile = await mkdtemp(join(tmpdir(), "drh-civil-browser-"));
+const server = await createPresentationServer();
+const progress = step => { if (process.env.BROWSER_TEST_DEBUG) console.log(step); };
+let chrome;
+let socket;
+try {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  chrome = spawn(chromePath, ["--headless=new", "--disable-gpu", "--no-first-run",
+    "--no-default-browser-check", "--disable-background-networking", "--disable-component-update",
+    "--disable-sync", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"],
+  { stdio: process.env.BROWSER_TEST_DEBUG ? ["ignore", "ignore", "inherit"] : "ignore", windowsHide: true });
+  let spawnError;
+  chrome.on("error", error => { spawnError = error; });
+  let debugPort;
+  for (let attempt = 0; attempt < 100 && !debugPort; attempt += 1) {
+    if (spawnError) throw spawnError;
+    try { debugPort = Number((await readFile(join(profile, "DevToolsActivePort"), "utf8")).split("\n")[0]); }
+    catch { await delay(100); }
+  }
+  assert.ok(debugPort, "Chrome must start its debugger");
+  progress("Chrome debugger ready");
+  const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`, { signal: AbortSignal.timeout(5000) })).json();
+  socket = new WebSocket(targets.find(target => target.type === "page").webSocketDebuggerUrl);
+  await once(socket, "open");
+  progress("CDP connected");
+  let nextId = 0;
+  const pending = new Map();
+  const exceptions = [];
+  const apiCalls = [];
+  socket.addEventListener("message", event => {
+    const message = JSON.parse(event.data);
+    progress(message.method || `CDP reply ${message.id}`);
+    if (message.method === "Runtime.exceptionThrown") exceptions.push(message.params.exceptionDetails.text);
+    if (message.method === "Network.requestWillBeSent" && /\/api\//u.test(message.params.request.url)) apiCalls.push(message.params.request.url);
+    const waiting = pending.get(message.id);
+    if (waiting) {
+      pending.delete(message.id);
+      clearTimeout(waiting.timeout);
+      if (message.error) waiting.reject(new Error(message.error.message));
+      else waiting.resolve(message.result);
+    }
+  });
+  function send(method, params = {}) {
+    const id = ++nextId;
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => { pending.delete(id); reject(new Error(`CDP timed out: ${method}`)); }, 10000);
+      pending.set(id, { resolve, reject, timeout });
+      socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  async function evaluate(expression) {
+    const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    assert.ok(!result.exceptionDetails, "Browser expression must execute without errors");
+    return result.result.value;
+  }
+  const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  await send("Runtime.enable");
+  await send("Network.enable");
+  await send("Page.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/#hr` });
+  progress("Presentation opened");
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (await evaluate('!!document.querySelector("[data-action=toggle-career-menu]")')) break;
+    await delay(50);
+  }
+  for (const role of ["employee", "admin", "hr"]) {
+    await evaluate(`document.querySelector("#presentation-role").value = "${role}"; document.querySelector("#presentation-role").dispatchEvent(new Event("change", { bubbles: true }))`);
+    for (const lang of ["fr", "en", "ar"]) {
+      await click(`[data-action="language"][data-lang="${lang}"]`);
+      await evaluate('document.fonts.ready.then(() => true)');
+      assert.equal(await evaluate('parseFloat(getComputedStyle(document.querySelector(".brand__title")).fontSize)'), 36);
+      assert.equal(await evaluate('document.querySelector("header").getBoundingClientRect().height >= 200'), true);
+      assert.equal(await evaluate('document.querySelector(".brand__flag").getBoundingClientRect().width'), 108);
+      assert.equal(await evaluate('Math.abs((document.querySelector(".brand__copy").getBoundingClientRect().left + document.querySelector(".brand__copy").getBoundingClientRect().right) / 2 - document.documentElement.clientWidth / 2) < 2'), true,
+        "The ministry title stays centered independently of language/account controls");
+      assert.equal(await evaluate('getComputedStyle(document.body).fontFamily.startsWith("Arial")'), lang !== "ar");
+      if (lang === "ar") {
+        assert.equal(await evaluate('Array.from(document.fonts).filter(font => font.family === "Noto Sans Arabic").every(font => font.status === "loaded")'), true,
+          "Both local Arabic font weights must load successfully");
+      }
+      for (const width of [390, 320]) {
+        await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: true });
+        assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `${role}/${lang} header and content must fit ${width}px`);
+        assert.equal(await evaluate('parseFloat(getComputedStyle(document.querySelector(".brand__title")).fontSize)'), 24);
+      }
+      await send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
+    }
+  }
+  await click('[data-action="language"][data-lang="fr"]');
+  const headerScreenshot = await send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: 1366, height: 260, scale: 1 } });
+  await writeFile(join(tmpdir(), "drh-institutional-header-fr.png"), Buffer.from(headerScreenshot.data, "base64"));
+  await click('[data-action="toggle-career-menu"]');
+  progress("Submenu opened");
+  assert.equal(await evaluate('document.querySelector("#career-submenu").hidden'), false);
+  await click('[data-page="careerCivilStatus"]');
+  assert.equal(await evaluate('!!document.querySelector("#career-search-form")'), true);
+  assert.equal(await evaluate('document.querySelectorAll("#career-results thead th").length'), 27, "Civil list includes 24 workbook columns plus directory name, matricule and action");
+  assert.equal(await evaluate('!!document.querySelector("#civil-status-form")'), false);
+  await click('[data-action="career-new-record"]');
+  progress("Civil form opened");
+  assert.equal(await evaluate('getComputedStyle(document.querySelector(".stepper.stepper--career")).gridTemplateColumns.split(" ").length'), 5, "Desktop progress must show five columns");
+  assert.equal(await evaluate('document.querySelectorAll("#civil-status-form [required]").length'), 5);
+  await evaluate('document.querySelector("#civil-status-form").requestSubmit()');
+  assert.equal(await evaluate('!!document.querySelector(".form-error")'), true);
+  await evaluate(`for (const field of document.querySelectorAll("#civil-status-form [required]")) {
+    field.value = field.name === "nin" ? "000000000091230000" : field.name.endsWith("Ar") ? "أمين" : field.tagName === "SELECT" ? field.options[1].value : field.type === "date" ? "1990-01-01" : field.type === "number" ? "0" : "Synthetic example";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  }`);
+  for (const lang of ["fr", "en", "ar"]) {
+    await click(`[data-action="language"][data-lang="${lang}"]`);
+    await evaluate(`for (const [name, value] of [["firstNameAr", "Wrong script"], ["firstNameLatin", "أمين"], ["nin", "00000000009123000A"]]) {
+      const field = document.querySelector("#civil-status-" + name);
+      field.value = value; field.dispatchEvent(new Event("input", { bubbles: true }));
+    }`);
+    await evaluate('document.querySelector("#civil-status-form").requestSubmit()');
+    assert.equal(await evaluate('document.querySelectorAll("#civil-status-form [aria-invalid=true]").length'), 3,
+      "Wrong-script names and a nonnumeric NIN must identify each invalid field");
+    assert.equal(await evaluate('!!document.querySelector("#civil-status-firstNameAr")'), true, "Invalid identity must block Next");
+    const message = { fr: "Vérifiez ce champ.", en: "Please verify this field.", ar: "يرجى التحقق من هذا الحقل." }[lang];
+    assert.equal(await evaluate(`document.querySelector("#civil-status-nin-error").textContent`), message);
+    await evaluate(`for (const [name, value] of [["firstNameAr", "أمين"], ["firstNameLatin", "Synthetic example"], ["nin", "000000000091230000"]]) {
+      const field = document.querySelector("#civil-status-" + name); field.focus();
+      field.value = value; field.dispatchEvent(new Event("input", { bubbles: true }));
+      if (document.activeElement !== field) throw new Error("Correcting a field must preserve focus");
+    }`);
+    assert.equal(await evaluate('document.querySelectorAll("#civil-status-form [aria-invalid=true]").length'), 0);
+    assert.equal(await evaluate('document.querySelector("#civil-status-nin-error").hidden'), true, "Corrected fields clear their messages immediately");
+  }
+  await click('[data-action="language"][data-lang="en"]');
+  assert.equal(await evaluate('document.querySelector("#civil-status-firstNameAr").value'), "أمين");
+  await evaluate('document.querySelector("#civil-status-form").requestSubmit()');
+  assert.equal(await evaluate('!!document.querySelector("#civil-status-birthDate")'), true);
+  assert.equal(await evaluate('!!document.querySelector("#civil-status-birthActNumber-calculation")'), false, "NIN extraction details must not be shown");
+  await click('[data-action="civil-status-back"]');
+  assert.equal(await evaluate('document.querySelector("#civil-status-firstNameAr").value'), "أمين");
+  await evaluate('document.querySelector("#civil-status-form").requestSubmit()');
+  for (const [groupIndex, count] of [6, 6, 3, 3].entries()) {
+    assert.equal(await evaluate('document.querySelectorAll("#civil-status-form [required]").length'), count);
+    await evaluate(`for (const field of document.querySelectorAll("#civil-status-form [required]")) {
+      field.value = field.name.endsWith("Ar") ? "أمين" : field.name === "socialSecurityNumber" ? "90000000000001" : field.name === "phone" ? "0500000001" : field.tagName === "SELECT" ? field.options[1].value : field.type === "date" ? "1990-01-01" : field.type === "number" ? "0" : "Synthetic example";
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }`);
+    if (groupIndex === 3) {
+      for (const lang of ["fr", "en", "ar"]) {
+        await click(`[data-action="language"][data-lang="${lang}"]`);
+        await evaluate(`{ const field = document.querySelector("#civil-status-socialSecurityNumber");
+          field.value = "75000000000001"; field.dispatchEvent(new Event("input", { bubbles: true })); }`);
+        await evaluate(`{ const field = document.querySelector("#civil-status-phone");
+          field.value = "0400000001"; field.dispatchEvent(new Event("input", { bubbles: true })); }`);
+        await evaluate('document.querySelector("#civil-status-form").requestSubmit()');
+        assert.equal(await evaluate('document.querySelector("#civil-status-socialSecurityNumber").getAttribute("aria-invalid")'), "true",
+          "An incorrect birth-year prefix must block review");
+        assert.equal(await evaluate('!!document.querySelector("[data-action=civil-status-edit]")'), false);
+        assert.equal(await evaluate('document.querySelector("#civil-status-phone").getAttribute("aria-invalid")'), "true", "An incorrect phone prefix must block review");
+        await evaluate(`{ const field = document.querySelector("#civil-status-socialSecurityNumber");
+          field.value = "90000000000001"; field.dispatchEvent(new Event("input", { bubbles: true })); }`);
+        await evaluate(`{ const field = document.querySelector("#civil-status-phone");
+          field.value = "0600000001"; field.dispatchEvent(new Event("input", { bubbles: true })); }`);
+        assert.equal(await evaluate('document.querySelector("#civil-status-phone-error").hidden'), true);
+      }
+    }
+    await evaluate('document.querySelector("#civil-status-form").requestSubmit()');
+  }
+  assert.equal(await evaluate('!!document.querySelector("[data-action=civil-status-edit]")'), true);
+  assert.equal(await evaluate('document.querySelectorAll(".detail-grid .detail-item").length'), 25);
+  assert.equal(await evaluate('document.querySelector("main").textContent.includes("000004909123")'), true, "New code preview uses NIN digits 11–14 and the synthetic six/two/four digit rule");
+  await click('[data-action="civil-status-edit"]');
+  await click('[data-action="language"][data-lang="ar"]');
+  progress("Review and language checks complete");
+  assert.equal(await evaluate('document.documentElement.dir'), "rtl");
+  assert.equal(await evaluate('document.querySelector("#workspace-sidebar").getBoundingClientRect().right > document.querySelector("main").getBoundingClientRect().right'), true);
+  const screenshot = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true });
+  const screenshotPath = join(tmpdir(), "drh-civil-status-arabic.png");
+  await writeFile(screenshotPath, Buffer.from(screenshot.data, "base64"));
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, "Mobile form must not overflow horizontally");
+  await click('[data-action="civil-status-close"]');
+  await click('[data-action="menu"]');
+  await click('[data-page="careerCivilStatus"]');
+  await click('[data-action="career-new-record"]');
+  assert.equal(await evaluate('document.querySelector("#civil-status-firstNameAr").value'), "", "Closing clears the draft");
+  await click('[data-action="civil-status-close"]');
+  await send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
+  assert.equal(await evaluate('!!document.querySelector("#career-search-form")'), true, "HR opens the career registry first");
+  const administrativeCases = [
+    { page: "careerInitialSituation", steps: 3, firstRequired: 0, totalFields: 21 },
+    { page: "careerCurrentSituation", steps: 5, firstRequired: 0, totalFields: 39 }
+  ];
+  for (const [caseIndex, formCase] of administrativeCases.entries()) {
+    if (caseIndex === 1) {
+      await click('[data-action="career-open"][data-employee-id="9001"]');
+      assert.equal(await evaluate('!!document.querySelector("[data-action=career-back]")'), true, "The selected employee dossier must open");
+    }
+    await click(`[data-page="${formCase.page}"]`);
+    assert.equal(await evaluate('!!document.querySelector("#career-search-form")'), true);
+    assert.equal(await evaluate('document.querySelectorAll("#career-results thead th").length'), caseIndex === 0 ? 26 : 44,
+      "Initial/current lists match their own 23/41-column workbook schemas");
+    await click('[data-action="career-new-record"]');
+    assert.equal(await evaluate('document.querySelectorAll("#administrative-status-form [required]").length'), formCase.firstRequired,
+      "Linked identity fields cannot require manual re-entry");
+    assert.equal(await evaluate('Array.from(document.querySelectorAll("#administrative-status-form input")).every(field => field.readOnly)'), true,
+      "The identity step is read-only");
+    assert.equal(await evaluate('getComputedStyle(document.querySelector(".stepper.stepper--career")).gridTemplateColumns.split(" ").length'), formCase.steps,
+      "Administrative progress columns must match the workbook group count");
+    if (caseIndex === 1) {
+      assert.equal(await evaluate('document.querySelector("#administrative-status-internalCode").value'), "", "New forms never reuse a different employee's identifier");
+      await evaluate(`const code = document.querySelector("#administrative-status-internalCode"); code.value = "FORGED-CODE"; code.dispatchEvent(new Event("input", { bubbles: true }));`);
+    }
+    await evaluate('document.querySelector("#administrative-status-form").requestSubmit()');
+    assert.equal(await evaluate('document.querySelectorAll("#administrative-status-form [required]").length > 0'), true,
+      "Confirming linked identity advances to the editable group");
+    await evaluate('document.querySelector("#administrative-status-form").requestSubmit()');
+    assert.equal(await evaluate('!!document.querySelector(".form-error")'), true, "The active group must validate before advancing");
+    await click('[data-action="administrative-status-back"]');
+    if (caseIndex === 1) {
+      assert.equal(await evaluate('document.querySelector("#administrative-status-internalCode").value'), "", "A readonly code cannot be changed by input events");
+    }
+    for (let step = 1; step <= formCase.steps; step += 1) {
+      const required = await evaluate('document.querySelectorAll("#administrative-status-form [required]").length');
+      if (step === 1) assert.equal(required, formCase.firstRequired);
+      await evaluate(`for (const field of document.querySelectorAll("#administrative-status-form [required]")) {
+        field.value = field.name === "seniorPositionLevel" ? "3" : field.tagName === "SELECT" ? field.options[1].value : field.type === "date" ? "2020-01-01" : field.type === "number" ? "0" : "Synthetic example";
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      }`);
+      if (caseIndex === 1 && step === 3) {
+        assert.equal(await evaluate('document.querySelector("#administrative-status-gradeCategory").value'), "16", "Changing the grade updates the readonly category immediately");
+        assert.equal(await evaluate('document.querySelector("#administrative-status-gradeIndex").value'), "913", "Changing the step updates the readonly index immediately");
+      }
+      if (caseIndex === 1 && step === 4) {
+        assert.equal(await evaluate('document.querySelector("#administrative-status-indexAllowance").value'), "135", "Changing the level updates the readonly allowance immediately");
+      }
+      if (step === formCase.steps) {
+        const categoryField = caseIndex === 0 ? "category" : "seniorFunctionCategory";
+        const readCategory = `document.querySelector("#administrative-status-${categoryField}").value`;
+        const readIndex = 'document.querySelector("#administrative-status-seniorFunctionIndex").value';
+        assert.equal(await evaluate(readCategory), "و/1", "The function category fills immediately in both forms");
+        assert.equal(await evaluate(readIndex), "5389");
+        await evaluate(`{ const fn = document.querySelector("#administrative-status-seniorFunction");
+          fn.value = "الامين العام للمجلس الإسلامي الأعلى"; fn.dispatchEvent(new Event("input", { bubbles: true }));
+          const seniority = document.querySelector("#administrative-status-seniorFunctionSeniority");
+          seniority.value = seniority.options[2].value; seniority.dispatchEvent(new Event("input", { bubbles: true })); }`);
+        assert.equal(await evaluate(readCategory), "هـ/1", "Tatweel spelling must not break category lookup");
+        assert.equal(await evaluate(readIndex), "5272", "Changing seniority recalculates the index");
+        await evaluate(`{ const fn = document.querySelector("#administrative-status-seniorFunction");
+          fn.value = "مدير جامعة"; fn.dispatchEvent(new Event("input", { bubbles: true })); }`);
+        assert.equal(await evaluate(readCategory), "ج/2");
+        assert.equal(await evaluate(readIndex), "4694", "The workbook's missing slash must not break index lookup");
+        await evaluate(`{ const fn = document.querySelector("#administrative-status-seniorFunction");
+          fn.value = ""; fn.dispatchEvent(new Event("input", { bubbles: true })); }`);
+        assert.equal(await evaluate(readCategory), "");
+        assert.equal(await evaluate(readIndex), "", "Clearing a function clears stale computed values");
+        await evaluate(`{ const fn = document.querySelector("#administrative-status-seniorFunction");
+          fn.value = fn.options[1].value; fn.dispatchEvent(new Event("input", { bubbles: true })); }`);
+      }
+      await evaluate('document.querySelector("#administrative-status-form").requestSubmit()');
+      if (step === 1 && formCase.steps > 1) {
+        await click('[data-action="administrative-status-back"]');
+        assert.equal(await evaluate('Array.from(document.querySelectorAll("#administrative-status-form [required]")).every(field => field.value !== "")'), true,
+          "Back retains the completed identity draft");
+        await evaluate('document.querySelector("#administrative-status-form").requestSubmit()');
+      }
+    }
+    assert.equal(await evaluate('!!document.querySelector("[data-action=administrative-status-edit][data-step]")'), true);
+    assert.equal(await evaluate('document.querySelectorAll(".detail-grid .detail-item").length'), formCase.totalFields,
+      "Review includes every workbook field group");
+    await click('[data-action="administrative-status-edit"][data-step="1"]');
+    assert.equal(await evaluate('Array.from(document.querySelectorAll("#administrative-status-form [required]")).every(field => field.value !== "")'), true,
+      "Review can return to a selected step with the draft intact");
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, "Administrative forms must fit mobile width");
+    await click('[data-action="administrative-status-close"]');
+    await send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
+  }
+  await evaluate('const switcher = document.querySelector("#presentation-role"); switcher.value = "employee"; switcher.dispatchEvent(new Event("change", { bubbles: true }))');
+  assert.equal(await evaluate('!!document.querySelector("#administrative-status-form")'), false);
+  await evaluate('document.querySelector("#presentation-role").value = "hr"; document.querySelector("#presentation-role").dispatchEvent(new Event("change", { bubbles: true }))');
+  await click('[data-action="toggle-career-menu"]');
+  await click('[data-page="careerCurrentSituation"]');
+  await click('[data-action="career-new-record"]');
+  assert.equal(await evaluate('Array.from(document.querySelectorAll("#administrative-status-form [required]")).every(field => field.value === "")'), true, "Role switches erase administrative drafts");
+  await click('[data-action="administrative-status-close"]');
+  for (const [page, count, prefix] of [["careerCivilStatus", 5, "civil-status"], ["careerInitialSituation", 3, "administrative-status"], ["careerCurrentSituation", 5, "administrative-status"]]) {
+    await click(`[data-page="${page}"]`);
+    await click('[data-action="career-new-record"]');
+    await click('[data-action="career-toggle-inspection"]');
+    for (let step = count; step >= 1; step -= 1) {
+      await click(`[data-action="career-inspect-step"][data-step="${step}"]`);
+      assert.equal(await evaluate('!!document.querySelector(".form-error")'), false);
+      assert.equal(await evaluate('document.querySelectorAll(".stepper .is-complete").length'), 0);
+    }
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, "Inspection progress fits mobile width");
+    await send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
+    await click(`[data-action="career-inspect-step"][data-step="${count}"]`);
+    await evaluate(`document.querySelector("#${prefix}-form").requestSubmit()`);
+    assert.equal(await evaluate('!!document.querySelector("[data-action=career-inspect-step]")'), true, "An invalid form keeps inspection navigation available");
+    assert.equal(await evaluate('!!document.querySelector(".form-error")'), true, "Inspection cannot bypass Next or review validation");
+    await click('[data-action="career-toggle-inspection"]');
+    await evaluate(`document.querySelector("#${prefix}-form").requestSubmit()`);
+    if (prefix === "administrative-status") {
+      assert.equal(await evaluate('document.querySelectorAll("#administrative-status-form [required]").length > 0'), true,
+        "Read-only identity advances to the first editable group after inspection ends");
+      await evaluate('document.querySelector("#administrative-status-form").requestSubmit()');
+    }
+    assert.equal(await evaluate('!!document.querySelector(".form-error")'), true, "Disabling inspection restores required validation");
+    await click(`[data-action="${prefix}-close"]`);
+  }
+  assert.deepEqual(exceptions, []);
+  assert.deepEqual(apiCalls, [], "The presentation form must not send personal drafts to an API");
+  console.log(`Browser check passed: civil field validation and generic errors in FR/EN/AR, five civil steps and three/five administrative steps, full review/edit, RTL/mobile, draft cleanup, no API writes. Screenshot: ${screenshotPath}`);
+} finally {
+  socket?.close();
+  if (chrome?.pid && chrome.exitCode === null && chrome.signalCode === null) {
+    const exited = once(chrome, "exit");
+    chrome.kill();
+    await exited;
+  }
+  if (server.listening) await new Promise(resolve => server.close(resolve));
+  // Only the unique temporary Chrome profile created above is removed.
+  const childPath = relative(resolve(tmpdir()), resolve(profile));
+  assert.ok(childPath && !isAbsolute(childPath) && !childPath.startsWith(`..${sep}`) &&
+    childPath !== ".." && childPath.startsWith("drh-civil-browser-"), "Cleanup must stay inside the temporary directory");
+  await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}

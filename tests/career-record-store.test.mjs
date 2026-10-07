@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { saveCareerRecord } from "../server/db/career-records.mjs";
+import { civilStatusFields } from "../src/features/hr/civil-status-fields.js";
+
+const civilData = () => Object.fromEntries(civilStatusFields.filter(field => !field.readonly).map(field => [field.name,
+  field.options?.[0].value ?? (field.name.endsWith("Ar") ? "أمين" : field.name.endsWith("Latin") ? "Amine" :
+    field.name === "nin" ? "000000000091230000" : field.name === "socialSecurityNumber" ? "75000000000001" :
+      field.name === "phone" ? "0500000001" : field.type === "date" ? "1975-01-01" : field.type === "number" ? 0 : "Synthetic example")]));
+
+function protectionStub() {
+  return {
+    encrypt(data) { return JSON.stringify(data); },
+    decrypt(value) { return JSON.parse(value); },
+    blindIndex(value, purpose) { return Buffer.from(`${purpose}:${value}`.padEnd(32, "x").slice(0, 32)); }
+  };
+}
+
+test("career record creation rolls back employee, sequence, and payload when revision insert fails", async () => {
+  const operations = [];
+  const inserts = [];
+  const connection = {
+    async beginTransaction() { operations.push("begin"); },
+    async execute(sql, params = []) {
+      operations.push(sql.split(/\s+/u).slice(0, 4).join(" "));
+      if (sql.startsWith("INSERT INTO employees")) inserts.push(params);
+      if (sql.startsWith("SELECT GREATEST(last_counter")) return [[{ last_counter: 27 }], []];
+      if (sql.startsWith("INSERT INTO employees")) return [{ insertId: 81 }, []];
+      if (sql.startsWith("SELECT employee_id")) return [[{ employee_id: 81, employee_number: "000028759123",
+        internal_code: "000028759123", first_name: "Amine", last_name: "Amine", employment_status: "ACTIVE" }], []];
+      if (sql.startsWith("INSERT INTO employee_career_record_revisions")) throw new Error("forced revision failure");
+      return [{ affectedRows: 1 }, []];
+    },
+    async commit() { operations.push("commit"); },
+    async rollback() { operations.push("rollback"); },
+    release() { operations.push("release"); }
+  };
+  const pool = { async getConnection() { return connection; } };
+
+  await assert.rejects(saveCareerRecord(pool, { section: "civil", employeeId: null, data: civilData(),
+    expectedVersion: 0, userId: 42, ip: "127.0.0.1" }, protectionStub()), /forced revision failure/u);
+  assert.equal(operations[0], "begin");
+  assert.equal(operations.at(-2), "rollback");
+  assert.equal(operations.at(-1), "release");
+  assert.equal(operations.includes("commit"), false);
+  assert.ok(operations.some(value => value.startsWith("INSERT INTO employees")));
+  assert.ok(operations.some(value => value.startsWith("UPDATE employee_internal_code_sequence")));
+  assert.deepEqual(inserts[0].slice(0, 2), ["000028759123", "000028759123"]);
+});
+
+test("attaching civil status to an imported employee checks identity before reserving a code", async () => {
+  const operations = [];
+  const connection = {
+    async beginTransaction() { operations.push("begin"); },
+    async execute(sql) {
+      operations.push(sql);
+      if (sql.startsWith("SELECT employee_id, employee_number")) return [[{ employee_id: 12, employee_number: "OFFICIAL-12",
+        internal_code: "LEGACY-12", first_name: "Amine", last_name: "Amine", employment_status: "ACTIVE",
+        date_of_birth: new Date("1975-01-02T00:00:00.000Z") }], []];
+      if (sql.startsWith("SELECT section, version")) return [[], []];
+      throw new Error(`Unexpected query: ${sql}`);
+    },
+    async commit() { operations.push("commit"); },
+    async rollback() { operations.push("rollback"); },
+    release() { operations.push("release"); }
+  };
+  const pool = { async getConnection() { return connection; } };
+  const result = await saveCareerRecord(pool, { section: "civil", employeeId: 12, data: civilData(),
+    expectedVersion: 0, userId: 42, ip: "127.0.0.1" }, protectionStub());
+
+  assert.equal(result.status, 409);
+  assert.match(result.error, /identity conflict/u);
+  assert.deepEqual(operations.slice(-2), ["commit", "release"]);
+  assert.equal(operations.some(sql => sql.startsWith("SELECT last_counter")), false);
+  assert.equal(operations.some(sql => /^(?:INSERT|UPDATE) /u.test(sql)), false);
+});

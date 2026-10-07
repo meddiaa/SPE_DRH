@@ -1,0 +1,94 @@
+import { t } from "../shared/i18n.js";
+import { canPage } from "../app/access.js";
+import { h } from "./components.js";
+import { icon } from "./icons.js";
+
+// One navigation definition for all workspaces. Permissions still come from the session.
+const groups = {
+  employee: [
+    { items: [["dashboard", "home", "home"]] },
+    { label: "makeRequest", items: [["newRequest", "requestDocument", "document"], ["leaveRequest", "leaveRequest", "calendar"]] },
+    { label: "trackRequests", items: [["myRequests", "documentRequests", "history"], ["myLeaves", "leaveRequests", "calendar"]] },
+    { items: [["myDocuments", "issuedDocuments", "document"], ["help", "help", "help"]] }
+  ],
+  hr: [
+    { items: [["dashboard", "dashboard", "home"]] },
+    { label: "processRequests", items: [["requests", "requests", "document"], ["leave", "leave", "calendar"], ["documents", "documents", "document"]] },
+    { label: "managePersonnel", items: [["employees", "employees", "users"], ["careers", "careers", "career"], ["payroll", "payroll", "payroll"]] },
+    { items: [["history", "history", "history"], ["help", "help", "help"]] }
+  ],
+  admin: [
+    { items: [["dashboard", "dashboard", "home"]] },
+    { label: "manageAccess", items: [["accountRequests", "accountRequests", "users"], ["users", "users", "user"]] },
+    { label: "manageServices", items: [["documentCatalog", "documentCatalog", "document"], ["leaveTypes", "leaveTypes", "calendar"]] },
+    { items: [["history", "history", "history"], ["help", "help", "help"]] }
+  ]
+};
+
+function currentPage(s) {
+  if (s.page === "detail") return s.role === "employee" ? "myRequests" : "requests";
+  if (s.page === "leaveDetail") return s.role === "employee" ? "myLeaves" : "leave";
+  if (s.page === "accountRequestDetail") return "accountRequests";
+  return s.page;
+}
+
+const careerPages = ["careers", "careerCivilStatus", "careerInitialSituation", "careerCurrentSituation"];
+const careerItems = [
+  ["careerCivilStatus", "careerCivilStatus"],
+  ["careerInitialSituation", "careerInitialSituation"],
+  ["careerCurrentSituation", "careerCurrentSituation"]
+];
+
+function employeeNavigationCounts(s) {
+  if (s.role !== "employee") return {};
+  const documents = s.documentRequestsLoading || s.documentRequestsError ? [] :
+    s.requests.filter(request => request.employee === "self");
+  return {
+    myRequests: !s.documentRequestsLoading && !s.documentRequestsError ?
+      [documents.filter(request => ["submitted", "in_progress", "approved"].includes(request.status)).length, "documentsPending"] : null,
+    myLeaves: !s.leaveRequestsLoading && !s.leaveRequestsError ?
+      [s.employeeLeaveRequests.filter(request => request.status === "submitted").length, "leavesPending"] : null,
+    myDocuments: !s.documentRequestsLoading && !s.documentRequestsError ?
+      [documents.filter(request => request.status === "issued").length, "documentsReady"] : null
+  };
+}
+
+export function navigation(s) {
+  if (!s.signedIn) return "";
+  const active = currentPage(s);
+  const visible = (groups[s.role] || []).map(group => ({ ...group, items: group.items.filter(([page]) => canPage(s, page)) }))
+    .filter(group => group.items.length);
+  const sectionLabel = visible.flatMap(group => group.items).find(([page]) => page === active)?.[1] || "profile";
+  const mobileSectionLabel = careerPages.includes(active) ?
+    (active === "careers" ? "careers" : active) : sectionLabel;
+  const title = t(s.lang, s.role === "employee" ? "personalWorkspace" : s.role === "hr" ? "hrWorkspace" : "adminWorkspace");
+  const counts = employeeNavigationCounts(s);
+  const badge = page => {
+    const [count, label] = counts[page] || [];
+    return count > 0 ? `<span class="nav-link__badge" aria-label="${h(`${count} ${t(s.lang, label)}`)}">${count}</span>` : "";
+  };
+  return `<div class="mobile-menu-bar"><button type="button" id="workspace-menu-toggle" class="nav-toggle" data-action="menu" aria-controls="workspace-sidebar" aria-expanded="${s.menuOpen}">${icon("menu")}<span>${t(s.lang, "menu")}</span><span class="nav-toggle__current">${t(s.lang, mobileSectionLabel)}</span></button></div>
+    <aside id="workspace-sidebar" class="sidebar${s.menuOpen ? " is-open" : ""}">
+      <div class="sidebar__identity"><span class="sidebar__eyebrow">${title}</span><strong><bdi>${h(s.user?.displayName || s.user?.username)}</bdi></strong></div>
+      <nav aria-label="${t(s.lang, "menu")}">${visible.map((group, index) => `<div class="nav-group"${group.label ? ` role="group" aria-labelledby="nav-group-${index}"` : ""}>
+        ${group.label ? `<h2 id="nav-group-${index}" class="nav-group__title">${t(s.lang, group.label)}</h2>` : ""}
+        ${group.items.map(([page, label, pictogram]) => page === "careers" ? (() => {
+          const open = !!s.careerMenuOpen;
+          const inCareerSection = careerPages.includes(active);
+          return `<button type="button" class="nav-link${inCareerSection ? " is-section-active" : ""}" data-action="toggle-career-menu" data-page="careers"${active === "careers" ? ' aria-current="page"' : ""} aria-controls="career-submenu" aria-expanded="${open}">${icon(pictogram)}<span>${t(s.lang, label)}</span><span class="nav-link__chevron">${icon("chevronDown")}</span></button><div id="career-submenu" class="nav-submenu"${open ? "" : " hidden"}>${careerItems.filter(([childPage]) => canPage(s, childPage)).map(([childPage, childLabel]) => `<button type="button" class="nav-link nav-link--subitem" data-action="navigate" data-page="${childPage}" ${active === childPage ? 'aria-current="page"' : ""}><span>${t(s.lang, childLabel)}</span></button>`).join("")}</div>`;
+        })() : `<button type="button" class="nav-link" data-action="navigate" data-page="${page}" ${active === page ? 'aria-current="page"' : ""}>${icon(pictogram)}<span>${t(s.lang, label)}</span>${badge(page)}</button>`).join("")}
+      </div>`).join("")}</nav>
+    </aside>`;
+}
+
+export function createMenuController({ state, root }) {
+  function setOpen(open, restoreFocus = false) {
+    if (!state.signedIn) return;
+    state.menuOpen = open;
+    root.querySelector("#workspace-sidebar")?.classList.toggle("is-open", open);
+    const toggle = root.querySelector("#workspace-menu-toggle");
+    toggle?.setAttribute("aria-expanded", String(open));
+    if (restoreFocus) toggle?.focus({ preventScroll: true });
+  }
+  return { toggle: () => setOpen(!state.menuOpen), close: () => setOpen(false, true) };
+}

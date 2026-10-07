@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { administrativeStatusForms } from "../../src/features/hr/administrative-status-fields.js";
 
 const users = {
   hr: { id: "2", username: "hr", role: "hr", permissions: ["requests.view", "employees.view", "employees.manage"], displayName: "Agent RH" },
@@ -14,6 +15,7 @@ const today = `${dateParts.find(part => part.type === "year")?.value}-${datePart
 const employee = {
   id: 18,
   employeeNumber: "EMP-00128",
+  internalCode: "00199018",
   firstName: "Samira",
   lastName: "Benali",
   employmentStatus: "ACTIVE",
@@ -74,7 +76,7 @@ globalThis.fetch = async (path, options = {}) => {
 };
 
 const listeners = {};
-const app = { innerHTML: "", addEventListener(type, callback) { listeners[type] = callback; }, querySelector() { return { focus() {} }; } };
+const app = { innerHTML: "", addEventListener(type, callback) { listeners[type] = callback; }, querySelector() { return { focus() {}, setAttribute() {}, removeAttribute() {} }; } };
 globalThis.document = { documentElement: { lang: "", dir: "" }, title: "", getElementById(id) { return id === "app" ? app : { innerHTML: "" }; } };
 globalThis.window = { scrollTo() {}, history: { replaceState() {} } };
 
@@ -97,6 +99,41 @@ async function signIn(username) {
 async function signOut() { click("sign-out"); await new Promise(setImmediate); }
 
 await signIn("hr");
+click("toggle-career-menu");
+await new Promise(setImmediate);
+assert.equal(state.page, "dashboard", "Career Management only expands its submenu");
+assert.ok(!app.innerHTML.includes('id="career-search-form"'));
+contains('aria-controls="career-submenu" aria-expanded="true"');
+click("navigate", { page: "careerCivilStatus" });
+await new Promise(setImmediate);
+contains('id="career-search-form"');
+assert.ok(!app.innerHTML.includes('id="civil-status-form"'));
+click("career-new-record", { section: "careerCivilStatus" });
+contains('id="civil-status-form"');
+input({ id: "civil-status-firstNameAr", name: "firstNameAr", value: "DraftOnlyName" });
+assert.equal(state.civilStatusDraft.firstNameAr, "DraftOnlyName");
+click("language", { lang: "ar" });
+assert.equal(document.documentElement.dir, "rtl");
+contains("DraftOnlyName");
+click("language", { lang: "fr" });
+state.presentationMode = true;
+click("navigate", { page: "careerInitialSituation" });
+await new Promise(setImmediate);
+contains('id="career-search-form"');
+click("career-new-record", { section: "careerInitialSituation" });
+assert.deepEqual(state.civilStatusDraft, {}, "Leaving the civil-status form clears personal draft data");
+contains("Situation administrative au premier recrutement");
+contains('id="administrative-status-form"');
+await submit({ id: "administrative-status-form" });
+const initialName = administrativeStatusForms.careerInitialSituation.fields.find(field => field.sourceCell === "B10").name;
+input({ id: `administrative-status-${initialName}`, name: initialName, value: "InitialDraftOnly" });
+click("language", { lang: "en" });
+contains("InitialDraftOnly");
+state.presentationMode = false;
+click("navigate", { page: "careerCurrentSituation" });
+assert.deepEqual(state.careerAdministrativeDraft, {}, "Switching sections erases the prior draft before showing the list");
+assert.ok(!app.innerHTML.includes("InitialDraftOnly"));
+click("language", { lang: "fr" });
 click("navigate", { page: "careers" });
 await new Promise(setImmediate);
 contains('data-page="careers"');
@@ -112,6 +149,19 @@ assert.ok(calls.some(call => call.path === "/api/hr/employees?q=EMP-00128&page=1
 click("career-page", { page: "2" });
 await new Promise(setImmediate);
 assert.ok(calls.some(call => call.path === "/api/hr/employees?q=EMP-00128&page=2"));
+input({ id: "career-name-filter", value: "Samira" });
+input({ id: "career-code-filter", value: "001990" });
+listeners.change({ target: { id: "career-status-filter", value: "ACTIVE" } });
+await submit({ id: "career-search-form" });
+const filtered = new URL(calls.filter(call => call.path.startsWith("/api/hr/employees?")).at(-1).path, "http://local");
+assert.equal(filtered.searchParams.get("name"), "Samira");
+assert.equal(filtered.searchParams.get("internalCode"), "001990");
+assert.equal(filtered.searchParams.get("status"), "ACTIVE");
+click("career-reset-filters");
+await new Promise(setImmediate);
+assert.equal(state.careerNameFilter, "");
+assert.equal(state.careerCodeFilter, "");
+assert.equal(state.careerStatusFilter, "");
 
 click("career-open", { employeeId: "18" });
 await new Promise(setImmediate);
@@ -191,9 +241,32 @@ await new Promise(setImmediate);
 assert.deepEqual(state.careerEmployees, [], "a stale detail response after logout must not restore cached PII");
 assert.equal(state.careerDetail, null);
 assert.ok(!app.innerHTML.includes("Samira Benali"));
+await signIn("hr");
+click("navigate", { page: "careerCivilStatus" });
+await new Promise(setImmediate);
+click("career-new-record", { section: "careerCivilStatus" });
+input({ id: "civil-status-firstNameAr", name: "firstNameAr", value: "PrivateDraft" });
+click("navigate", { page: "careerCurrentSituation" });
+await new Promise(setImmediate);
+click("career-new-record", { section: "careerCurrentSituation" });
+assert.deepEqual(state.civilStatusDraft, {});
+const currentName = administrativeStatusForms.careerCurrentSituation.fields.find(field => field.sourceCell === "B4").name;
+input({ id: `administrative-status-${currentName}`, name: currentName, value: "PrivateAdministrativeDraft" });
+await signOut();
+assert.deepEqual(state.civilStatusDraft, {}, "Logout must erase the draft and reset review state");
+assert.equal(state.civilStatusPhase, "edit");
+assert.ok(!app.innerHTML.includes("PrivateDraft"));
+assert.deepEqual(state.careerAdministrativeDraft, {}, "Logout must also clear administrative previews");
+assert.ok(!app.innerHTML.includes("PrivateAdministrativeDraft"));
 await signIn("employee");
 assert.ok(!app.innerHTML.includes('data-page="careers"'));
 click("navigate", { page: "careers" });
 assert.ok(!app.innerHTML.includes("EMP-00128"));
+click("navigate", { page: "careerCivilStatus" });
+assert.equal(state.page, "dashboard", "A forged employee navigation cannot open the RH form");
+assert.ok(!app.innerHTML.includes('id="civil-status-form"'));
+click("navigate", { page: "careerCurrentSituation" });
+assert.equal(state.page, "dashboard");
+assert.ok(!app.innerHTML.includes('id="administrative-status-form"'));
 
 console.log("Careers UI smoke test passed: API directory and dossier, server pagination, audited event confirmation, conflict handling, translations, PII cleanup, and role gating.");

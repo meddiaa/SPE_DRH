@@ -1,5 +1,5 @@
 import { apiRequest } from "../../api/request.js";
-import { hasPermission } from "../../app/access.js";
+import { canUseCareer, isCareerList } from "./career-section-controller.js";
 
 const eventTypes = new Set(["APPOINTMENT", "PROMOTION", "GRADE_CHANGE", "POSITION_CHANGE", "TRANSFER"]);
 const idValue = value => {
@@ -12,11 +12,13 @@ export function createCareerController({ state, draw }) {
   let listVersion = 0;
   let detailVersion = 0;
   let optionsVersion = 0;
+  let saveVersion = 0;
 
-  const canUse = () => state.signedIn && state.role === "hr" && state.page === "careers" &&
-    hasPermission(state, "employees.manage");
+  const canUse = () => canUseCareer(state) && state.careerSectionMode !== "form";
 
   function clearForm() {
+    optionsVersion += 1;
+    state.careerOptionsLoading = false;
     state.careerFormOpen = false;
     state.careerFormPhase = "edit";
     state.careerBusy = false;
@@ -24,7 +26,7 @@ export function createCareerController({ state, draw }) {
   }
 
   async function loadEmployees(page = state.careerPage) {
-    if (!canUse()) return;
+    if (!isCareerList(state)) return;
     const version = ++listVersion;
     const epoch = state.authEpoch;
     state.careerPage = Math.max(1, Number(page) || 1);
@@ -32,7 +34,11 @@ export function createCareerController({ state, draw }) {
     state.careerError = "";
     draw();
     try {
-      const params = new URLSearchParams({ q: state.careerSearch.trim(), page: String(state.careerPage) });
+      const params = new URLSearchParams({ q: String(state.careerSearch || "").trim(), page: String(state.careerPage) });
+      for (const [key, value] of [["name", state.careerNameFilter], ["internalCode", state.careerCodeFilter], ["status", state.careerStatusFilter]]) {
+        const filter = String(value || "").trim();
+        if (filter) params.set(key, filter);
+      }
       const result = await apiRequest(`/api/hr/employees?${params}`);
       if (version !== listVersion || epoch !== state.authEpoch || !canUse()) return;
       if (!result.ok || !Array.isArray(result.body?.employees)) throw new Error("career directory unavailable");
@@ -55,7 +61,11 @@ export function createCareerController({ state, draw }) {
     if (!canUse() || !/^\d+$/u.test(employeeId) ||
         !state.careerEmployees.some(employee => String(employee.id) === employeeId)) return;
     const version = ++detailVersion;
+    listVersion += 1;
+    state.careerLoading = false;
+    state.careerSectionMode = "dossier";
     const epoch = state.authEpoch;
+    state.careerWorkbookContext = null;
     state.careerSelectedEmployeeId = employeeId;
     state.careerDetail = null;
     state.careerDetailLoading = true;
@@ -67,6 +77,7 @@ export function createCareerController({ state, draw }) {
       if (version !== detailVersion || epoch !== state.authEpoch || !canUse() || state.careerSelectedEmployeeId !== employeeId) return;
       if (!result.ok || !result.body?.employee) throw new Error("career dossier unavailable");
       state.careerDetail = result.body.employee;
+      state.careerWorkbookContext = { employeeId: result.body.employee.id, internalCode: result.body.employee.internalCode || "" };
     } catch {
       if (version === detailVersion && epoch === state.authEpoch && canUse()) state.careerError = "careerDossierUnavailable";
     } finally {
@@ -93,7 +104,8 @@ export function createCareerController({ state, draw }) {
           !Array.isArray(result.body.positions) || !Array.isArray(result.body.grades)) throw new Error("career references unavailable");
       state.careerOptions = { directions: result.body.directions, positions: result.body.positions, grades: result.body.grades };
     } catch {
-      if (version === optionsVersion && epoch === state.authEpoch && canUse()) state.careerError = "careerOptionsUnavailable";
+      if (version === optionsVersion && epoch === state.authEpoch && canUse() &&
+          state.careerFormOpen && String(state.careerSelectedEmployeeId) === selectedId) state.careerError = "careerOptionsUnavailable";
     } finally {
       if (version === optionsVersion && epoch === state.authEpoch && canUse() && state.careerFormOpen) {
         state.careerOptionsLoading = false;
@@ -216,6 +228,9 @@ export function createCareerController({ state, draw }) {
     if (!canUse() || !state.careerDetail || !state.careerFormOpen || state.careerFormPhase !== "confirm" || state.careerBusy) return;
     const employeeId = String(state.careerSelectedEmployeeId);
     const epoch = state.authEpoch;
+    const version = ++saveVersion;
+    const ownsSave = () => version === saveVersion && epoch === state.authEpoch && canUse() &&
+      String(state.careerSelectedEmployeeId) === employeeId;
     const expectedVersion = Number(state.careerDetail.careerVersion);
     if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0) {
       state.careerError = "careerVersionUnavailable";
@@ -233,12 +248,12 @@ export function createCareerController({ state, draw }) {
       const result = await apiRequest(`/api/hr/employees/${encodeURIComponent(employeeId)}/career-events`, {
         method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken }, body: JSON.stringify(body)
       });
-      if (epoch !== state.authEpoch || !canUse() || String(state.careerSelectedEmployeeId) !== employeeId) return;
+      if (!ownsSave()) return;
       if (result.status === 409) {
         clearForm();
         state.careerBusy = false;
         await openEmployee(employeeId);
-        if (epoch === state.authEpoch && canUse() && String(state.careerSelectedEmployeeId) === employeeId) {
+        if (ownsSave()) {
           state.careerError = "careerConflict";
           draw();
         }
@@ -257,9 +272,9 @@ export function createCareerController({ state, draw }) {
       clearForm();
       state.careerError = "";
     } catch {
-      if (epoch === state.authEpoch && canUse()) state.careerError = "careerSaveUnavailable";
+      if (ownsSave()) state.careerError = "careerSaveUnavailable";
     } finally {
-      if (epoch === state.authEpoch && canUse()) {
+      if (ownsSave()) {
         state.careerBusy = false;
         draw();
       }
@@ -269,8 +284,14 @@ export function createCareerController({ state, draw }) {
   function backToList() {
     if (!canUse()) return;
     detailVersion += 1;
+    optionsVersion += 1;
+    saveVersion += 1;
+    state.careerSectionMode = "list";
+    state.careerOptions = null;
+    state.careerOptionsLoading = false;
     state.careerSelectedEmployeeId = null;
     state.careerDetail = null;
+    state.careerWorkbookContext = null;
     state.careerDetailLoading = false;
     state.careerError = "";
     clearForm();
@@ -281,6 +302,7 @@ export function createCareerController({ state, draw }) {
     listVersion += 1;
     detailVersion += 1;
     optionsVersion += 1;
+    saveVersion += 1;
   }
 
   return { loadEmployees, openEmployee, beginEvent, updateDraft, prepareEvent, editEvent, cancelEvent, confirmEvent, backToList, invalidate };
