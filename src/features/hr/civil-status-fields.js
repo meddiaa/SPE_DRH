@@ -1,3 +1,5 @@
+import { birthWilayaOptions, birthDairaOptions, birthCommuneOptions } from "../../shared/algeria-geography.js";
+
 const label = (fr, en, ar) => Object.freeze({ fr, en, ar });
 const option = (value, fr = value, en = value, ar = value) => Object.freeze({
   value, label: label(fr, en, ar)
@@ -16,36 +18,6 @@ const maritalOptions = Object.freeze([
   option("أرملة", "Veuve", "Widowed", "أرملة")
 ]);
 
-const wilayaNames = [
-  "أدرار", "الشلف", "الأغواط", "أم البواقي", "باتنة", "بجاية", "بسكرة", "بشار", "البليدة", "البويرة",
-  "تمنراست", "تبسة", "تلمسان", "تيارت", "تيزي وزو", "الجزائر", "الجلفة", "جيجل", "سطيف", "سعيدة",
-  "سكيكدة", "سيدي بلعباس", "عنابة", "قالمة", "قسنطينة", "المدية", "مستغانم", "المسيلة", "معسكر", "ورقلة",
-  "وهران", "البيض", "إليزي", "برج بوعريريج", "بومرداس", "الطارف", "تندوف", "تيسمسيلت", "الوادي", "خنشلة",
-  "سوق أهراس", "تيبازة", "ميلة", "عين الدفلى", "النعامة", "عين تموشنت", "غرداية", "غليزان", "تيميمون",
-  "برج باجي مختار", "أولاد جلال", "بني عباس", "عين صالح", "عين قزام", "تقرت", "جانت", "المغير", "المنيعة",
-  "آفلو", "بريكة", "القنطرة", "بير العاتر", "العريشة", "قصر الشلالة", "عين وسارة", "مسعد", "قصر البخاري",
-  "بوسعادة", "الأبيض سيدي الشيخ"
-];
-const wilayaDisplayNames = [
-  ["Adrar", "Adrar"], ["Chlef", "Chlef"], ["Laghouat", "Laghouat"], ["Oum El Bouaghi", "Oum El Bouaghi"],
-  ["Batna", "Batna"], ["Béjaïa", "Bejaia"], ["Biskra", "Biskra"], ["Béchar", "Bechar"], ["Blida", "Blida"],
-  ["Bouira", "Bouira"], ["Tamanrasset", "Tamanrasset"], ["Tébessa", "Tebessa"], ["Tlemcen", "Tlemcen"],
-  ["Tiaret", "Tiaret"], ["Tizi Ouzou", "Tizi Ouzou"], ["Alger", "Algiers"], ["Djelfa", "Djelfa"], ["Jijel", "Jijel"],
-  ["Sétif", "Setif"], ["Saïda", "Saida"], ["Skikda", "Skikda"], ["Sidi Bel Abbès", "Sidi Bel Abbes"],
-  ["Annaba", "Annaba"], ["Guelma", "Guelma"], ["Constantine", "Constantine"], ["Médéa", "Medea"],
-  ["Mostaganem", "Mostaganem"], ["M'Sila", "M'Sila"], ["Mascara", "Mascara"], ["Ouargla", "Ouargla"],
-  ["Oran", "Oran"], ["El Bayadh", "El Bayadh"], ["Illizi", "Illizi"], ["Bordj Bou Arréridj", "Bordj Bou Arreridj"],
-  ["Boumerdès", "Boumerdes"], ["El Tarf", "El Tarf"], ["Tindouf", "Tindouf"], ["Tissemsilt", "Tissemsilt"],
-  ["El Oued", "El Oued"], ["Khenchela", "Khenchela"], ["Souk Ahras", "Souk Ahras"], ["Tipaza", "Tipaza"],
-  ["Mila", "Mila"], ["Aïn Defla", "Ain Defla"], ["Naâma", "Naama"], ["Aïn Témouchent", "Ain Temouchent"],
-  ["Ghardaïa", "Ghardaia"], ["Relizane", "Relizane"], ["Timimoun", "Timimoun"], ["Bordj Badji Mokhtar", "Bordj Badji Mokhtar"],
-  ["Ouled Djellal", "Ouled Djellal"], ["Béni Abbès", "Beni Abbes"], ["In Salah", "In Salah"], ["In Guezzam", "In Guezzam"],
-  ["Touggourt", "Touggourt"], ["Djanet", "Djanet"], ["El M'Ghair", "El M'Ghair"], ["El Meniaa", "El Meniaa"],
-  ["Aflou", "Aflou"], ["Barika", "Barika"], ["El Kantara", "El Kantara"], ["Bir el Ater", "Bir el Ater"],
-  ["El Aricha", "El Aricha"], ["Ksar Chellala", "Ksar Chellala"], ["Aïn Oussera", "Ain Oussera"], ["Messaad", "Messaad"],
-  ["Ksar el Boukhari", "Ksar el Boukhari"], ["Bou Saâda", "Bou Saada"], ["El Abiodh Sidi Cheikh", "El Abiodh Sidi Cheikh"]
-];
-const wilayaOptions = Object.freeze(wilayaNames.map((name, index) => option(name, wilayaDisplayNames[index][0], wilayaDisplayNames[index][1], name)));
 const yesNoOptions = Object.freeze([
   option("نعم", "Oui", "Yes", "نعم"),
   option("لا", "Non", "No", "لا")
@@ -70,9 +42,9 @@ export const civilStatusFields = Object.freeze([
   field("familyNameLatin", "Nom de famille en caractères latins", "Family name in Latin characters", "اللقب بالحروف اللاتينية", "text", undefined, { maxLength: 100, nameScript: "Latin", sourceCell: "B6" }),
   field("firstNameLatin", "Prénom en caractères latins", "First name in Latin characters", "الاسم بالحروف اللاتينية", "text", undefined, { maxLength: 100, nameScript: "Latin", sourceCell: "B8" }),
   field("birthDate", "Date de naissance", "Date of birth", "تاريخ الميلاد", "date", undefined, { sourceCell: "B10" }),
-  field("birthWilaya", "Wilaya de naissance", "Birth wilaya", "الولاية", "select", wilayaOptions, { sourceCell: "F2", sourceRange: "AQ1:AQ70" }),
-  field("birthDaira", "Daïra de naissance", "Birth daira", "الدائرة", "text", undefined, { sourceCell: "F4", maxLength: 100, direction: "auto" }),
-  field("birthCommune", "Commune de naissance", "Birth commune", "البلدية", "text", undefined, { sourceCell: "F6", maxLength: 100, direction: "auto" }),
+  field("birthWilaya", "Wilaya de naissance", "Birth wilaya", "الولاية", "select", birthWilayaOptions, { sourceCell: "F2", sourceRange: "AQ1:AQ70" }),
+  field("birthDaira", "Daïra de naissance", "Birth daira", "الدائرة", "select", birthDairaOptions(birthWilayaOptions[0].value), { sourceCell: "F4", maxLength: 100 }),
+  field("birthCommune", "Commune de naissance", "Birth commune", "البلدية", "select", birthCommuneOptions(birthWilayaOptions[0].value, birthDairaOptions(birthWilayaOptions[0].value)[0].value), { sourceCell: "F6", maxLength: 100 }),
   field("birthPlace", "Lieu de naissance", "Place of birth", "المكان", "text", undefined, { sourceCell: "F8", maxLength: 120, direction: "auto" }),
   field("birthDateEstimated", "Date de naissance présumée", "Presumed date of birth", "تاريخ الميلاد مفترض", "select", yesNoOptions, { sourceCell: "F10", sourceRange: "AU1:AU2" }),
   field("fatherFirstNameAr", "Prénom du père en arabe", "Father’s first name in Arabic", "اسم الأب", "text", undefined, { sourceCell: "B12", maxLength: 100, nameScript: "Arabic", direction: "rtl" }),

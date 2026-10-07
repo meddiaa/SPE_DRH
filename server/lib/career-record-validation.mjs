@@ -2,6 +2,7 @@ import { civilStatusFields } from "../../src/features/hr/civil-status-fields.js"
 import { administrativeStatusForms } from "../../src/features/hr/administrative-status-fields.js";
 import { isValidCareerField } from "../../src/features/hr/career-field-validation.js";
 import { calculateCareerFields } from "../../src/features/hr/career-workbook-logic.js";
+import { resolveCivilStatusField, isSingleMaritalStatus } from "../../src/features/hr/civil-status-rules.js";
 
 const formFields = Object.freeze({
   civil: civilStatusFields,
@@ -72,12 +73,17 @@ export function validateCareerRecord(section, input, context = {}) {
     if (field.readonly || field.disabled || field.calculated) continue;
     if ((section === "initial" || section === "current") && adminIdentityFields.has(field.name)) continue;
     const value = input[field.name];
+    if (section === "civil" && field.name === "childrenCount" && isSingleMaritalStatus(result.maritalStatus)) {
+      if (value !== undefined && value !== null && value !== "" && value !== "0" && value !== 0) invalid.add(field.name);
+      result.childrenCount = "0";
+      continue;
+    }
     if (value === undefined || value === null || value === "") {
       if (field.required) invalid.add(field.name);
       else if (value === "") result[field.name] = "";
       continue;
     }
-    const normalized = normalizedFieldValue(field, value, result);
+    const normalized = normalizedFieldValue(section === "civil" ? resolveCivilStatusField(field, result) : field, value, result);
     if (normalized === undefined) invalid.add(field.name);
     else result[field.name] = normalized;
   }

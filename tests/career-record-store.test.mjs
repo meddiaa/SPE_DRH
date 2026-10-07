@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { saveCareerRecord } from "../server/db/career-records.mjs";
+import { saveCareerRecord, listCareerRecords } from "../server/db/career-records.mjs";
 import { civilStatusFields } from "../src/features/hr/civil-status-fields.js";
 
 const civilData = () => Object.fromEntries(civilStatusFields.filter(field => !field.readonly).map(field => [field.name,
@@ -73,4 +73,57 @@ test("attaching civil status to an imported employee checks identity before rese
   assert.deepEqual(operations.slice(-2), ["commit", "release"]);
   assert.equal(operations.some(sql => sql.startsWith("SELECT last_counter")), false);
   assert.equal(operations.some(sql => /^(?:INSERT|UPDATE) /u.test(sql)), false);
+});
+
+test("register projection includes workbook fields, links administrative Arabic identity and excludes non-register secrets", async () => {
+  for (const section of ["civil", "initial", "current"]) {
+    const data = { ...civilData(), address: "PRIVATE_ADDRESS", phone: "PRIVATE_PHONE", birthActNumber: "PRIVATE_ACT",
+      arbitraryExtra: "PRIVATE_EXTRA", firstNameAr: "قديم", familyNameAr: "قديم" };
+    const civil = { ...civilData(), firstNameAr: "أمين", familyNameAr: "مثال" };
+    const row = { employee_id: 17, employee_number: "000028759123", internal_code: "000028759123", first_name: "Amine", last_name: "Example",
+      version: 2, code_counter: 28, civil_counter: 28, encrypted_payload: JSON.stringify(section === "civil" ? civil : data),
+      civil_payload: JSON.stringify(civil), civil_version: 3 };
+    const audits = [];
+    const connection = { async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
+      async execute(sql, params) {
+        if (sql.startsWith("SELECT COUNT")) return [[{ total: 1 }], []];
+        if (sql.startsWith("SELECT e.employee_id")) return [[row], []];
+        if (sql.startsWith("INSERT INTO audit_logs")) { audits.push(params); return [{ affectedRows: 1 }, []]; }
+        throw new Error("Unexpected register query");
+      }
+    };
+    const result = await listCareerRecords({ async getConnection() { return connection; } },
+      { section, page: 1, userId: 42 }, protectionStub());
+    const item = result.employees[0];
+    assert.equal(item.firstNameAr, "أمين");
+    assert.equal(item.familyNameAr, "مثال");
+    assert.equal(item.recordId, 17);
+    assert.equal(item.sequence, 28);
+    if (section === "civil") {
+      assert.equal(item.dateOfBirth, civil.birthDate);
+      assert.equal(item.fatherFirstNameAr, civil.fatherFirstNameAr);
+      assert.notEqual(item.nin, civil.nin);
+      assert.equal(item.nin.slice(-4), civil.nin.slice(-4));
+      assert.notEqual(item.socialSecurityNumber, civil.socialSecurityNumber);
+    }
+    for (const name of ["address", "phone", "birthActNumber", "arbitraryExtra"]) assert.equal(Object.hasOwn(item, name), false);
+    assert.ok(!JSON.stringify(result).includes("PRIVATE_"));
+    assert.deepEqual(JSON.parse(audits[0][9]).employeeIds, [17]);
+    assert.ok(!JSON.stringify(audits).includes(civil.nin));
+  }
+});
+
+test("a failed register read audit prevents a successful response and rolls back", async () => {
+  const operations = [];
+  const connection = { async beginTransaction() {}, async commit() { operations.push("commit"); },
+    async rollback() { operations.push("rollback"); }, release() { operations.push("release"); },
+    async execute(sql) {
+      if (sql.startsWith("SELECT COUNT")) return [[{ total: 0 }], []];
+      if (sql.startsWith("SELECT e.employee_id")) return [[], []];
+      throw new Error("Audit unavailable");
+    }
+  };
+  await assert.rejects(listCareerRecords({ async getConnection() { return connection; } },
+    { section: "civil", page: 1, userId: 42 }, protectionStub()), /Audit unavailable/u);
+  assert.deepEqual(operations, ["rollback", "release"]);
 });

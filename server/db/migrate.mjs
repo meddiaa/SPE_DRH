@@ -7,6 +7,16 @@ import { databaseConfig, openDatabase } from "./mysql.mjs";
 const migrationDir = fileURLToPath(new URL("../../database/migrations/", import.meta.url));
 const digest = contents => createHash("sha256").update(contents).digest("hex");
 
+async function readMigration(directory, file) {
+  const sql = (await readFile(join(directory, file), "utf8")).replace(/^\uFEFF/u, "");
+  const normalized = sql.replace(/\r\n/gu, "\n");
+  const checksum = digest(normalized);
+  // Older releases hashed checkout bytes. Accept only equivalent newline variants;
+  // preserve their recorded checksums and never replay a completed migration.
+  const acceptedChecksums = new Set([checksum, digest(sql), digest(normalized.replace(/\n/gu, "\r\n"))]);
+  return { sql, checksum, acceptedChecksums };
+}
+
 export async function migrate(pool, directory = migrationDir) {
   const connection = await pool.getConnection();
   const [dbRows] = await connection.query("SELECT DATABASE() AS name");
@@ -28,11 +38,10 @@ export async function migrate(pool, directory = migrationDir) {
     const existing = new Map(applied.map(row => [row.version, row]));
     const files = (await readdir(directory)).filter(name => /^\d{3}_[a-z0-9_]+\.sql$/u.test(name)).sort();
     for (const file of files) {
-      const sql = (await readFile(join(directory, file), "utf8")).replace(/^\uFEFF/u, "");
-      const checksum = digest(sql);
+      const { sql, checksum, acceptedChecksums } = await readMigration(directory, file);
       const prior = existing.get(file);
       if (prior) {
-        if (prior.checksum !== checksum || prior.status !== "DONE") {
+        if (!acceptedChecksums.has(prior.checksum) || prior.status !== "DONE") {
           throw new Error(`Migration ${file} changed or was interrupted; review the database before continuing`);
         }
         continue;
@@ -46,12 +55,12 @@ export async function migrate(pool, directory = migrationDir) {
   }
 }
 
-export async function assertMigrated(pool) {
+export async function assertMigrated(pool, directory = migrationDir) {
   const [rows] = await pool.query("SELECT version, checksum, status FROM schema_migrations ORDER BY version");
-  const files = (await readdir(migrationDir)).filter(name => /^\d{3}_[a-z0-9_]+\.sql$/u.test(name)).sort();
-  const checksums = await Promise.all(files.map(async file => digest((await readFile(join(migrationDir, file), "utf8")).replace(/^\uFEFF/u, ""))));
+  const files = (await readdir(directory)).filter(name => /^\d{3}_[a-z0-9_]+\.sql$/u.test(name)).sort();
+  const migrations = await Promise.all(files.map(file => readMigration(directory, file)));
   if (rows.length !== files.length || rows.some((row, index) => row.version !== files[index] ||
-      row.checksum !== checksums[index] || row.status !== "DONE")) {
+      !migrations[index].acceptedChecksums.has(row.checksum) || row.status !== "DONE")) {
     throw new Error("Database migrations are missing; run npm run db:migrate");
   }
 }

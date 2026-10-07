@@ -68,3 +68,16 @@ test("career register handles denied access, loading, errors and empty filtered 
   assert.match(careerRegister(stateFor({ careerSearch: "missing" })), /Aucun agent ne correspond aux filtres/u);
   assert.match(careerRegister(stateFor({ careerTotal: 3, careerPage: 2, careerPageSize: 2, careerEmployees: [{ id: 3 }] })), /data-action="career-page"/u);
 });
+
+test("authenticated registers use the workbook columns in their original order", () => {
+  for (const [page, columns] of Object.entries(careerRegisterColumns)) {
+    const html = careerRegister(stateFor({ presentationMode: false, page, careerEmployees: [{ id: 17, firstNameAr: "أمينة", recordVersion: 1 }], careerTotal: 1 }));
+    const headers = [...html.matchAll(/<th\b[^>]*>/gu)];
+    assert.equal(headers.length, columns.length + 1, page);
+    const workbookColumns = [...html.matchAll(/<th[^>]*data-column="([A-Z]+)"/gu)].map(match => match[1]);
+    assert.deepEqual(workbookColumns, columns.map(column => column.sourceColumn));
+    assert.match(html, /class="table-wrap career-register-scroll"/u);
+    assert.match(html, /tabindex="0"/u);
+    assert.match(html, /أمينة/u);
+  }
+});

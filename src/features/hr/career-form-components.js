@@ -1,6 +1,8 @@
 import { t } from "../../shared/i18n.js";
 import { formStepper, h } from "../../ui/components.js";
 import { careerCalculationHint } from "./career-calculations.js";
+import { resolveCivilStatusField, isSingleMaritalStatus } from "./civil-status-rules.js";
+import { careerSelectOptions } from "./career-select-options.js";
 
 const langFor = state => ["fr", "en", "ar"].includes(state.lang) ? state.lang : "fr";
 
@@ -32,9 +34,11 @@ const inspectionCopy = {
 };
 
 export function careerFormField(state, field, draft, prefix) {
+  const originallyRequired = field.required;
+  if (prefix === "civil-status") field = resolveCivilStatusField(field, draft);
   const lang = langFor(state);
   const id = `${prefix}-${field.name}`;
-  const value = draft?.[field.name] ?? "";
+  const value = field.name === "childrenCount" && isSingleMaritalStatus(draft?.maritalStatus) ? "0" : draft?.[field.name] ?? "";
   const direction = field.type === "select" ? lang === "ar" ? "rtl" : "ltr" : field.direction ?? "auto";
   const hintId = `${id}-calculation`;
   const hint = field.readonly ? careerCalculationHint(state, field, value) : "";
@@ -46,8 +50,7 @@ export function careerFormField(state, field, draft, prefix) {
   const length = field.maxLength !== undefined ? ` maxlength="${field.maxLength}"` : "";
   let input;
   if (field.type === "select") {
-    input = `<select ${common}><option value="">${t(lang, "careerFormChoose")}</option>${field.options.map(option =>
-      `<option value="${h(option.value)}"${option.value === value ? " selected" : ""}>${h(option.label[lang])}</option>`).join("")}</select>`;
+    input = `<select ${common}>${careerSelectOptions(state, field, value)}</select>`;
   } else if (field.type === "textarea") {
     input = `<textarea ${common}${length} rows="3">${h(value)}</textarea>`;
   } else {
@@ -55,14 +58,15 @@ export function careerFormField(state, field, draft, prefix) {
   }
   const calculation = hint ? `<small class="help-text" id="${h(hintId)}" role="status">${h(hint)}</small>` : "";
   const error = !field.readonly ? `<small class="field-error" id="${h(errorId)}"${invalid ? ' role="alert"' : " hidden"}>${invalid ? h(t(lang, "careerFormCheckField")) : ""}</small>` : "";
-  return `<div class="field"><label for="${h(id)}">${h(field.label[lang])}${field.required ? ` <span class="required-mark" aria-label="${t(lang, "careerFormRequiredLabel")}">*</span>` : ""}</label>${input}${calculation}${error}</div>`;
+  return `<div class="field"><label for="${h(id)}">${h(field.label[lang])}${originallyRequired ? ` <span class="required-mark"${field.required ? "" : " hidden"} aria-label="${t(lang, "careerFormRequiredLabel")}">*</span>` : ""}</label>${input}${calculation}${error}</div>`;
 }
 
 export function careerReviewGroups(state, fields, groups, draft) {
   const lang = langFor(state);
   const byName = new Map(fields.map(field => [field.name, field]));
   return groups.map(group => `<section class="civil-status-group"><h2 class="section-title">${h(group.title[lang])}</h2><dl class="detail-grid">${group.fields.map(name => {
-    const field = byName.get(name);
+    const original = byName.get(name);
+    const field = state.page === "careerCivilStatus" ? resolveCivilStatusField(original, draft) : original;
     const raw = draft?.[name] ?? "";
     const selected = field.options?.find(option => option.value === raw);
     const value = selected?.label[lang] ?? (raw || (field.pending ? field.pendingLabel?.[lang] : ""));

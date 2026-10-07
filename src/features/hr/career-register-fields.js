@@ -3,7 +3,7 @@ import { administrativeStatusForms } from "./administrative-status-fields.js";
 
 const customLabels = Object.freeze({
   sequence: Object.freeze({ fr: "N°", en: "No.", ar: "الرقم" }),
-  recordId: Object.freeze({ fr: "Identifiant du classeur", en: "Workbook record ID", ar: "معرّف سجل المصنف" }),
+  recordId: Object.freeze({ fr: "N° du dossier", en: "Record no.", ar: "رقم الملف" }),
   workPosition: Object.freeze({ fr: "Poste de travail", en: "Work position", ar: "منصب العمل" }),
   employmentPosition: Object.freeze({ fr: "Poste de travail", en: "Work position", ar: "منصب العمل" })
 });
@@ -39,7 +39,7 @@ const defineColumns = (firstColumn, headers, semantics) => Object.freeze(headers
   const field = metadata.get(key);
   return Object.freeze({
     key,
-    property,
+    property: property || key,
     sourceHeader,
     sourceColumn: columnName(columnNumber(firstColumn) + index),
     fieldKey: field?.name || null,
@@ -72,7 +72,7 @@ const currentSemantics = [
 
 const currentHeaders = [" ","ID2","الاسم","اللقب","NOM","طبيعة علاقة العمل","الوضعية الإدارية","إبتداء من","رقم القرار أو المقرر","تاريخ  القرار أو المقرر","رقم تأشيرة المراقب المالي","تاريخ تأشيرة المراقب المالي","الرتبة  الحالية","إبتداء من (الرتبة)","رقم القرار أو المقرر (الرتبة)","تاريخ القرار أو المقرر (الرتبة)","رقم تأشيرة المراقب المالي (الرتبة)","تاريخ  تأشيرة المراقب المالي (الرتبة)","الصنف","الدرجة","إبتداء من(الدرجة)","الرقم الاستدلالي","المنصب العالي","إبتداء من (المنصب العالي)","رقم القرار أو المقرر (المنصب العالي)","تاريخ القرار أو المقرر (المنصب العالي)","رقم تأشيرة المراقب المالي (المنصب العالي)","تاريخ  تأشيرة المراقب المالي  (المنصب العالي)","المستوى","الزيادة الاستدلالية","الوظيفة العليا","إبتداء من (الوظيفة العليا)","رقم القرار أو المقرر (الوظيفة العليا)","تاريخ القرار أو المقرر  (الوظيفة العليا)","رقم تأشيرة م.ع.و.ع (الوظيفة العليا)","تاريخ تأشيرة م.ع.و.ع (الوظيفة العليا)","رقم تأشيرة المراقب المالي (الوظيفة العليا)","تاريخ  تأشيرة المراقب المالي (الوظيفة العليا)","الصنف في الوظيفة العليا","الاقدمية في الوظيفة العليا","الرقم الاستدلالي في الوظيفة العليا"];
 const initialSemantics = [
-  ["sequence", "", "sequence"], ["recordId", "", "recordId"], ["firstName"], ["familyName"], ["employmentRelationship"],
+  ["sequence", "sequence", "sequence"], ["recordId", "recordId", "recordId"], ["firstNameAr"], ["familyNameAr"], ["employmentRelationship"],
   ["employmentPosition", "employmentPosition", "employmentPosition"], ["administrativeStatus"], ["statusEffectiveDate"], ["statusDecisionNumber"], ["statusDecisionDate"],
   ["statusFinancialVisaNumber"], ["statusFinancialVisaDate"], ["seniorFunction"], ["seniorFunctionStartDate"], ["seniorFunctionDecisionNumber"],
   ["seniorFunctionDecisionDate"], ["seniorFunctionDgfpVisaNumber"], ["seniorFunctionDgfpVisaDate"], ["seniorFunctionFinancialVisaNumber"],

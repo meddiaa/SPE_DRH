@@ -1,6 +1,7 @@
 import { inTransaction } from "./mysql.mjs";
 import { appendAudit } from "./audit.mjs";
 import { validateCareerRecord } from "../lib/career-record-validation.mjs";
+import { careerRegisterColumns } from "../../src/features/hr/career-register-fields.js";
 
 const SECTIONS = new Set(["civil", "initial", "current"]);
 const statuses = new Set(["ACTIVE", "SUSPENDED", "ON_LEAVE", "RETIRED", "TERMINATED"]);
@@ -8,6 +9,7 @@ const safeDate = value => value instanceof Date ? value.toISOString().slice(0, 1
 const contextFor = (employeeId, section, version) => ({ employeeId: Number(employeeId), section, version: Number(version) });
 const versionOf = row => row ? Number(row.version) : 0;
 const genericConflict = { status: 409, error: "Career record conflict" };
+const registerPages = Object.freeze({ civil: "careerCivilStatus", initial: "careerInitialSituation", current: "careerCurrentSituation" });
 
 function mask(value, visible = 4) {
   if (!value) return null;
@@ -84,29 +86,31 @@ export async function listCareerRecords(pool, { section, q = "", name = "", inte
     const [countRows] = await db.execute(`SELECT COUNT(*) AS total FROM employees e JOIN employee_career_records r ON ${where}`, args);
     const pageSize = 25;
     const offset = (page - 1) * pageSize;
+    const civilSelect = section === "civil" ? "" : ", c.encrypted_payload AS civil_payload, c.version AS civil_version, c.code_counter AS civil_counter";
+    const civilJoin = section === "civil" ? "" : "LEFT JOIN employee_career_records c ON c.employee_id = e.employee_id AND c.section = 'civil'";
     const [rows] = await db.execute(`SELECT e.employee_id, e.employee_number, e.internal_code, e.first_name, e.last_name,
-      e.employment_status, r.version, r.encrypted_payload, r.updated_by_user_id, r.updated_at
-      FROM employees e JOIN employee_career_records r ON ${where}
+      e.employment_status, r.version, r.encrypted_payload, r.code_counter, r.updated_by_user_id, r.updated_at${civilSelect}
+      FROM employees e JOIN employee_career_records r ON ${where} ${civilJoin}
       ORDER BY e.last_name, e.first_name, e.employee_id LIMIT ${pageSize} OFFSET ${offset}`, args);
     const employees = rows.map(row => {
       const data = protection.decrypt(row.encrypted_payload, contextFor(row.employee_id, section, row.version));
-      const safeDisplayFields = { ...data };
+      const civilData = section === "civil" ? data : row.civil_payload
+        ? protection.decrypt(row.civil_payload, contextFor(row.employee_id, "civil", row.civil_version)) : {};
+      const sources = { ...data, firstNameAr: civilData.firstNameAr, familyNameAr: civilData.familyNameAr,
+        familyNameLatin: civilData.familyNameLatin, internalCode: row.internal_code,
+        sequence: section === "civil" ? row.code_counter : row.civil_counter, recordId: Number(row.employee_id) };
+      // Expose exactly the workbook's register fields, never the whole decrypted dossier.
+      const safeDisplayFields = Object.fromEntries(careerRegisterColumns[registerPages[section]].map(column =>
+        [column.property, sources[column.key] ?? null]));
       if (section === "civil") {
-        for (const field of ["fatherFirstNameAr", "fatherFirstNameLatin", "motherFirstNameAr", "motherFirstNameLatin",
-          "motherFamilyNameAr", "motherFamilyNameLatin", "address", "phone", "birthActNumber"]) delete safeDisplayFields[field];
-        delete safeDisplayFields.birthDate;
         safeDisplayFields.nin = mask(safeDisplayFields.nin);
         safeDisplayFields.socialSecurityNumber = mask(safeDisplayFields.socialSecurityNumber);
-      } else {
-        safeDisplayFields.internalCode = row.internal_code;
-        safeDisplayFields.firstName = row.first_name;
-        safeDisplayFields.familyName = row.last_name;
       }
       return { ...employeeView(row), ...safeDisplayFields,
         recordVersion: Number(row.version), sections: { [section]: Number(row.version) } };
     });
     await auditRead(db, { userId, ip, entityType: "CAREER_RECORD_LIST", description: "RH career record list read",
-      details: { section, page, results: employees.length } });
+      details: { section, page, results: employees.length, employeeIds: employees.map(employee => employee.id) } });
     return { status: 200, employees, page, pageSize, total: Number(countRows[0].total) };
   });
 }

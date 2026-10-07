@@ -87,6 +87,9 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
   await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
   await waitFor('!!document.querySelector("#login-form")', "login");
+  assert.equal(await evaluate('document.documentElement.lang'), "ar");
+  assert.equal(await evaluate('document.documentElement.dir'), "rtl");
+  await click('[data-action="language"][data-lang="fr"]');
   await evaluate('document.querySelector("#username").value="rh@example.com"; document.querySelector("#password").value="rhrh"; document.querySelector("#login-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}))');
   await waitFor('!!document.querySelector("[data-action=toggle-career-menu]")', "authenticated RH");
   await click('[data-action="toggle-career-menu"]');

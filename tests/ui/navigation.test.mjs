@@ -13,7 +13,7 @@ const permissions = {
   admin: ["accounts.review", "users.view", "audit.view", "catalog.manage", "leave_types.manage"]
 };
 function pageState(role = "employee", overrides = {}) {
-  return { ...structuredClone(initialState), signedIn: true, loading: false, role, page: "dashboard",
+  return { ...structuredClone(initialState), lang: "fr", signedIn: true, loading: false, role, page: "dashboard",
     user: { displayName: "Agent <test>", username: "agent@example.test", employeeNumber: "EMP-20", permissions: permissions[role] },
     ...overrides };
 }

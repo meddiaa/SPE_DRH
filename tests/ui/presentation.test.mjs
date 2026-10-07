@@ -2,6 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { presentationRoles, presentationState } from "../../src/presentation/state.js";
 import { render } from "../../src/views.js";
+import { state as initialState } from "../../src/app/state.js";
+
+test("Arabic is the initial language and choices are Arabic, French, English", () => {
+  assert.equal(initialState.lang, "ar");
+  const preview = presentationState();
+  assert.equal(preview.lang, "ar");
+  assert.equal(presentationState("hr", "invalid").lang, "ar");
+  assert.deepEqual([...render(preview).matchAll(/data-lang="(ar|fr|en)"/gu)].map(match => match[1]), ["ar", "fr", "en"]);
+});
 
 test("presentation opens each role on its home screen without login controls", () => {
   for (const role of presentationRoles) {
@@ -12,7 +21,7 @@ test("presentation opens each role on its home screen without login controls", (
     assert.match(html, /id="presentation-role"/u);
     assert.match(html, new RegExp(`<option value="${role}" selected>`, "u"));
     assert.doesNotMatch(html, /id="login-form"|data-action="sign-out"/u);
-    assert.match(html, /Présentation locale/u);
+    assert.match(html, /عرض محلي/u);
   }
 });
 

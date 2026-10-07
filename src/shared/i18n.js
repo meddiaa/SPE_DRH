@@ -1,3 +1,6 @@
+export const languages = Object.freeze(["ar", "fr", "en"]);
+export const defaultLanguage = languages[0];
+
 const messages = {
   home: ["Accueil", "Home", "الرئيسية"],
   makeRequest: ["Faire une demande", "Make a request", "تقديم طلب"],

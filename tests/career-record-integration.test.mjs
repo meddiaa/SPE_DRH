@@ -110,6 +110,17 @@ test("three records share one employee, calculations are trusted, lists mask sec
     assert.equal(list.status, 200);
     assert.equal(list.body.employees.length, 1);
     assert.equal(list.body.employees[0].id, id);
+    assert.equal(list.body.employees[0].recordId, id);
+    assert.equal(list.body.employees[0].sequence, 1);
+    assert.equal(list.body.employees[0].firstNameAr, civilData(1).firstNameAr);
+    assert.equal(list.body.employees[0].familyNameAr, civilData(1).familyNameAr);
+    if (section === "civil") {
+      assert.equal(list.body.employees[0].dateOfBirth, civilData(1).birthDate);
+      assert.equal(list.body.employees[0].fatherFirstNameAr, civilData(1).fatherFirstNameAr);
+      assert.equal(list.body.employees[0].nin.endsWith(civilData(1).nin.slice(-4)), true);
+      assert.equal(Object.hasOwn(list.body.employees[0], "phone"), false);
+      assert.equal(Object.hasOwn(list.body.employees[0], "birthActNumber"), false);
+    }
     assert.ok(!JSON.stringify(list.body).includes(civilData(1).nin));
     assert.ok(!JSON.stringify(list.body).includes(civilData(1).socialSecurityNumber));
     assert.ok(!JSON.stringify(list.body).includes(civilData(1).address));
@@ -280,4 +291,34 @@ test("moving encrypted payloads between employees is rejected without a successf
   } finally {
     await pool.execute("UPDATE employee_career_records SET encrypted_payload = ? WHERE employee_id = ? AND section = 'civil'", [secondPayload, secondId]);
   }
+});
+
+test("birth hierarchy and single children are enforced before writes and persist through audited corrections", async () => {
+  const payload = civilData(15);
+  const [before] = await pool.query("SELECT COUNT(*) AS count FROM employees");
+  for (const change of [{ birthDaira: "وهران" }, { birthCommune: "وهران" }, { childrenCount: "2" }]) {
+    const rejected = await request(`${apiRoot}/civil`, { data: { data: { ...payload, ...change }, expectedVersion: 0 } });
+    assert.equal(rejected.status, 400);
+    assert.ok(!JSON.stringify(rejected.body).includes(payload.nin), "Validation errors must not echo identifiers");
+  }
+  const [after] = await pool.query("SELECT COUNT(*) AS count FROM employees");
+  assert.equal(after[0].count, before[0].count, "Invalid locations or children must create no employee");
+  delete payload.childrenCount;
+  const created = await request(`${apiRoot}/civil`, { data: { data: payload, expectedVersion: 0 } });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.equal(created.body.record.data.childrenCount, "0");
+  const id = created.body.employee.id;
+  const corrected = await request(`/api/hr/employees/${id}/career-records/civil`, { data: {
+    data: { ...payload, maritalStatus: "متزوج", childrenCount: "2", birthWilaya: "الجزائر", birthDaira: "الرويبة", birthCommune: "عين طاية" },
+    expectedVersion: 1, reason: "Verified family and birth-location correction"
+  } });
+  assert.equal(corrected.status, 200, JSON.stringify(corrected.body));
+  const loaded = await request(`/api/hr/employees/${id}/career-records`);
+  assert.equal(loaded.body.records.civil.data.childrenCount, "2");
+  assert.equal(loaded.body.records.civil.data.birthCommune, "عين طاية");
+  const [revisions] = await pool.execute("SELECT version, encrypted_payload FROM employee_career_record_revisions WHERE employee_id = ? ORDER BY version", [id]);
+  assert.deepEqual(revisions.map(row => row.version), [1, 2]);
+  assert.ok(!JSON.stringify(revisions).includes(payload.nin));
+  const [audit] = await pool.execute("SELECT COUNT(*) AS count FROM audit_logs WHERE entity_id = ? AND entity_type = 'CAREER_RECORD' AND action_type IN ('CREATE', 'UPDATE')", [id]);
+  assert.equal(audit[0].count, 2);
 });

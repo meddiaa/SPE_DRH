@@ -2,6 +2,8 @@ import { calculateCareerFields } from "./career-workbook-logic.js";
 import { civilStatusFields } from "./civil-status-fields.js";
 import { administrativeStatusForms } from "./administrative-status-fields.js";
 import { t } from "../../shared/i18n.js";
+import { resolveCivilStatusField } from "./civil-status-rules.js";
+import { careerSelectOptions } from "./career-select-options.js";
 
 const copy = {
   inheritedCode: ["Repris du dossier du personnel sélectionné.", "Taken from the selected personnel record.", "مأخوذ من ملف الموظف المحدد."],
@@ -39,8 +41,26 @@ export function refreshCareerComputedControls(state, root) {
   const draft = civil ? state.civilStatusDraft : state.careerAdministrativeDraft;
   const errors = civil ? state.civilStatusFieldErrors : state.careerAdministrativeFieldErrors;
   const prefix = civil ? "civil-status" : "administrative-status";
-  for (const field of fields) {
+  for (const baseField of fields) {
+    const field = civil ? resolveCivilStatusField(baseField, draft ?? {}) : baseField;
     const control = root.querySelector?.(`#${prefix}-${field.name}`);
+    if (control && civil && ["birthDaira", "birthCommune"].includes(field.name)) {
+      const optionsKey = JSON.stringify([state.lang, draft?.birthWilaya, field.name === "birthCommune" ? draft?.birthDaira : ""]);
+      // Keep the mounted select and its focus while updating dependent choices.
+      if (control.dataset?.optionsKey !== optionsKey) {
+        control.innerHTML = careerSelectOptions(state, field, draft?.[field.name] ?? "");
+        if (control.dataset) control.dataset.optionsKey = optionsKey;
+      }
+      control.disabled = !!field.disabled;
+      control.required = !!field.required;
+      control.value = draft?.[field.name] ?? "";
+    }
+    if (control && civil && field.name === "childrenCount") {
+      control.disabled = !!field.disabled;
+      control.required = !!field.required;
+      const requiredMark = root.querySelector?.(`label[for="${prefix}-${field.name}"] .required-mark`);
+      if (requiredMark) requiredMark.hidden = !field.required;
+    }
     if (control && (field.readonly || field.disabled)) control.value = draft?.[field.name] ?? "";
     const hint = root.querySelector?.(`#${prefix}-${field.name}-calculation`);
     if (hint) hint.textContent = careerCalculationHint(state, field, draft?.[field.name]);

@@ -1,4 +1,5 @@
 import { state as initialState } from "../app/state.js";
+import { defaultLanguage, languages } from "../shared/i18n.js";
 import { demoRequests, people } from "../demo/data.js";
 
 const users = {
@@ -26,7 +27,7 @@ const leaveRequests = [
 
 export const presentationRoles = Object.freeze(["employee", "hr", "admin"]);
 
-export function presentationState(role = "employee", lang = "fr") {
+export function presentationState(role = "employee", lang = defaultLanguage) {
   if (!presentationRoles.includes(role)) throw new Error("Unknown presentation role");
   const state = structuredClone(initialState);
   state.presentationMode = true;
@@ -34,7 +35,7 @@ export function presentationState(role = "employee", lang = "fr") {
   state.loading = false;
   state.role = role;
   state.user = structuredClone(users[role]);
-  state.lang = ["fr", "en", "ar"].includes(lang) ? lang : "fr";
+  state.lang = languages.includes(lang) ? lang : defaultLanguage;
   state.page = "dashboard";
   state.requests = demoRequests().map(request => ({ ...request, person: people[request.employee] }));
   state.documentCatalog = structuredClone(catalog);

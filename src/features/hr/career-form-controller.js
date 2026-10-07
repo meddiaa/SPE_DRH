@@ -8,7 +8,7 @@ function readValue(form, name) {
 
 // In-memory form preview only. This controller never persists drafts or calls a server.
 export function createCareerFormController({ state, draw, page, fields, steps, draftKey, phaseKey, errorKey,
-  fieldErrorsKey = `${errorKey}Fields`, stepKey, derive }) {
+  fieldErrorsKey = `${errorKey}Fields`, stepKey, derive, resolveField = field => field, normalizeDraft = draft => draft }) {
   const editableFields = fields.filter(field => !field.readonly && !field.disabled);
   const fieldsByName = new Map(editableFields.map(field => [field.name, field]));
   const configuredSteps = steps.map(step => step.fields.filter(name => fieldsByName.has(name)));
@@ -16,10 +16,10 @@ export function createCareerFormController({ state, draw, page, fields, steps, d
     (state.careerSectionMode === undefined || state.careerSectionMode === "form") &&
     hasPermission(state, "employees.manage");
   const clearErrors = () => { state[errorKey] = ""; state[fieldErrorsKey] = {}; };
-  function calculate(draft) {
-    const safeDraft = Object.fromEntries(editableFields.filter(field => Object.hasOwn(draft, field.name))
+  function calculate(draft, change) {
+    const safeDraft = normalizeDraft(Object.fromEntries(editableFields.filter(field => Object.hasOwn(draft, field.name))
       // Retain one excess character so invalid values cannot become valid by truncation.
-      .map(field => [field.name, String(draft[field.name] ?? "").slice(0, (field.maxLength ?? 120) + 1)]));
+      .map(field => [field.name, String(draft[field.name] ?? "").slice(0, (field.maxLength ?? 120) + 1)])), change);
     if (!derive) return safeDraft;
     const result = derive(safeDraft);
     for (const field of fields.filter(field => field.readonly || field.disabled)) {
@@ -33,9 +33,9 @@ export function createCareerFormController({ state, draw, page, fields, steps, d
     : 1;
 
   function setError(fieldsForStep, values) {
-    const missing = fieldsForStep.some(name => fieldsByName.get(name).required && !values[name]);
+    const missing = fieldsForStep.some(name => resolveField(fieldsByName.get(name), values).required && !values[name]);
     const invalidFields = fieldsForStep.filter(name => {
-      const field = fieldsByName.get(name);
+      const field = resolveField(fieldsByName.get(name), values);
       return (!values[name] && field.required) || (values[name] && !isValidCareerField(field, values[name], values));
     });
     state[fieldErrorsKey] = Object.fromEntries(invalidFields.map(name => [name, "careerFormCheckField"]));
@@ -55,7 +55,7 @@ export function createCareerFormController({ state, draw, page, fields, steps, d
       submitted[name] = value === undefined ? String(draft[name] ?? "") :
         fieldsByName.get(name).validationRule ? value : value.trim();
     }
-    const stepIsValid = setError(stepFields, { ...draft, ...submitted });
+    const stepIsValid = setError(stepFields, normalizeDraft({ ...draft, ...submitted }));
     state[draftKey] = Object.fromEntries(editableFields
       .filter(field => Object.hasOwn(draft, field.name) || stepFields.includes(field.name))
       .map(field => {
@@ -83,9 +83,15 @@ export function createCareerFormController({ state, draw, page, fields, steps, d
     if (!configuredSteps[currentStep() - 1].includes(name)) return;
     const field = fieldsByName.get(name);
     if (!field || typeof value !== "string" || value.length > (field.maxLength ?? 120) + 1) return;
-    state[draftKey] = calculate({ ...(state[draftKey] ?? {}), [name]: value });
-    if (state[fieldErrorsKey]?.[name] && value && isValidCareerField(field, value, state[draftKey])) {
+    if (resolveField(field, state[draftKey]).disabled) return;
+    state[draftKey] = calculate({ ...(state[draftKey] ?? {}), [name]: value }, { name, previousValue: state[draftKey]?.[name] });
+    if (state[fieldErrorsKey]?.[name] && value && isValidCareerField(resolveField(field, state[draftKey]), value, state[draftKey])) {
       delete state[fieldErrorsKey][name];
+    }
+    for (const errorName of Object.keys(state[fieldErrorsKey] ?? {})) {
+      const errorField = fieldsByName.get(errorName);
+      if (errorField && resolveField(errorField, state[draftKey]).disabled &&
+        !resolveField(errorField, state[draftKey]).required) delete state[fieldErrorsKey][errorName];
     }
     if (!Object.keys(state[fieldErrorsKey] ?? {}).length) state[errorKey] = "";
   }

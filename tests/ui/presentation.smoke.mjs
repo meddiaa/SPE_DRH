@@ -17,6 +17,10 @@ globalThis.history = { replaceState(_state, _title, path) { paths.push(path); } 
 globalThis.window = { scrollTo() {} };
 
 await import("../../src/presentation/main.js");
+assert.equal(document.documentElement.lang, "ar", "Arabic must be the initial language");
+assert.equal(document.documentElement.dir, "rtl");
+// Exercise an explicit language selection before the existing French workflows.
+listeners.click({ target: { closest() { return { dataset: { action: "language", lang: "fr" } }; } } });
 assert.match(app.innerHTML, /Que souhaitez-vous faire \?/u);
 assert.doesNotMatch(app.innerHTML, /id="login-form"/u);
 

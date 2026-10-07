@@ -1,6 +1,7 @@
 import { civilStatusFields, civilStatusGroups } from "./civil-status-fields.js";
 import { createCareerFormController } from "./career-form-controller.js";
 import { deriveCareerForm } from "./career-calculations.js";
+import { resolveCivilStatusField, normalizeCivilStatusDraft } from "./civil-status-rules.js";
 
 export const careerSectionPages = new Set([
   "careerCivilStatus", "careerInitialSituation", "careerCurrentSituation"
@@ -18,6 +19,8 @@ export function createCivilStatusController({ state, draw }) {
     errorKey: "civilStatusError",
     fieldErrorsKey: "civilStatusFieldErrors",
     stepKey: "civilStatusStep",
-    derive: draft => deriveCareerForm(state, "careerCivilStatus", draft)
+    derive: draft => deriveCareerForm(state, "careerCivilStatus", draft),
+    resolveField: resolveCivilStatusField,
+    normalizeDraft: normalizeCivilStatusDraft
   });
 }

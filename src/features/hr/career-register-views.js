@@ -1,13 +1,17 @@
 import { hasPermission } from "../../app/access.js";
 import { t } from "../../shared/i18n.js";
 import { button, card, h, pageHeading } from "../../ui/components.js";
-import { careerRegisterColumns, careerRegisterDirectoryColumns } from "./career-register-fields.js";
+import { careerRegisterColumns } from "./career-register-fields.js";
+import { civilStatusFields } from "./civil-status-fields.js";
+import { administrativeStatusForms } from "./administrative-status-fields.js";
+import { resolveCivilStatusField } from "./civil-status-rules.js";
 
 const copy = {
   fr: {
     storedSource: "Cette liste affiche uniquement les enregistrements sauvegardés de cette rubrique. Ouvrez un dossier pour consulter les détails.",
     intro: "Registre du personnel correspondant à cette rubrique.",
     source: "La liste reprend les agents disponibles dans l’annuaire du personnel. Les champs sont alignés sur la structure du classeur RH ; aucune ligne du classeur n’a été importée.",
+    tableHint: "Faites défiler le tableau pour consulter les autres colonnes. Ouvrez un dossier pour voir tous ses détails.",
     add: "Nouveau dossier", open: "Ouvrir le dossier", search: "Rechercher", searchLabel: "Recherche", name: "Nom complet",
     code: "Code interne", status: "Statut professionnel", allStatuses: "Tous les statuts", loading: "Chargement des agents…",
     loadError: "La liste des agents n’est pas disponible.", noRecords: "Aucun agent à afficher.", noMatches: "Aucun agent ne correspond aux filtres.",
@@ -17,6 +21,7 @@ const copy = {
     storedSource: "This list shows only saved records in this section. Open a record to view its details.",
     intro: "Personnel register for this section.",
     source: "The list uses employee records available in the personnel directory. Its fields follow the HR workbook structure; no workbook rows have been imported.",
+    tableHint: "Scroll across the table to see the other columns. Open a record to view all its details.",
     add: "New record", open: "Open employee record", search: "Search", searchLabel: "Search", name: "Full name",
     code: "Internal code", status: "Employment status", allStatuses: "All statuses", loading: "Loading employees…",
     loadError: "The employee list is unavailable.", noRecords: "There are no employees to display.", noMatches: "No employees match these filters.",
@@ -26,6 +31,7 @@ const copy = {
     storedSource: "تعرض هذه القائمة السجلات المحفوظة في هذا القسم فقط. افتح السجل لعرض تفاصيله.",
     intro: "سجل الموظفين الخاص بهذا القسم.",
     source: "تعرض القائمة الموظفين المتاحين في دليل الموظفين. تتبع الحقول بنية مصنف الموارد البشرية؛ لم يتم استيراد أي صفوف من المصنف.",
+    tableHint: "مرّر الجدول أفقياً للاطلاع على باقي الأعمدة. افتح الملف لعرض جميع تفاصيله.",
     add: "ملف جديد", open: "فتح ملف الموظف", search: "بحث", searchLabel: "بحث", name: "الاسم الكامل",
     code: "الرمز الداخلي", status: "الحالة المهنية", allStatuses: "كل الحالات", loading: "جارٍ تحميل الموظفين…",
     loadError: "قائمة الموظفين غير متاحة.", noRecords: "لا يوجد موظفون للعرض.", noMatches: "لا يوجد موظفون يطابقون عوامل التصفية.",
@@ -42,32 +48,35 @@ const displayValue = value => {
   return String(value);
 };
 
-function employeeValue(employee, column) {
-  if (column.property === "fullName") return `${employee.firstName || ""} ${employee.lastName || ""}`.trim();
-  return employee[column.property];
+function employeeValue(state, section, employee, column) {
+  const raw = employee[column.property];
+  const fields = section === "careerCivilStatus" ? civilStatusFields : administrativeStatusForms[section].fields;
+  const original = fields.find(field => field.name === column.fieldKey) ?? civilStatusFields.find(field => field.name === column.fieldKey);
+  const field = original && section === "careerCivilStatus" ? resolveCivilStatusField(original, employee) : original;
+  return field?.options?.find(option => option.value === raw)?.label[language(state)] ?? raw;
 }
 
 function directoryTable(state, section, employees) {
   const lang = language(state);
-  const columns = state.presentationMode
-    ? [...careerRegisterDirectoryColumns, ...careerRegisterColumns[section]]
-    : [...careerRegisterDirectoryColumns, { property: "internalCode", label: { fr: "Code interne", en: "Internal code", ar: "الرمز الداخلي" } }];
+  const columns = careerRegisterColumns[section];
   const headers = columns.map(column => column.label[lang]);
-  if (!state.presentationMode) headers.push(copy[lang].savedVersion || "Enregistrement");
   const rows = employees.map(employee => {
     const cells = columns.map((column, index) => {
-      const value = displayValue(employeeValue(employee, column));
-      const formatted = column.property === "internalCode" || column.property === "employeeNumber"
+      const value = displayValue(employeeValue(state, section, employee, column));
+      const formatted = ["internalCode", "nin", "socialSecurityNumber", "sequence", "recordId"].includes(column.key)
         ? `<bdi dir="ltr">${h(value)}</bdi>` : h(value);
       return `<td data-label="${h(headers[index])}">${formatted}</td>`;
     }).join("");
     const metadata = employee.sections?.[section] ?? employee.sections?.[section.replace("career", "").toLowerCase()] ?? {};
     const version = Number(metadata?.version ?? metadata?.recordVersion ?? employee.recordVersion) || 0;
     const status = version ? `${text(state, "saved")} · v${version}` : text(state, "saved");
-    const statusCell = state.presentationMode ? "" : `<td data-label="${h(headers.at(-1))}">${h(status)}</td>`;
-    return `<tr>${cells}${statusCell}<td class="table-actions" data-label="${h(text(state, "open"))}"><button type="button" class="text-button" data-action="career-open" data-employee-id="${h(employee.id)}" data-section="${h(section)}">${h(text(state, "open"))}</button></td></tr>`;
+    const fullName = `${employee.firstName || employee.firstNameLatin || ""} ${employee.lastName || employee.familyNameLatin || ""}`.trim();
+    const context = [fullName, employee.employeeNumber].filter(Boolean).join(" · ");
+    const savedVersion = version ? `<small>${h(status)}</small>` : "";
+    return `<tr>${cells}<td class="table-actions career-register-action" data-label="${h(text(state, "open"))}"><button type="button" class="button button--secondary" data-action="career-open" data-employee-id="${h(employee.id)}" data-section="${h(section)}" aria-label="${h(`${text(state, "open")}: ${context}`)}">${h(text(state, "open"))}</button><small><bdi>${h(context)}</bdi></small>${savedVersion}</td></tr>`;
   }).join("");
-  return `<div class="table-wrap"><table><thead><tr>${headers.map(label => `<th scope="col">${h(label)}</th>`).join("")}<th scope="col">${h(text(state, "open"))}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const label = t(state.lang, section);
+  return `<p class="help-text career-register-hint" id="career-register-hint">${h(text(state, "tableHint"))}</p><div class="table-wrap career-register-scroll" tabindex="0" role="region" aria-label="${h(label)}" aria-describedby="career-register-hint"><table class="career-register-table"><thead><tr>${headers.map((label, index) => `<th scope="col" data-column="${columns[index].sourceColumn}">${h(label)}</th>`).join("")}<th scope="col">${h(text(state, "open"))}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 function results(state, section) {

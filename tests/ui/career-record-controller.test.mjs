@@ -47,7 +47,7 @@ test("civil record confirmation posts once with CSRF, then reloads the saved sec
   }, async () => {
     const { state, controller } = setup({ civilStatusPhase: "review", civilStatusDraft: {
       firstNameAr: "أمينة", familyNameAr: "اختبار", firstNameLatin: "Amina", familyNameLatin: "Test",
-      birthDate: "1990-01-01", birthWilaya: "Alger", birthDaira: "Alger", birthCommune: "Alger", birthPlace: "Alger",
+      birthDate: "1990-01-01", birthWilaya: "أدرار", birthDaira: "أدرار", birthCommune: "أدرار", birthPlace: "Adrar",
       birthDateEstimated: "لا", fatherFirstNameAr: "أ", fatherFirstNameLatin: "A", motherFirstNameAr: "م",
       motherFirstNameLatin: "M", motherFamilyNameAr: "م", motherFamilyNameLatin: "M", gender: "أنثى",
       maritalStatus: "عزباء", childrenCount: "0", nin: "123456789012345678", socialSecurityNumber: "90123456789012",

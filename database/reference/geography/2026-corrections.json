@@ -1,0 +1,1933 @@
+{
+  "checkedOn": "2026-10-07",
+  "julyDecree": "https://www.joradp.dz/FTP/jo-francais/2026/F2026052.pdf",
+  "marchAlgerDecree": "https://www.joradp.dz/FTP/jo-francais/2026/F2026019.pdf",
+  "julyRows": [
+    {
+      "wilaya": 3,
+      "daira": "Laghouat",
+      "communes": [
+        "Laghouat"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 3,
+      "daira": "Ksar El Hirane",
+      "communes": [
+        "Ksar El Hirane",
+        "Benacer Benchohra"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 3,
+      "daira": "Aïn Madhi",
+      "communes": [
+        "Aïn Madhi",
+        "Kheneg",
+        "El Haouita",
+        "Tadjemout",
+        "Tadjrouna"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 3,
+      "daira": "Hassi R’Mel",
+      "communes": [
+        "Hassi R'Mel",
+        "Hassi Delaa"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 3,
+      "daira": "Sidi Makhlouf",
+      "communes": [
+        "Sidi Makhlouf",
+        "El Assafia"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 5,
+      "daira": "Batna",
+      "communes": [
+        "Batna",
+        "Oued Chaaba",
+        "Fesdis"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 5,
+      "daira": "Ras El Aïoun",
+      "communes": [
+        "Ras El Aïoun",
+        "Gosbat",
+        "Guigba",
+        "Ouled Sellem",
+        "Rahbat",
+        "Talkhamt"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 5,
+      "daira": "Ain Touta",
+      "communes": [
+        "Aïn Touta",
+        "Ouled Aouf",
+        "Maafa",
+        "Béni Fédhala El Hakania"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 5,
+      "daira": "Merouana",
+      "communes": [
+        "Merouana",
+        "Hidoussa",
+        "Ksar Belezma",
+        "Oued El Ma"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 5,
+      "daira": "N’Gaous",
+      "communes": [
+        "N’Gaous",
+        "Boumagueur",
+        "Sefiane"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 5,
+      "daira": "Seriana",
+      "communes": [
+        "Seriana",
+        "Lazrou",
+        "Zana El Beïda"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 5,
+      "daira": "Elmadher",
+      "communes": [
+        "Elmadher",
+        "Boumia",
+        "Aïn Yagout",
+        "Djerma"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 5,
+      "daira": "Tazoult",
+      "communes": [
+        "Tazoult",
+        "Ouyoun El Assafir"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 5,
+      "daira": "Teniet El Abed",
+      "communes": [
+        "Teniet El Abed",
+        "Chir",
+        "Oued Taga"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 5,
+      "daira": "Arris",
+      "communes": [
+        "Arris",
+        "Tighanimine"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 5,
+      "daira": "Timgad",
+      "communes": [
+        "Timgad",
+        "Ouled Fadel"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 5,
+      "daira": "Chemora",
+      "communes": [
+        "Chemora",
+        "Boulhilat"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 5,
+      "daira": "Aïn Djasser",
+      "communes": [
+        "Aïn Djasser",
+        "El Hassi"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 5,
+      "daira": "T’Kout",
+      "communes": [
+        "T’Kout",
+        "Ghassira",
+        "Kimmel"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 5,
+      "daira": "Bouzina",
+      "communes": [
+        "Bouzina",
+        "Larbaa"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 5,
+      "daira": "Menaa",
+      "communes": [
+        "Menaa",
+        "Tigherghar"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 5,
+      "daira": "Ichmoul",
+      "communes": [
+        "Ichmoul",
+        "Foum Toub",
+        "Inoughissene"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 5,
+      "daira": "Ouled Si Slimane",
+      "communes": [
+        "Ouled Si Slimane",
+        "Lemsane",
+        "Taxlent"
+      ],
+      "page": 10
+    },
+    {
+      "wilaya": 7,
+      "daira": "Biskra",
+      "communes": [
+        "Biskra",
+        "El Hadjeb"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 7,
+      "daira": "Sidi Okba",
+      "communes": [
+        "Sidi Okba",
+        "El Haouch",
+        "Chetma",
+        "Aïn Naga"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 7,
+      "daira": "Tolga",
+      "communes": [
+        "Tolga",
+        "Bouchagroun",
+        "Lichana",
+        "Bordj Ben Azzouz"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 7,
+      "daira": "Ourlal",
+      "communes": [
+        "Ourlal",
+        "Oumache",
+        "Lioua",
+        "M’Lili",
+        "Mekhadma"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 7,
+      "daira": "Zeribet El Oued",
+      "communes": [
+        "Zeribet El Oued",
+        "El Feidh",
+        "Khangat Sidi Nadji",
+        "Meziraa"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 7,
+      "daira": "Foughala",
+      "communes": [
+        "Foughala",
+        "El Ghrous"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 7,
+      "daira": "M’Chounèche",
+      "communes": [
+        "M’Chounèche"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 12,
+      "daira": "Tébessa",
+      "communes": [
+        "Tébessa"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 12,
+      "daira": "El Kouif",
+      "communes": [
+        "El Kouif",
+        "Bekkaria",
+        "Boulhaf Dyr"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 12,
+      "daira": "El Aouinet",
+      "communes": [
+        "El Aouinet",
+        "Boukhadra"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 12,
+      "daira": "Chéria",
+      "communes": [
+        "Chéria",
+        "Thlidjene"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 12,
+      "daira": "El Ogla",
+      "communes": [
+        "El Ogla",
+        "Bedjene",
+        "El Mezeraa",
+        "Stah Guentis"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 12,
+      "daira": "Ouenza",
+      "communes": [
+        "Ouenza",
+        "El Meridj",
+        "Ain Zerga"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 12,
+      "daira": "El Ma Labiod",
+      "communes": [
+        "El Ma Labiod",
+        "Lahouidjbet"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 12,
+      "daira": "Bir Mokkadem",
+      "communes": [
+        "Bir Mokkadem",
+        "Hammamet",
+        "Gourrigueur"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 12,
+      "daira": "Oum Ali",
+      "communes": [
+        "Oum Ali",
+        "Safsaf El Ouesra"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 12,
+      "daira": "Morsott",
+      "communes": [
+        "Morsott",
+        "Bir Dheheb"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 13,
+      "daira": "Tlemcen",
+      "communes": [
+        "Tlemcen"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 13,
+      "daira": "Maghnia",
+      "communes": [
+        "Maghnia",
+        "Hammam Boughrara"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 13,
+      "daira": "Ghazaouet",
+      "communes": [
+        "Ghazaouet",
+        "Dar Yaghmouracène",
+        "Souahlia",
+        "Tianet"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 13,
+      "daira": "Sabra",
+      "communes": [
+        "Sabra",
+        "Bouhlou"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 13,
+      "daira": "Nédroma",
+      "communes": [
+        "Nédroma",
+        "Djebala"
+      ],
+      "page": 11
+    },
+    {
+      "wilaya": 13,
+      "daira": "Remchi",
+      "communes": [
+        "Remchi",
+        "Aïn Youcef",
+        "Beni Ouarsous",
+        "Sebaa Chioukh",
+        "El Fehoul"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 13,
+      "daira": "Sebdou",
+      "communes": [
+        "Sebdou"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 13,
+      "daira": "Bab El Assa",
+      "communes": [
+        "Bab El Assa",
+        "Souani",
+        "Souk Thlata"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 13,
+      "daira": "Mansourah",
+      "communes": [
+        "Mansourah",
+        "Tirni Béni Hediel",
+        "Aïn Ghoraba",
+        "Béni Mester"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 13,
+      "daira": "Ouled Mimoun",
+      "communes": [
+        "Ouled Mimoun",
+        "Béni Semiel",
+        "Oued Lakhdar"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 13,
+      "daira": "Chetouane",
+      "communes": [
+        "Chetouane",
+        "Aïn Fezza",
+        "Amieur"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 13,
+      "daira": "Honaïne",
+      "communes": [
+        "Honaïne",
+        "Béni Khellad"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 13,
+      "daira": "Béni Snous",
+      "communes": [
+        "Béni Snous",
+        "Azaïls",
+        "Béni Bahdel"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 13,
+      "daira": "Béni Boussaïd",
+      "communes": [
+        "Béni Boussaïd",
+        "Sidi Medjahed"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 13,
+      "daira": "Marsa Ben M’Hidi",
+      "communes": [
+        "Marsa Ben M’Hidi",
+        "Msirda Fouaga"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 13,
+      "daira": "Fellaoucène",
+      "communes": [
+        "Fellaoucène",
+        "Ain Kebira",
+        "Ain Fetah"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 13,
+      "daira": "Ain Tallout",
+      "communes": [
+        "Ain Tallout",
+        "Ain Nehala"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 13,
+      "daira": "Bensekrane",
+      "communes": [
+        "Bensekrane",
+        "Sidi Abdelli"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 13,
+      "daira": "Hennaya",
+      "communes": [
+        "Hennaya",
+        "Zenata",
+        "Ouled Riyah"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 14,
+      "daira": "Tiaret",
+      "communes": [
+        "Tiaret"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 14,
+      "daira": "Dahmouni",
+      "communes": [
+        "Dahmouni",
+        "Aïn Bouchekif"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 14,
+      "daira": "Sougueur",
+      "communes": [
+        "Sougueur",
+        "Tousnina",
+        "Sidi Abdelghani",
+        "Faïdja"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 14,
+      "daira": "Frenda",
+      "communes": [
+        "Frenda",
+        "Aïn El Hadid",
+        "Takhemaret"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 14,
+      "daira": "Mahdia",
+      "communes": [
+        "Mahdia",
+        "Sebaïne",
+        "Aïn Dzarit",
+        "Nadorah"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 14,
+      "daira": "Rahouia",
+      "communes": [
+        "Rahouia",
+        "Guertoufa"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 14,
+      "daira": "Aïn Kermes",
+      "communes": [
+        "Aïn Kermes",
+        "Médrissa",
+        "Sidi Abderrahmane",
+        "Djebilet Rosfa",
+        "Madna"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 14,
+      "daira": "Mechraa Sfa",
+      "communes": [
+        "Mechraa Sfa",
+        "Djileli Ben Amar",
+        "Tagdemt"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 14,
+      "daira": "Oued Lili",
+      "communes": [
+        "Oued Lili",
+        "Sidi Ali Mellal",
+        "Tidda"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 14,
+      "daira": "Medroussa",
+      "communes": [
+        "Medroussa",
+        "Sidi Bakhti",
+        "Mellakou"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 14,
+      "daira": "Meghila",
+      "communes": [
+        "Meghila",
+        "Sebt",
+        "Sidi Hosni"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 14,
+      "daira": "Aïn Deheb",
+      "communes": [
+        "Aïn Deheb",
+        "Chehaïma",
+        "Naïma"
+      ],
+      "page": 12
+    },
+    {
+      "wilaya": 17,
+      "daira": "Djelfa",
+      "communes": [
+        "Djelfa"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 17,
+      "daira": "Hassi Bahbah",
+      "communes": [
+        "Hassi Bahbah",
+        "Aïn Maabed",
+        "Hassi El Euch",
+        "Zaafrane"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 17,
+      "daira": "El Idrissia",
+      "communes": [
+        "El Idrissia",
+        "Douis",
+        "Aïn Chouhada"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 17,
+      "daira": "Aïn El Ibel",
+      "communes": [
+        "Aïn El Ibel",
+        "Moudjbara",
+        "Tadmit",
+        "Zaccar"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 17,
+      "daira": "Dar Chioukh",
+      "communes": [
+        "Dar Chioukh",
+        "Sidi Baïzid",
+        "M’Liliha"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 17,
+      "daira": "Charef",
+      "communes": [
+        "Charef",
+        "El Gueddid",
+        "Béni Yaagoub"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 26,
+      "daira": "Médéa",
+      "communes": [
+        "Médéa",
+        "Draa Essamar",
+        "Tamezguida"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 26,
+      "daira": "Ouzera",
+      "communes": [
+        "Ouzera",
+        "El Hamdania",
+        "Tizi Mahdi",
+        "Benchicao"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 26,
+      "daira": "Berrouaghia",
+      "communes": [
+        "Berrouaghia",
+        "Ouled Deïde",
+        "Rebaïa"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 26,
+      "daira": "El Omaria",
+      "communes": [
+        "El Omaria",
+        "Ouled Brahim",
+        "Baata"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 26,
+      "daira": "Tablat",
+      "communes": [
+        "Tablat",
+        "Deux Bassins",
+        "Mezghenna",
+        "Aïssaouia"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 26,
+      "daira": "Béni Slimane",
+      "communes": [
+        "Béni Slimane",
+        "Sidi Errabie",
+        "Bouskène"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 26,
+      "daira": "Si Mahdjoub",
+      "communes": [
+        "Si Mahdjoub",
+        "Ouled Bouachra",
+        "Bouaïchoune"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 26,
+      "daira": "Seghouane",
+      "communes": [
+        "Seghouane",
+        "Zoubiria",
+        "Eddouair",
+        "Medjebar"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 26,
+      "daira": "El Azizia",
+      "communes": [
+        "El Azizia",
+        "Meghraoua",
+        "Mihoub"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 26,
+      "daira": "Souagui",
+      "communes": [
+        "Souagui",
+        "Sidi Ziane",
+        "Sidi Zahar",
+        "Djouab"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 26,
+      "daira": "Ouamri",
+      "communes": [
+        "Ouamri",
+        "Oued Harbil",
+        "Hannacha"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 26,
+      "daira": "El Guelb El Kebir",
+      "communes": [
+        "EL Guelb El Kebir",
+        "Sedraïa",
+        "Bir Ben Abed"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 26,
+      "daira": "Sidi Naamane",
+      "communes": [
+        "Sidi Naamane",
+        "Bouchrahil",
+        "Khamsa Djoumaa"
+      ],
+      "page": 13
+    },
+    {
+      "wilaya": 28,
+      "daira": "M’Sila",
+      "communes": [
+        "M’Sila"
+      ],
+      "page": 14
+    },
+    {
+      "wilaya": 28,
+      "daira": "Hammam Dhalaa",
+      "communes": [
+        "Hammam Dhalaa",
+        "Ouanougha",
+        "Tarmount",
+        "Ouled Mansour"
+      ],
+      "page": 14
+    },
+    {
+      "wilaya": 28,
+      "daira": "Ouled Derradj",
+      "communes": [
+        "Ouled Derradj",
+        "Maadid",
+        "Souamaa",
+        "M’Tarfa",
+        "Ouled Addi Guebala"
+      ],
+      "page": 14
+    },
+    {
+      "wilaya": 28,
+      "daira": "Sidi Aïssa",
+      "communes": [
+        "Sidi Aïssa",
+        "Béni Ilmane",
+        "Bouti Sayah"
+      ],
+      "page": 14
+    },
+    {
+      "wilaya": 28,
+      "daira": "Magra",
+      "communes": [
+        "Magra",
+        "Belaïba",
+        "Berhoum",
+        "Aïn Khadra",
+        "Dehahna"
+      ],
+      "page": 14
+    },
+    {
+      "wilaya": 28,
+      "daira": "Chellal",
+      "communes": [
+        "Chellal",
+        "Ouled Madhi",
+        "Khetouti Sed El Djir",
+        "Maarif"
+      ],
+      "page": 14
+    },
+    {
+      "wilaya": 28,
+      "daira": "Aïn El Hadjel",
+      "communes": [
+        "Aïn El Hadjel",
+        "Sidi Hadjerès"
+      ],
+      "page": 14
+    },
+    {
+      "wilaya": 32,
+      "daira": "El Bayadh",
+      "communes": [
+        "El Bayadh"
+      ],
+      "page": 14
+    },
+    {
+      "wilaya": 32,
+      "daira": "Bougtoub",
+      "communes": [
+        "Bougtoub",
+        "El Kheïther",
+        "Tousmouline"
+      ],
+      "page": 14
+    },
+    {
+      "wilaya": 32,
+      "daira": "Boualem",
+      "communes": [
+        "Boualem",
+        "Sidi Tifour",
+        "Sidi Amar",
+        "Stitten",
+        "Sidi Slimane"
+      ],
+      "page": 14
+    },
+    {
+      "wilaya": 32,
+      "daira": "Rogassa",
+      "communes": [
+        "Rogassa",
+        "Cheguig",
+        "Kef El Ahmar"
+      ],
+      "page": 14
+    },
+    {
+      "wilaya": 32,
+      "daira": "Brézina",
+      "communes": [
+        "Brézina",
+        "Ghassoul",
+        "Krakda"
+      ],
+      "page": 14
+    },
+    {
+      "wilaya": 59,
+      "daira": "Aflou",
+      "communes": [
+        "Aflou",
+        "Sebgag",
+        "Sidi Bouzid"
+      ],
+      "page": 14
+    },
+    {
+      "wilaya": 59,
+      "daira": "Brida",
+      "communes": [
+        "Brida",
+        "Hadj Mechri",
+        "Taouiala"
+      ],
+      "page": 14
+    },
+    {
+      "wilaya": 59,
+      "daira": "Gueltat Sidi Saad",
+      "communes": [
+        "Gueltat Sidi Saad",
+        "Aïn Sidi Ali",
+        "El Beïdha"
+      ],
+      "page": 14
+    },
+    {
+      "wilaya": 59,
+      "daira": "Oued Morra",
+      "communes": [
+        "Oued Morra",
+        "Oued M’Zi"
+      ],
+      "page": 14
+    },
+    {
+      "wilaya": 59,
+      "daira": "El Ghicha",
+      "communes": [
+        "El Ghicha"
+      ],
+      "page": 14
+    },
+    {
+      "wilaya": 60,
+      "daira": "Barika",
+      "communes": [
+        "Barika",
+        "Bitam",
+        "M’Doukal"
+      ],
+      "page": 15
+    },
+    {
+      "wilaya": 60,
+      "daira": "Djezzar",
+      "communes": [
+        "Djezzar",
+        "Abdelkader Azil",
+        "Ouled Ammar"
+      ],
+      "page": 15
+    },
+    {
+      "wilaya": 60,
+      "daira": "Seggana",
+      "communes": [
+        "Seggana",
+        "Tilatou"
+      ],
+      "page": 15
+    },
+    {
+      "wilaya": 61,
+      "daira": "El Kantara",
+      "communes": [
+        "El Kantara",
+        "Ain Zaâtout"
+      ],
+      "page": 15
+    },
+    {
+      "wilaya": 61,
+      "daira": "Djemourah",
+      "communes": [
+        "Djemourah",
+        "Branis"
+      ],
+      "page": 15
+    },
+    {
+      "wilaya": 61,
+      "daira": "El Outaya",
+      "communes": [
+        "El Outaya"
+      ],
+      "page": 15
+    },
+    {
+      "wilaya": 62,
+      "daira": "Bir El Ater",
+      "communes": [
+        "Bir El Ater",
+        "El Ogla El Melha"
+      ],
+      "page": 15
+    },
+    {
+      "wilaya": 62,
+      "daira": "Negrine",
+      "communes": [
+        "Negrine",
+        "Ferkane"
+      ],
+      "page": 15
+    },
+    {
+      "wilaya": 63,
+      "daira": "El Aricha",
+      "communes": [
+        "El Aricha",
+        "El Gor"
+      ],
+      "page": 15
+    },
+    {
+      "wilaya": 63,
+      "daira": "Sidi Djillali",
+      "communes": [
+        "Sidi Djillali",
+        "El Bouihi"
+      ],
+      "page": 15
+    },
+    {
+      "wilaya": 64,
+      "daira": "Ksar Chellala",
+      "communes": [
+        "Ksar Chellala",
+        "Zmalet El Emir Abdelkader",
+        "Serguine"
+      ],
+      "page": 15
+    },
+    {
+      "wilaya": 64,
+      "daira": "Hamadia",
+      "communes": [
+        "Hamadia",
+        "Bougara",
+        "Rechaiga"
+      ],
+      "page": 15
+    },
+    {
+      "wilaya": 65,
+      "daira": "Aïn Ouessara",
+      "communes": [
+        "Aïn Ouessara",
+        "Guernini"
+      ],
+      "page": 15
+    },
+    {
+      "wilaya": 65,
+      "daira": "Birine",
+      "communes": [
+        "Birine",
+        "Benhar"
+      ],
+      "page": 15
+    },
+    {
+      "wilaya": 65,
+      "daira": "Had Sahary",
+      "communes": [
+        "Had Sahary",
+        "Aïn Fekka",
+        "Bouira Lahdab"
+      ],
+      "page": 15
+    },
+    {
+      "wilaya": 65,
+      "daira": "Sidi Ladjel",
+      "communes": [
+        "Sidi Ladjel",
+        "El Khemis",
+        "Hassi Fedoul"
+      ],
+      "page": 15
+    },
+    {
+      "wilaya": 66,
+      "daira": "Messaad",
+      "communes": [
+        "Messaad",
+        "Sed Rahal",
+        "Guettara",
+        "Selmana",
+        "Deldoul"
+      ],
+      "page": 15
+    },
+    {
+      "wilaya": 66,
+      "daira": "Faïdh El Botma",
+      "communes": [
+        "Faïdh El Botma",
+        "Oum Laadham",
+        "Amourah"
+      ],
+      "page": 15
+    },
+    {
+      "wilaya": 67,
+      "daira": "Ksar El Boukhari",
+      "communes": [
+        "Ksar El Boukhari",
+        "Saneg",
+        "M’Fatha"
+      ],
+      "page": 16
+    },
+    {
+      "wilaya": 67,
+      "daira": "Aziz",
+      "communes": [
+        "Aziz",
+        "Oum El Djallil",
+        "Derrag"
+      ],
+      "page": 16
+    },
+    {
+      "wilaya": 67,
+      "daira": "Aïn Boucif",
+      "communes": [
+        "Aïn Boucif",
+        "Sidi Damed",
+        "El Ouinet",
+        "Ouled Maaref",
+        "Kef Lakhdar"
+      ],
+      "page": 16
+    },
+    {
+      "wilaya": 67,
+      "daira": "Chelalet El Adhaoura",
+      "communes": [
+        "Chelalet El Adhaoura",
+        "Ain Ouksir",
+        "Tafraout",
+        "Cheniguel"
+      ],
+      "page": 16
+    },
+    {
+      "wilaya": 67,
+      "daira": "Chahbounia",
+      "communes": [
+        "Chahbounia",
+        "Boughezoul",
+        "Bouaiche"
+      ],
+      "page": 16
+    },
+    {
+      "wilaya": 67,
+      "daira": "Ouled Antar",
+      "communes": [
+        "Ouled Antar",
+        "Boghar",
+        "Ouled Hellal"
+      ],
+      "page": 16
+    },
+    {
+      "wilaya": 68,
+      "daira": "Bou Saada",
+      "communes": [
+        "Bou Saada",
+        "El Hamel",
+        "Oultem"
+      ],
+      "page": 16
+    },
+    {
+      "wilaya": 68,
+      "daira": "Djebel Messaad",
+      "communes": [
+        "Djebel Messaad",
+        "Slim"
+      ],
+      "page": 16
+    },
+    {
+      "wilaya": 68,
+      "daira": "Khoubana",
+      "communes": [
+        "Khoubana",
+        "M’Cif",
+        "El Houamed"
+      ],
+      "page": 16
+    },
+    {
+      "wilaya": 68,
+      "daira": "Medjedel",
+      "communes": [
+        "Medjedel",
+        "Menaa"
+      ],
+      "page": 16
+    },
+    {
+      "wilaya": 68,
+      "daira": "Ouled Sidi Brahim",
+      "communes": [
+        "Ouled Sidi Brahim",
+        "Benzouh"
+      ],
+      "page": 16
+    },
+    {
+      "wilaya": 68,
+      "daira": "Sidi Ameur",
+      "communes": [
+        "Sidi Ameur",
+        "Tamsa"
+      ],
+      "page": 16
+    },
+    {
+      "wilaya": 68,
+      "daira": "Aïn El Meleh",
+      "communes": [
+        "Aïn El Meleh",
+        "Bir Foda",
+        "Aïn Farès",
+        "Sidi M’Hamed",
+        "Aïn Errich"
+      ],
+      "page": 16
+    },
+    {
+      "wilaya": 68,
+      "daira": "Ben Srour",
+      "communes": [
+        "Ben Srour",
+        "Ouled Slimane",
+        "Zarzour",
+        "Mouhamed Boudiaf"
+      ],
+      "page": 16
+    },
+    {
+      "wilaya": 69,
+      "daira": "El Abiodh Sidi Cheikh",
+      "communes": [
+        "El Abiodh Sidi Cheikh",
+        "Aïn El Orak",
+        "Arbaouat",
+        "El Bnoud"
+      ],
+      "page": 16
+    },
+    {
+      "wilaya": 69,
+      "daira": "Chellala",
+      "communes": [
+        "Chellala",
+        "El Meharra"
+      ],
+      "page": 16
+    },
+    {
+      "wilaya": 69,
+      "daira": "Boussemghoun",
+      "communes": [
+        "Boussemghoun"
+      ],
+      "page": 16
+    }
+  ],
+  "algerRows": [
+    {
+      "daira": "Zeralda",
+      "communeIds": [
+        610,
+        608,
+        607,
+        593,
+        600
+      ]
+    },
+    {
+      "daira": "Cheraga",
+      "communeIds": [
+        573,
+        599,
+        554,
+        575,
+        586
+      ]
+    },
+    {
+      "daira": "Draria",
+      "communeIds": [
+        577,
+        590,
+        578,
+        559,
+        579
+      ]
+    },
+    {
+      "daira": "Birtouta",
+      "communeIds": [
+        566,
+        598,
+        609
+      ]
+    },
+    {
+      "daira": "Bir Mourad Rais",
+      "communeIds": [
+        564,
+        565,
+        576,
+        604,
+        589
+      ]
+    },
+    {
+      "daira": "Bouzareah",
+      "communeIds": [
+        571,
+        563,
+        562,
+        580
+      ]
+    },
+    {
+      "daira": "Bab El Oued",
+      "communeIds": [
+        557,
+        596,
+        567,
+        601,
+        572
+      ]
+    },
+    {
+      "daira": "Hussein Dey",
+      "communeIds": [
+        594,
+        588,
+        591,
+        583
+      ]
+    },
+    {
+      "daira": "Sidi M'hamed",
+      "communeIds": [
+        605,
+        582,
+        556,
+        585
+      ]
+    },
+    {
+      "daira": "El Harrach",
+      "communeIds": [
+        570,
+        560,
+        597,
+        581,
+        595
+      ]
+    },
+    {
+      "daira": "Baraki",
+      "communeIds": [
+        561,
+        592,
+        606
+      ]
+    },
+    {
+      "daira": "Dar El Beida",
+      "communeIds": [
+        568,
+        574,
+        558,
+        569
+      ]
+    },
+    {
+      "daira": "Rouiba",
+      "communeIds": [
+        603,
+        602,
+        587,
+        555,
+        584
+      ]
+    }
+  ],
+  "transliterationAliases": [
+    {
+      "wilaya": 3,
+      "name": "El Haouita",
+      "id": 72,
+      "baseline": "El Haouaita"
+    },
+    {
+      "wilaya": 5,
+      "name": "Béni Fédhala El Hakania",
+      "id": 124,
+      "baseline": "Beni Foudhala El Hakania"
+    },
+    {
+      "wilaya": 5,
+      "name": "Ksar Belezma",
+      "id": 145,
+      "baseline": "Ksar Bellezma"
+    },
+    {
+      "wilaya": 5,
+      "name": "Zana El Beïda",
+      "id": 177,
+      "baseline": "Zanet El Beida"
+    },
+    {
+      "wilaya": 5,
+      "name": "Tigherghar",
+      "id": 174,
+      "baseline": "Tigharghar"
+    },
+    {
+      "wilaya": 5,
+      "name": "Ichmoul",
+      "id": 142,
+      "baseline": "Ichemoul"
+    },
+    {
+      "wilaya": 5,
+      "name": "Inoughissene",
+      "id": 143,
+      "baseline": "Inoughissen"
+    },
+    {
+      "wilaya": 5,
+      "name": "Lemsane",
+      "id": 148,
+      "baseline": "Lemcene"
+    },
+    {
+      "wilaya": 7,
+      "name": "El Hadjeb",
+      "id": 243,
+      "baseline": "El Hadjab"
+    },
+    {
+      "wilaya": 7,
+      "name": "Bouchagroun",
+      "id": 235,
+      "baseline": "Bouchakroun"
+    },
+    {
+      "wilaya": 7,
+      "name": "Khangat Sidi Nadji",
+      "id": 248,
+      "baseline": "Khenguet Sidi Nadji"
+    },
+    {
+      "wilaya": 12,
+      "name": "Thlidjene",
+      "id": 391,
+      "baseline": "Telidjen"
+    },
+    {
+      "wilaya": 12,
+      "name": "Lahouidjbet",
+      "id": 380,
+      "baseline": "El-Houidjbet"
+    },
+    {
+      "wilaya": 12,
+      "name": "Gourrigueur",
+      "id": 382,
+      "baseline": "Guorriguer"
+    },
+    {
+      "wilaya": 13,
+      "name": "Dar Yaghmouracène",
+      "id": 412,
+      "baseline": "Dar Yaghmoracen"
+    },
+    {
+      "wilaya": 13,
+      "name": "Sebaa Chioukh",
+      "id": 433,
+      "baseline": "Sebbaa Chioukh"
+    },
+    {
+      "wilaya": 13,
+      "name": "Souk Thlata",
+      "id": 440,
+      "baseline": "Souk Tleta"
+    },
+    {
+      "wilaya": 13,
+      "name": "Tirni Béni Hediel",
+      "id": 441,
+      "baseline": "Terny Beni Hediel"
+    },
+    {
+      "wilaya": 13,
+      "name": "Béni Semiel",
+      "id": 406,
+      "baseline": "Beni Smiel"
+    },
+    {
+      "wilaya": 13,
+      "name": "Honaïne",
+      "id": 422,
+      "baseline": "Honnaine"
+    },
+    {
+      "wilaya": 13,
+      "name": "Azaïls",
+      "id": 415,
+      "baseline": "Azail"
+    },
+    {
+      "wilaya": 13,
+      "name": "Ain Tallout",
+      "id": 397,
+      "baseline": "Ain Tellout"
+    },
+    {
+      "wilaya": 14,
+      "name": "Sidi Abdelghani",
+      "id": 475,
+      "baseline": "Si Abdelghani"
+    },
+    {
+      "wilaya": 14,
+      "name": "Mechraa Sfa",
+      "id": 462,
+      "baseline": "Mechraa Safa"
+    },
+    {
+      "wilaya": 14,
+      "name": "Djileli Ben Amar",
+      "id": 454,
+      "baseline": "Djillali Ben Amar"
+    },
+    {
+      "wilaya": 14,
+      "name": "Tagdemt",
+      "id": 481,
+      "baseline": "Tagdempt"
+    },
+    {
+      "wilaya": 14,
+      "name": "Oued Lili",
+      "id": 469,
+      "baseline": "Oued Lilli"
+    },
+    {
+      "wilaya": 17,
+      "name": "Moudjbara",
+      "id": 638,
+      "baseline": "Moudjebara"
+    },
+    {
+      "wilaya": 17,
+      "name": "Tadmit",
+      "id": 644,
+      "baseline": "Taadmit"
+    },
+    {
+      "wilaya": 17,
+      "name": "El Gueddid",
+      "id": 626,
+      "baseline": "El Guedid"
+    },
+    {
+      "wilaya": 17,
+      "name": "Béni Yaagoub",
+      "id": 618,
+      "baseline": "Benyagoub"
+    },
+    {
+      "wilaya": 26,
+      "name": "Draa Essamar",
+      "id": 919,
+      "baseline": "Draa Esmar"
+    },
+    {
+      "wilaya": 26,
+      "name": "Tamezguida",
+      "id": 959,
+      "baseline": "Tamesguida"
+    },
+    {
+      "wilaya": 26,
+      "name": "Ouled Deïde",
+      "id": 941,
+      "baseline": "Ouled Deid"
+    },
+    {
+      "wilaya": 26,
+      "name": "Deux Bassins",
+      "id": 923,
+      "baseline": "Rebaia"
+    },
+    {
+      "wilaya": 26,
+      "name": "Mezghenna",
+      "id": 933,
+      "baseline": "Mezerana"
+    },
+    {
+      "wilaya": 26,
+      "name": "Sidi Errabie",
+      "id": 953,
+      "baseline": "Sidi Rabie"
+    },
+    {
+      "wilaya": 26,
+      "name": "Eddouair",
+      "id": 961,
+      "baseline": "Djouab"
+    },
+    {
+      "wilaya": 26,
+      "name": "Meghraoua",
+      "id": 930,
+      "baseline": "Maghraoua"
+    },
+    {
+      "wilaya": 26,
+      "name": "Sedraïa",
+      "id": 948,
+      "baseline": "Sedraya"
+    },
+    {
+      "wilaya": 26,
+      "name": "Bir Ben Abed",
+      "id": 907,
+      "baseline": "Bir Ben Laabed"
+    },
+    {
+      "wilaya": 26,
+      "name": "Khamsa Djoumaa",
+      "id": 928,
+      "baseline": "Khams Djouamaa"
+    },
+    {
+      "wilaya": 28,
+      "name": "Hammam Dhalaa",
+      "id": 1013,
+      "baseline": "Hammam Dalaa"
+    },
+    {
+      "wilaya": 28,
+      "name": "Bouti Sayah",
+      "id": 1007,
+      "baseline": "Bouti Sayeh"
+    },
+    {
+      "wilaya": 28,
+      "name": "Khetouti Sed El Djir",
+      "id": 1014,
+      "baseline": "Khettouti Sed-El-Jir"
+    },
+    {
+      "wilaya": 32,
+      "name": "El Kheïther",
+      "id": 1147,
+      "baseline": "El Kheiter"
+    },
+    {
+      "wilaya": 32,
+      "name": "Sidi Tifour",
+      "id": 1155,
+      "baseline": "Sidi Tiffour"
+    },
+    {
+      "wilaya": 32,
+      "name": "Sidi Amar",
+      "id": 1153,
+      "baseline": "Sidi Ameur"
+    },
+    {
+      "wilaya": 60,
+      "name": "Abdelkader Azil",
+      "id": 121,
+      "baseline": "Azil Abedelkader"
+    },
+    {
+      "wilaya": 61,
+      "name": "Djemourah",
+      "id": 239,
+      "baseline": "Djemorah"
+    },
+    {
+      "wilaya": 62,
+      "name": "El Ogla El Melha",
+      "id": 378,
+      "baseline": "El Ogla El Malha"
+    },
+    {
+      "wilaya": 63,
+      "name": "El Bouihi",
+      "id": 410,
+      "baseline": "Bouihi"
+    },
+    {
+      "wilaya": 64,
+      "name": "Zmalet El Emir Abdelkader",
+      "id": 486,
+      "baseline": "Zmalet El Emir Abdelkade"
+    },
+    {
+      "wilaya": 64,
+      "name": "Serguine",
+      "id": 474,
+      "baseline": "Serghine"
+    },
+    {
+      "wilaya": 65,
+      "name": "Aïn Ouessara",
+      "id": 615,
+      "baseline": "Ain Oussera"
+    },
+    {
+      "wilaya": 65,
+      "name": "Sidi Ladjel",
+      "id": 643,
+      "baseline": "Sidi Laadjel"
+    },
+    {
+      "wilaya": 67,
+      "name": "Oum El Djallil",
+      "id": 944,
+      "baseline": "Oum El Djellil"
+    },
+    {
+      "wilaya": 67,
+      "name": "Sidi Damed",
+      "id": 951,
+      "baseline": "Sidi Demed"
+    },
+    {
+      "wilaya": 67,
+      "name": "Ouled Maaref",
+      "id": 942,
+      "baseline": "Ouled Emaaraf"
+    },
+    {
+      "wilaya": 67,
+      "name": "Chahbounia",
+      "id": 914,
+      "baseline": "Chabounia"
+    },
+    {
+      "wilaya": 67,
+      "name": "Boughezoul",
+      "id": 912,
+      "baseline": "Boughzoul"
+    },
+    {
+      "wilaya": 68,
+      "name": "Oultem",
+      "id": 1032,
+      "baseline": "Oulteme"
+    },
+    {
+      "wilaya": 68,
+      "name": "Aïn El Meleh",
+      "id": 996,
+      "baseline": "Ain El Melh"
+    },
+    {
+      "wilaya": 68,
+      "name": "Aïn Errich",
+      "id": 999,
+      "baseline": "Ain Rich"
+    },
+    {
+      "wilaya": 68,
+      "name": "Mouhamed Boudiaf",
+      "id": 1022,
+      "baseline": "Mohamed Boudiaf"
+    },
+    {
+      "wilaya": 69,
+      "name": "El Abiodh Sidi Cheikh",
+      "id": 1145,
+      "baseline": "Labiodh Sidi Cheikh"
+    },
+    {
+      "wilaya": 69,
+      "name": "El Meharra",
+      "id": 1148,
+      "baseline": "El Mehara"
+    }
+  ]
+}

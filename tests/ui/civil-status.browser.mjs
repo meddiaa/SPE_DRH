@@ -77,6 +77,9 @@ try {
     if (await evaluate('!!document.querySelector("[data-action=toggle-career-menu]")')) break;
     await delay(50);
   }
+  assert.equal(await evaluate('document.documentElement.lang'), "ar", "Presentation must initially open in Arabic");
+  assert.equal(await evaluate('document.documentElement.dir'), "rtl");
+  assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-action=language]")).map(button => button.dataset.lang)'), ["ar", "fr", "en"]);
   for (const role of ["employee", "admin", "hr"]) {
     await evaluate(`document.querySelector("#presentation-role").value = "${role}"; document.querySelector("#presentation-role").dispatchEvent(new Event("change", { bubbles: true }))`);
     for (const lang of ["fr", "en", "ar"]) {
@@ -108,7 +111,19 @@ try {
   assert.equal(await evaluate('document.querySelector("#career-submenu").hidden'), false);
   await click('[data-page="careerCivilStatus"]');
   assert.equal(await evaluate('!!document.querySelector("#career-search-form")'), true);
-  assert.equal(await evaluate('document.querySelectorAll("#career-results thead th").length'), 27, "Civil list includes 24 workbook columns plus directory name, matricule and action");
+  assert.equal(await evaluate('document.querySelectorAll("#career-results thead th").length'), 25, "Civil list includes exactly the 24 workbook columns plus the Open action");
+  assert.equal(await evaluate('document.querySelector(".career-register-scroll").scrollWidth > document.querySelector(".career-register-scroll").clientWidth'), true);
+  assert.equal(await evaluate('getComputedStyle(document.querySelector(".career-register-action")).position'), "sticky");
+  for (const width of [390, 320]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: true });
+    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `Career register must fit ${width}px`);
+    assert.equal(await evaluate('getComputedStyle(document.querySelector(".career-register-action")).position'), "static");
+  }
+  await send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
+  await click('[data-action="language"][data-lang="ar"]');
+  const registerScreenshot = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+  await writeFile(join(tmpdir(), "drh-career-register-arabic.png"), Buffer.from(registerScreenshot.data, "base64"));
+  await click('[data-action="language"][data-lang="fr"]');
   assert.equal(await evaluate('!!document.querySelector("#civil-status-form")'), false);
   await click('[data-action="career-new-record"]');
   progress("Civil form opened");
@@ -144,6 +159,9 @@ try {
   assert.equal(await evaluate('document.querySelector("#civil-status-firstNameAr").value'), "أمين");
   await evaluate('document.querySelector("#civil-status-form").requestSubmit()');
   assert.equal(await evaluate('!!document.querySelector("#civil-status-birthDate")'), true);
+  assert.equal(await evaluate('document.querySelector("#civil-status-birthWilaya").options.length'), 70);
+  assert.equal(await evaluate('document.querySelector("#civil-status-birthDaira").disabled'), true);
+  assert.equal(await evaluate('document.querySelector("#civil-status-birthCommune").disabled'), true);
   assert.equal(await evaluate('!!document.querySelector("#civil-status-birthActNumber-calculation")'), false, "NIN extraction details must not be shown");
   await click('[data-action="civil-status-back"]');
   assert.equal(await evaluate('document.querySelector("#civil-status-firstNameAr").value'), "أمين");
@@ -154,6 +172,50 @@ try {
       field.value = field.name.endsWith("Ar") ? "أمين" : field.name === "socialSecurityNumber" ? "90000000000001" : field.name === "phone" ? "0500000001" : field.tagName === "SELECT" ? field.options[1].value : field.type === "date" ? "1990-01-01" : field.type === "number" ? "0" : "Synthetic example";
       field.dispatchEvent(new Event("input", { bubbles: true }));
     }`);
+    if (groupIndex === 0) {
+      for (const lang of ["fr", "en", "ar"]) {
+        await click(`[data-action="language"][data-lang="${lang}"]`);
+        await evaluate(`{
+          const choose = (name, value) => {
+            const field = document.querySelector("#civil-status-" + name); field.focus();
+            field.value = value; field.dispatchEvent(new Event("input", { bubbles: true }));
+            if (document.activeElement !== field) throw new Error("Dependent choices must preserve focus");
+          };
+          choose("birthWilaya", "وهران");
+          choose("birthWilaya", "الجزائر");
+          if (document.querySelector("#civil-status-birthDaira").value !== "" || !document.querySelector("#civil-status-birthCommune").disabled)
+            throw new Error("Changing wilaya must clear and disable descendants");
+          choose("birthDaira", "الرويبة");
+          const communes = document.querySelector("#civil-status-birthCommune");
+          if (communes.disabled || !Array.from(communes.options).some(option => option.value === "عين طاية"))
+            throw new Error("Rouiba must contain Ain Taya in the 2026 reference");
+          choose("birthCommune", "عين طاية");
+          choose("birthDaira", "الشراقة");
+          if (communes.value !== "") throw new Error("Changing district must clear commune");
+          choose("birthCommune", "الحمامات");
+        }`);
+      }
+      assert.equal(await evaluate('document.querySelector("#civil-status-birthCommune").value'), "الحمامات");
+    }
+    if (groupIndex === 2) {
+      for (const lang of ["fr", "en", "ar"]) {
+        await click(`[data-action="language"][data-lang="${lang}"]`);
+        await evaluate(`{
+          const marital = document.querySelector("#civil-status-maritalStatus");
+          const children = document.querySelector("#civil-status-childrenCount");
+          const mark = document.querySelector('label[for="civil-status-childrenCount"] .required-mark');
+          marital.value = "متزوج"; marital.dispatchEvent(new Event("input", { bubbles: true }));
+          if (children.disabled || !children.required || mark.hidden) throw new Error("Married must enable children");
+          children.value = "3"; children.dispatchEvent(new Event("input", { bubbles: true }));
+          for (const single of ["أعزب", "عزباء"]) {
+            marital.focus(); marital.value = single; marital.dispatchEvent(new Event("input", { bubbles: true }));
+            if (!children.disabled || children.required || children.value !== "0" || !mark.hidden)
+              throw new Error("Single must disable children, clear to zero, and remove requirement");
+            if (document.activeElement !== marital) throw new Error("Marital change must preserve focus");
+          }
+        }`);
+      }
+    }
     if (groupIndex === 3) {
       for (const lang of ["fr", "en", "ar"]) {
         await click(`[data-action="language"][data-lang="${lang}"]`);
@@ -207,7 +269,7 @@ try {
     }
     await click(`[data-page="${formCase.page}"]`);
     assert.equal(await evaluate('!!document.querySelector("#career-search-form")'), true);
-    assert.equal(await evaluate('document.querySelectorAll("#career-results thead th").length'), caseIndex === 0 ? 26 : 44,
+    assert.equal(await evaluate('document.querySelectorAll("#career-results thead th").length'), caseIndex === 0 ? 24 : 42,
       "Initial/current lists match their own 23/41-column workbook schemas");
     await click('[data-action="career-new-record"]');
     assert.equal(await evaluate('document.querySelectorAll("#administrative-status-form [required]").length'), formCase.firstRequired,

@@ -81,6 +81,10 @@ globalThis.document = { documentElement: { lang: "", dir: "" }, title: "", getEl
 globalThis.window = { scrollTo() {}, history: { replaceState() {} } };
 
 await import("../../src/main.js");
+assert.equal(document.documentElement.lang, "ar", "Arabic must be the initial language");
+assert.equal(document.documentElement.dir, "rtl");
+// Exercise an explicit language selection before the existing French workflows.
+listeners.click({ target: { closest() { return { dataset: { action: "language", lang: "fr" } }; } } });
 await new Promise(setImmediate);
 const { state } = await import("../../src/app/state.js");
 function click(action, dataset = {}) {
