@@ -102,14 +102,17 @@ test("register projection includes workbook fields, links administrative Arabic 
     if (section === "civil") {
       assert.equal(item.dateOfBirth, civil.birthDate);
       assert.equal(item.fatherFirstNameAr, civil.fatherFirstNameAr);
-      assert.notEqual(item.nin, civil.nin);
-      assert.equal(item.nin.slice(-4), civil.nin.slice(-4));
-      assert.notEqual(item.socialSecurityNumber, civil.socialSecurityNumber);
+      assert.equal(item.nin, civil.nin, "Authorized RH register must receive the complete 18-digit NIN");
+      assert.equal(item.socialSecurityNumber, civil.socialSecurityNumber, "Authorized RH register must receive the complete 14-digit NSS");
+    } else {
+      assert.equal(Object.hasOwn(item, "nin"), false);
+      assert.equal(Object.hasOwn(item, "socialSecurityNumber"), false);
     }
     for (const name of ["address", "phone", "birthActNumber", "arbitraryExtra"]) assert.equal(Object.hasOwn(item, name), false);
     assert.ok(!JSON.stringify(result).includes("PRIVATE_"));
     assert.deepEqual(JSON.parse(audits[0][9]).employeeIds, [17]);
     assert.ok(!JSON.stringify(audits).includes(civil.nin));
+    assert.ok(!JSON.stringify(audits).includes(civil.socialSecurityNumber));
   }
 });
 

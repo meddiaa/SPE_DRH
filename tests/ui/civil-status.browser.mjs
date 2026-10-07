@@ -109,15 +109,46 @@ try {
   await click('[data-action="toggle-career-menu"]');
   progress("Submenu opened");
   assert.equal(await evaluate('document.querySelector("#career-submenu").hidden'), false);
+  // Synthetic identifiers exist only in this isolated browser's presentation fixtures.
+  await evaluate(`import("/src/presentation/career-registry.js").then(({ presentationPersonnel }) => {
+    presentationPersonnel[0].nin = "000000000012345678";
+    presentationPersonnel[0].socialSecurityNumber = "04000000000001";
+    presentationPersonnel[0].recordVersion = 7;
+  })`);
   await click('[data-page="careerCivilStatus"]');
   assert.equal(await evaluate('!!document.querySelector("#career-search-form")'), true);
   assert.equal(await evaluate('document.querySelectorAll("#career-results thead th").length'), 25, "Civil list includes exactly the 24 workbook columns plus the Open action");
   assert.equal(await evaluate('document.querySelector(".career-register-scroll").scrollWidth > document.querySelector(".career-register-scroll").clientWidth'), true);
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".career-register-action")).position'), "sticky");
-  for (const width of [390, 320]) {
-    await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: true });
-    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `Career register must fit ${width}px`);
-    assert.equal(await evaluate('getComputedStyle(document.querySelector(".career-register-action")).position'), "static");
+  for (const lang of ["fr", "en", "ar"]) {
+    await click(`[data-action="language"][data-lang="${lang}"]`);
+    await evaluate('document.fonts.ready.then(() => true)');
+    for (const width of [1366, 390, 320]) {
+      await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: width < 640 });
+      assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `${lang} career register must fit ${width}px`);
+      assert.equal(await evaluate('getComputedStyle(document.querySelector(".career-register-action")).position'), width < 640 ? "static" : "sticky");
+      const identifiers = await evaluate(`Array.from(document.querySelectorAll("#career-results tbody tr:first-child td"))
+        .filter(cell => cell.textContent.includes("000000000012345678") || cell.textContent.includes("04000000000001"))
+        .map(cell => {
+          const value = cell.querySelector("bdi");
+          const range = document.createRange(); range.selectNodeContents(value);
+          return { text: value.textContent, lines: range.getClientRects().length, fits: cell.scrollWidth <= cell.clientWidth };
+        })`);
+      assert.equal(identifiers.length, 2);
+      for (const identifier of identifiers) {
+        assert.equal(identifier.lines, 1, `${lang}/${width}px NIN and NSS must remain on one line`);
+        assert.equal(identifier.fits, true, `${lang}/${width}px identifiers must fit their cells`);
+      }
+      assert.equal(await evaluate('/v7|Enregistré|Saved|محفوظ/u.test(document.querySelector(".career-register-action").textContent)'), false);
+      assert.equal(await evaluate(`Array.from(document.querySelectorAll(".career-register-action")).every(cell =>
+        cell.childElementCount === 1 && cell.firstElementChild.matches("button[data-action=career-open]") &&
+        cell.textContent.trim() === cell.firstElementChild.textContent.trim())`), true,
+      "The action column displays only the Open button");
+      assert.deepEqual(await evaluate(`{
+        const style = getComputedStyle(document.querySelector(".career-register-action button"));
+        [style.color, style.backgroundColor];
+      }`), ["rgb(23, 106, 52)", "rgb(239, 248, 241)"], "Open buttons use the shared green record style");
+    }
   }
   await send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
   await click('[data-action="language"][data-lang="ar"]');

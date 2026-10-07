@@ -47,7 +47,7 @@ Generate the key once. Keep a protected backup separately from database backups.
 - All readonly calculations and linked identities are recomputed on the server. Client form fields cannot assign another employee's identity.
 - Updates need a correction reason and the version that RH opened. Administrative saves also check the civil version. A stale edit cannot overwrite a newer record silently.
 - Employee/record/revision/audit changes commit together. A failed audit insert rolls the save back. Reads are audited too. Audit metadata avoids plaintext form fields and correction reasons.
-- Registers follow the workbook columns and mask NIN/social-security identifiers. Civil parent names and birth date are available only in the authorized, paginated RH register; address, phone and other non-register details require an explicit dossier read. Every register read records the section, page and returned employee IDs in the same audit transaction. The application exposes no record deletion endpoint.
+- Registers follow the workbook columns. Full NIN and NSS/social-security identifiers, civil parent names and birth date are available only in the authorized, paginated RH civil-status register; administrative registers do not include NIN/NSS. Address, phone and other non-register details require an explicit dossier read. Every register read records the section, page and returned employee IDs in the same audit transaction without logging the identifiers themselves. The application exposes no record deletion endpoint.
 
 ## Boundaries
 

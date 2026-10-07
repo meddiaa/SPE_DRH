@@ -273,6 +273,8 @@ button.stat-card:hover { border-color: #aeb9c2; transform: translateY(-1px); }
 .button--primary:hover { background: var(--blue-dark); border-color: var(--blue-dark); }
 .button--secondary { color: var(--text); background: #fff; border-color: #aeb9c2; }
 .button--secondary:hover { background: #f6f7f8; }
+.button--record { color: #176a34; background: #eff8f1; border-color: #b9dbc3; }
+.button--record:not(:disabled):hover { background: #dceee2; border-color: var(--green); }
 .button--danger { color: #fff; background: var(--danger); border-color: var(--danger); }
 .button--danger:hover { background: var(--danger-dark); border-color: var(--danger-dark); }
 .button--success { color: #fff; background: var(--green); border-color: var(--green); }
@@ -369,15 +371,16 @@ tbody tr:hover { background: #fbfcfd; }
 .table-reference { font-weight: 700; white-space: nowrap; }
 .table-actions { white-space: nowrap; }
 .career-register-scroll { max-height: 540px; overflow: auto; scrollbar-gutter: stable; }
-.career-register-table { border-collapse: separate; border-spacing: 0; }
+.career-register-table { width: max-content; min-width: 100%; table-layout: auto; border-collapse: separate; border-spacing: 0; }
 .career-register-table th { position: sticky; top: 0; z-index: 2; color: var(--institutional-blue-hover); background: var(--institutional-pale); }
-.career-register-table th, .career-register-table td { min-width: 150px; max-width: 240px; white-space: normal; overflow-wrap: anywhere; }
+.career-register-table th { min-width: 150px; max-width: 240px; white-space: normal; overflow-wrap: normal; }
+.career-register-table td { white-space: nowrap; overflow-wrap: normal; }
+.career-register-table td bdi[dir="ltr"] { white-space: nowrap; overflow-wrap: normal; }
 .career-register-table tbody tr:nth-child(even) { background: #f5f8fc; }
 .career-register-table tbody tr:hover { background: #eaf2fc; }
 .career-register-table th:first-child, .career-register-table td:first-child { position: sticky; inset-inline-start: 0; min-width: 64px; max-width: 64px; background: #f5f8fc; border-inline-end: 1px solid var(--border); }
 .career-register-table th:last-child, .career-register-table td:last-child { position: sticky; inset-inline-end: 0; min-width: 210px; background: #fff; border-inline-start: 1px solid var(--border); }
 .career-register-table th:first-child, .career-register-table th:last-child { z-index: 3; background: var(--institutional-pale); }
-.career-register-action small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
 .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 15px; }
 .filters .field { min-width: 180px; flex: 1 1 180px; margin: 0; }
 .filters .field--search { flex: 2 1 260px; }
@@ -531,7 +534,10 @@ html[lang="ar"] .brand__kicker { letter-spacing: 0; }
   .table-actions { white-space: normal; }
   .table-actions .button { min-height: 38px; padding: 6px 12px; }
   .career-register-scroll { max-height: none; overflow: visible; }
+  .career-register-table { width: 100%; min-width: 0; }
   .career-register-table th, .career-register-table td { min-width: 0; max-width: none; }
+  .career-register-table td { white-space: normal; overflow-wrap: anywhere; }
+  .career-register-table td[data-field="nin"], .career-register-table td[data-field="socialSecurityNumber"] { grid-template-columns: minmax(0, 1fr); }
   .career-register-table td:first-child, .career-register-table td:last-child { position: static; min-width: 0; max-width: none; background: transparent; border-inline: 0; }
   .career-register-table .career-register-action { display: block; }
   .career-register-action::before { display: none; }

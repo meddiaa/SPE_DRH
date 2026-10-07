@@ -86,7 +86,7 @@ after(async () => {
   }
 });
 
-test("three records share one employee, calculations are trusted, lists mask secrets, data survives restart", async () => {
+test("three records share one employee, calculations are trusted, authorized civil lists show full identifiers, data survives restart", async () => {
   const created = await request(`${apiRoot}/civil`, { data: { data: civilData(1), expectedVersion: 0 } });
   assert.equal(created.status, 201, JSON.stringify(created.body));
   const id = created.body.employee.id;
@@ -117,12 +117,15 @@ test("three records share one employee, calculations are trusted, lists mask sec
     if (section === "civil") {
       assert.equal(list.body.employees[0].dateOfBirth, civilData(1).birthDate);
       assert.equal(list.body.employees[0].fatherFirstNameAr, civilData(1).fatherFirstNameAr);
-      assert.equal(list.body.employees[0].nin.endsWith(civilData(1).nin.slice(-4)), true);
+      assert.equal(list.body.employees[0].nin, civilData(1).nin);
+      assert.equal(list.body.employees[0].socialSecurityNumber, civilData(1).socialSecurityNumber);
       assert.equal(Object.hasOwn(list.body.employees[0], "phone"), false);
       assert.equal(Object.hasOwn(list.body.employees[0], "birthActNumber"), false);
     }
-    assert.ok(!JSON.stringify(list.body).includes(civilData(1).nin));
-    assert.ok(!JSON.stringify(list.body).includes(civilData(1).socialSecurityNumber));
+    if (section !== "civil") {
+      assert.ok(!JSON.stringify(list.body).includes(civilData(1).nin));
+      assert.ok(!JSON.stringify(list.body).includes(civilData(1).socialSecurityNumber));
+    }
     assert.ok(!JSON.stringify(list.body).includes(civilData(1).address));
   }
   const [rows] = await pool.execute("SELECT * FROM employee_career_records WHERE employee_id = ?", [id]);

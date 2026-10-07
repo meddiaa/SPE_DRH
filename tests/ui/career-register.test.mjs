@@ -81,3 +81,32 @@ test("authenticated registers use the workbook columns in their original order",
     assert.match(html, /أمينة/u);
   }
 });
+
+test("RH civil list renders complete NIN and NSS with leading zeroes in FR/EN/AR", () => {
+  for (const lang of ["fr", "en", "ar"]) {
+    const employee = { id: 17, nin: "000000000012345678", socialSecurityNumber: "04000000000001" };
+    const html = careerRegister(stateFor({ lang, presentationMode: false, careerEmployees: [employee], careerTotal: 1 }));
+    for (const value of [employee.nin, employee.socialSecurityNumber]) assert.ok(html.includes(`<bdi dir="ltr">${value}</bdi>`));
+    assert.ok(!html.includes("•"));
+    for (const override of [{ signedIn: false }, { role: "employee" }, { role: "admin" }, { user: { permissions: [] } }]) {
+      const denied = careerRegister(stateFor({ lang, careerEmployees: [employee], careerTotal: 1, ...override }));
+      assert.ok(!denied.includes(employee.nin));
+      assert.ok(!denied.includes(employee.socialSecurityNumber));
+    }
+  }
+});
+
+test("register actions show only the button with accessible employee context", () => {
+  for (const lang of ["fr", "en", "ar"]) for (const page of Object.keys(careerRegisterColumns)) {
+    const html = careerRegister(stateFor({ lang, page, presentationMode: false,
+      careerEmployees: [{ id: 17, firstName: "Amine", lastName: "Example", employeeNumber: "000001041234", recordVersion: 7 }], careerTotal: 1 }));
+    assert.ok(html.includes("Amine Example"));
+    assert.ok(html.includes("000001041234"));
+    const action = html.match(/<td class="table-actions career-register-action"[\s\S]*?<\/td>/u)?.[0];
+    assert.ok(action);
+    assert.doesNotMatch(action, /· v7|Enregistré|Saved|محفوظ/u);
+    assert.match(action, /aria-label="[^"]*Amine Example · 000001041234"/u);
+    assert.match(action, /^<td[^>]*><button\b[^>]*>[^<]+<\/button><\/td>$/u);
+    assert.match(action, /class="button button--record"/u);
+  }
+});

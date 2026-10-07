@@ -11,12 +11,6 @@ const versionOf = row => row ? Number(row.version) : 0;
 const genericConflict = { status: 409, error: "Career record conflict" };
 const registerPages = Object.freeze({ civil: "careerCivilStatus", initial: "careerInitialSituation", current: "careerCurrentSituation" });
 
-function mask(value, visible = 4) {
-  if (!value) return null;
-  const text = String(value);
-  return `${"•".repeat(Math.max(4, text.length - visible))}${text.slice(-visible)}`;
-}
-
 function employeeView(row) {
   return {
     id: Number(row.employee_id), employeeNumber: row.employee_number, internalCode: row.internal_code,
@@ -102,10 +96,6 @@ export async function listCareerRecords(pool, { section, q = "", name = "", inte
       // Expose exactly the workbook's register fields, never the whole decrypted dossier.
       const safeDisplayFields = Object.fromEntries(careerRegisterColumns[registerPages[section]].map(column =>
         [column.property, sources[column.key] ?? null]));
-      if (section === "civil") {
-        safeDisplayFields.nin = mask(safeDisplayFields.nin);
-        safeDisplayFields.socialSecurityNumber = mask(safeDisplayFields.socialSecurityNumber);
-      }
       return { ...employeeView(row), ...safeDisplayFields,
         recordVersion: Number(row.version), sections: { [section]: Number(row.version) } };
     });

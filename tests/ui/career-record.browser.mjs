@@ -107,6 +107,10 @@ try {
   await click('[data-action="career-record-confirm-save"]');
   await waitFor('!!document.querySelector("[data-action=career-open]")', "saved civil register row");
   assert.ok((await evaluate('document.body.innerText')).includes("000001751234"));
+  for (const value of [civil.nin, civil.socialSecurityNumber]) {
+    assert.equal(await evaluate(`document.querySelector("#career-results").textContent.includes(${JSON.stringify(value)})`), true,
+      "The authorized RH list must display the complete identifier");
+  }
   for (const page of ["careerInitialSituation", "careerCurrentSituation"]) {
     await click(`[data-page="${page}"]`);
     await waitFor('!!document.querySelector("[data-action=career-new-record]")', `${page} register`);

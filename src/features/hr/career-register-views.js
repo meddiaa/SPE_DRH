@@ -15,7 +15,7 @@ const copy = {
     add: "Nouveau dossier", open: "Ouvrir le dossier", search: "Rechercher", searchLabel: "Recherche", name: "Nom complet",
     code: "Code interne", status: "Statut professionnel", allStatuses: "Tous les statuts", loading: "Chargement des agents…",
     loadError: "La liste des agents n’est pas disponible.", noRecords: "Aucun agent à afficher.", noMatches: "Aucun agent ne correspond aux filtres.",
-    previous: "Précédent", next: "Suivant", page: "Page", accessDenied: "Accès réservé aux ressources humaines autorisées.", savedVersion: "Enregistrement sauvegardé", saved: "Enregistré"
+    previous: "Précédent", next: "Suivant", page: "Page", accessDenied: "Accès réservé aux ressources humaines autorisées."
   },
   en: {
     storedSource: "This list shows only saved records in this section. Open a record to view its details.",
@@ -25,7 +25,7 @@ const copy = {
     add: "New record", open: "Open employee record", search: "Search", searchLabel: "Search", name: "Full name",
     code: "Internal code", status: "Employment status", allStatuses: "All statuses", loading: "Loading employees…",
     loadError: "The employee list is unavailable.", noRecords: "There are no employees to display.", noMatches: "No employees match these filters.",
-    previous: "Previous", next: "Next", page: "Page", accessDenied: "Access is limited to authorized HR staff.", savedVersion: "Saved record", saved: "Saved"
+    previous: "Previous", next: "Next", page: "Page", accessDenied: "Access is limited to authorized HR staff."
   },
   ar: {
     storedSource: "تعرض هذه القائمة السجلات المحفوظة في هذا القسم فقط. افتح السجل لعرض تفاصيله.",
@@ -35,7 +35,7 @@ const copy = {
     add: "ملف جديد", open: "فتح ملف الموظف", search: "بحث", searchLabel: "بحث", name: "الاسم الكامل",
     code: "الرمز الداخلي", status: "الحالة المهنية", allStatuses: "كل الحالات", loading: "جارٍ تحميل الموظفين…",
     loadError: "قائمة الموظفين غير متاحة.", noRecords: "لا يوجد موظفون للعرض.", noMatches: "لا يوجد موظفون يطابقون عوامل التصفية.",
-    previous: "السابق", next: "التالي", page: "الصفحة", accessDenied: "الوصول مخصص لموظفي الموارد البشرية المخولين.", savedVersion: "السجل المحفوظ", saved: "محفوظ"
+    previous: "السابق", next: "التالي", page: "الصفحة", accessDenied: "الوصول مخصص لموظفي الموارد البشرية المخولين."
   }
 };
 
@@ -65,15 +65,11 @@ function directoryTable(state, section, employees) {
       const value = displayValue(employeeValue(state, section, employee, column));
       const formatted = ["internalCode", "nin", "socialSecurityNumber", "sequence", "recordId"].includes(column.key)
         ? `<bdi dir="ltr">${h(value)}</bdi>` : h(value);
-      return `<td data-label="${h(headers[index])}">${formatted}</td>`;
+      return `<td data-field="${h(column.key)}" data-label="${h(headers[index])}">${formatted}</td>`;
     }).join("");
-    const metadata = employee.sections?.[section] ?? employee.sections?.[section.replace("career", "").toLowerCase()] ?? {};
-    const version = Number(metadata?.version ?? metadata?.recordVersion ?? employee.recordVersion) || 0;
-    const status = version ? `${text(state, "saved")} · v${version}` : text(state, "saved");
     const fullName = `${employee.firstName || employee.firstNameLatin || ""} ${employee.lastName || employee.familyNameLatin || ""}`.trim();
     const context = [fullName, employee.employeeNumber].filter(Boolean).join(" · ");
-    const savedVersion = version ? `<small>${h(status)}</small>` : "";
-    return `<tr>${cells}<td class="table-actions career-register-action" data-label="${h(text(state, "open"))}"><button type="button" class="button button--secondary" data-action="career-open" data-employee-id="${h(employee.id)}" data-section="${h(section)}" aria-label="${h(`${text(state, "open")}: ${context}`)}">${h(text(state, "open"))}</button><small><bdi>${h(context)}</bdi></small>${savedVersion}</td></tr>`;
+    return `<tr>${cells}<td class="table-actions career-register-action" data-label="${h(text(state, "open"))}"><button type="button" class="button button--record" data-action="career-open" data-employee-id="${h(employee.id)}" data-section="${h(section)}" aria-label="${h(`${text(state, "open")}: ${context}`)}">${h(text(state, "open"))}</button></td></tr>`;
   }).join("");
   const label = t(state.lang, section);
   return `<p class="help-text career-register-hint" id="career-register-hint">${h(text(state, "tableHint"))}</p><div class="table-wrap career-register-scroll" tabindex="0" role="region" aria-label="${h(label)}" aria-describedby="career-register-hint"><table class="career-register-table"><thead><tr>${headers.map((label, index) => `<th scope="col" data-column="${columns[index].sourceColumn}">${h(label)}</th>`).join("")}<th scope="col">${h(text(state, "open"))}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
