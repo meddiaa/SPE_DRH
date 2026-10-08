@@ -51,6 +51,8 @@ Generate the key once. Keep a protected backup separately from database backups.
 
 ## Boundaries
 
+The user interface has no version-history button, panel, or revision pagination, and linked-section buttons do not display version numbers. The browser does not fetch revision history. Encrypted database revisions, transactional audit records, correction reasons, and server-side version checks remain in place for traceability and conflict protection.
+
 Directory names, matricules, internal codes and operational metadata remain searchable plaintext in existing tables. Existing legacy personnel, account applications and other modules are not retroactively encrypted by this migration. New civil records keep sensitive DOB/birthplace in the encrypted payload rather than adding new cleartext duplicates; existing imported core values are preserved.
 
 Creating a career dossier does not create or approve a login account. The existing account approval process still requires a separately verified directory identity/contact record; no account is automatically attached to a newly created employee.

@@ -1,5 +1,6 @@
 import { rolePages } from "../../app/state.js";
 import { getSession, login, logout } from "./api.js";
+import { restorePageLocation, pageLocation } from "../../app/location.js";
 
 export function createAuthController({ state, draw, go, flash, onAdminSession, onSession }) {
   function clearEmployeeLeaveState() {
@@ -42,13 +43,6 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.careerRecordSavingEmployeeId = null;
     state.careerRecordSaved = false;
     state.careerRecordSavedVersion = null;
-    state.careerRecordHistory = [];
-    state.careerRecordHistoryLoading = false;
-    state.careerRecordHistoryError = "";
-    state.careerRecordHistoryOpen = false;
-    state.careerRecordHistoryPage = 1;
-    state.careerRecordHistoryPageSize = 100;
-    state.careerRecordHistoryTotal = 0;
     state.careerChooseSearch = "";
     state.careerChoosePage = 1;
     state.careerChoosePageSize = 25;
@@ -160,7 +154,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     window.history.replaceState(null, "", "/");
   }
 
-  function applySession(body) {
+  function applySession(body, restorePage = false) {
     const user = body?.user;
     if (!user || !rolePages[user.role] || typeof body.csrfToken !== "string") return false;
     clearEmployeeLeaveState();
@@ -176,18 +170,20 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.requests = [];
     state.registrationDraft = {};
     state.registrationError = "";
-    state.page = "dashboard";
-    window.history.replaceState(null, "", `/${user.role}`);
+    state.page = restorePage ? restorePageLocation(state, window.location?.hash) : "dashboard";
+    window.history.replaceState(null, "", pageLocation(state));
     if (user.role === "admin") void onAdminSession();
     void onSession();
     return true;
   }
 
   async function initializeAuth() {
+    let restoredPage;
     try {
       const result = await getSession();
-      if (result.ok && applySession(result.body)) {
+      if (result.ok && applySession(result.body, true)) {
         // The server, not the browser, chooses the role.
+        restoredPage = state.page;
       } else {
         clearSession();
         state.csrfToken = result.body?.csrfToken || null;
@@ -198,7 +194,8 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
       state.authError = "loginUnavailable";
     }
     state.loading = false;
-    draw();
+    if (restoredPage) go(restoredPage);
+    else draw();
   }
 
   async function signOut() {

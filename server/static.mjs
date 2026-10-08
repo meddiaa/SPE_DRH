@@ -16,6 +16,7 @@ const PUBLIC_FILES = new Map([
   ["/src/api/request.js", "src/api/request.js"],
   ["/src/app/state.js", "src/app/state.js"],
   ["/src/app/access.js", "src/app/access.js"],
+  ["/src/app/location.js", "src/app/location.js"],
   ["/src/ui/components.js", "src/ui/components.js"],
   ["/src/ui/icons.js", "src/ui/icons.js"],
   ["/src/ui/navigation.js", "src/ui/navigation.js"],

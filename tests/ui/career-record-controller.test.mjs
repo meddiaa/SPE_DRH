@@ -4,6 +4,7 @@ import { state as initialState } from "../../src/app/state.js";
 import { createCivilStatusController } from "../../src/features/hr/civil-status-controller.js";
 import { createAdministrativeStatusController } from "../../src/features/hr/administrative-status-controller.js";
 import { createCareerRecordController } from "../../src/features/hr/career-record-controller.js";
+import { careerRecordLinks } from "../../src/features/hr/career-record-components.js";
 
 const stateFor = (overrides = {}) => ({
   ...structuredClone(initialState), signedIn: true, role: "hr", page: "careerCivilStatus", authEpoch: 4,
@@ -15,6 +16,43 @@ const stateFor = (overrides = {}) => ({
 
 const response = (status, body) => ({ status, ok: status >= 200 && status < 300,
   headers: { get: () => "application/json" }, json: async () => body });
+
+test("linked career sections remain available without version-history controls or contents", () => {
+  for (const lang of ["fr", "en", "ar"]) {
+    const html = careerRecordLinks(stateFor({ lang, careerSelectedEmployeeId: "12",
+      careerRecords: { civil: { version: 3 }, initial: { version: 2 }, current: null },
+      careerRecordHistoryOpen: true, careerRecordHistoryLoading: false,
+      careerRecordHistory: [{ section: "civil", version: 1, updatedBy: "PRIVATE_ACTOR", reason: "PRIVATE_REASON" }] }));
+    assert.equal([...html.matchAll(/data-action="career-record-link"/gu)].length, 3);
+    assert.doesNotMatch(html, /career-record-history|Version history|Historique des versions|سجل الإصدارات|PRIVATE_ACTOR|PRIVATE_REASON|· v[123]/u);
+  }
+});
+
+test("linked-section buttons use full localized titles and clearly identify the current section", () => {
+  const titles = {
+    fr: ["État civil", "Situation administrative au premier recrutement", "Situation administrative actuelle"],
+    en: ["Civil status", "Administrative status at initial recruitment", "Current administrative status"],
+    ar: ["الحالة المدنية", "الوضعية الإدارية عند أول توظيف", "الوضعية الإدارية الحالية"]
+  };
+  const pages = ["careerCivilStatus", "careerInitialSituation", "careerCurrentSituation"];
+  for (const lang of Object.keys(titles)) for (const page of pages) {
+    const state = stateFor({ lang, page, careerSelectedEmployeeId: "12",
+      careerRecords: { civil: { version: 3 }, initial: { version: 2 }, current: null } });
+    const html = careerRecordLinks(state);
+    const buttons = [...html.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/gu)].map(match => match[0]);
+    assert.equal(buttons.length, 3);
+    for (const [index, button] of buttons.entries()) {
+      assert.ok(button.includes(`<span class="career-record-link__title">${titles[lang][index]}</span>`));
+      assert.ok(button.includes(`data-page="${pages[index]}"`));
+      assert.ok(button.includes('data-employee-id="12"'));
+      assert.equal(button.includes('aria-current="page"'), pages[index] === page);
+      assert.equal(button.includes(" disabled"), pages[index] === page);
+      assert.ok(button.includes(`career-record-link__status--${index < 2 ? "saved" : "empty"}`));
+    }
+    const busy = careerRecordLinks({ ...state, careerRecordBusy: true });
+    assert.equal([...busy.matchAll(/ disabled/gu)].length, 3, "Navigation remains disabled during a save");
+  }
+});
 const deferred = () => {
   let resolve;
   const promise = new Promise(yes => { resolve = yes; });
@@ -98,7 +136,7 @@ test("starting a new civil record clears the previously selected employee identi
   assert.equal(state.civilStatusDraft.internalCode, "");
 });
 
-test("deferred lists, employee details, and revision history cannot restore data after reset or navigation", async t => {
+test("deferred lists and employee details cannot restore data after reset or navigation", async t => {
   await t.test("a section list result is ignored after pagehide reset", async () => {
     const pending = deferred();
     await withFetch(() => pending.promise, async () => {
@@ -127,16 +165,43 @@ test("deferred lists, employee details, and revision history cannot restore data
     });
   });
 
-  await t.test("revision history is cleared and late results ignored after close", async () => {
+  await t.test("an employee dossier is cleared and late results ignored after reset", async () => {
     const pending = deferred();
     await withFetch(() => pending.promise, async () => {
-      const { state, controller } = setup({ careerSelectedEmployeeId: "12", careerRecordHistoryOpen: true });
-      const loading = controller.loadHistory();
+      const { state, controller } = setup({ careerSectionMode: "list", careerEmployees: [{ id: 12 }] });
+      const loading = controller.open(12);
       controller.reset();
-      pending.resolve(response(200, { history: [{ section: "civil", version: 1, data: { nin: "PRIVATE" } }], page: 1, pageSize: 100, total: 1 }));
+      pending.resolve(response(200, { employee: { id: 12 }, records: { civil: { version: 1, data: { nin: "PRIVATE" } } } }));
       await loading;
-      assert.deepEqual(state.careerRecordHistory, []);
-      assert.equal(state.careerRecordHistoryOpen, false);
+      assert.equal(state.careerRecords, null);
+      assert.equal(state.careerSelectedEmployeeId, null);
+      assert.equal(state.civilStatusDraft.nin, undefined);
     });
+  });
+});
+
+test("career corrections still send version checks and require a reason without history UI", async () => {
+  const posts = [];
+  await withFetch(async (url, options = {}) => {
+    posts.push({ url: String(url), options });
+    return response(409, { error: "Career record conflict" });
+  }, async () => {
+    const { state, controller } = setup({ page: "careerCurrentSituation", careerAdministrativePhase: "review",
+      careerSelectedEmployeeId: "12", careerRecordMode: "edit", careerRecordVersion: 2, careerRecordCivilVersion: 3,
+      careerAdministrativeDraft: { seniorPosition: "Verified change" } });
+    controller.requestSave();
+    await controller.confirmSave();
+    assert.equal(posts.length, 0, "A correction without a reason must not be submitted");
+    state.careerRecordReason = "Verified correction reason";
+    await controller.confirmSave();
+    assert.equal(posts.length, 1);
+    const payload = JSON.parse(posts[0].options.body);
+    assert.equal(payload.expectedVersion, 2);
+    assert.equal(payload.expectedCivilVersion, 3);
+    assert.equal(payload.reason, "Verified correction reason");
+    assert.equal(state.careerRecordError, "careerRecordRefresh");
+    assert.equal(state.careerRecordConfirm, false);
+    controller.requestSave();
+    assert.equal(state.careerRecordConfirm, false, "A stale dossier cannot be resubmitted without refreshing");
   });
 });

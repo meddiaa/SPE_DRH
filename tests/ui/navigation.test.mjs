@@ -6,6 +6,8 @@ import { navigation } from "../../src/ui/navigation.js";
 import { employeeDashboard, myRequests, myDocuments } from "../../src/features/employee/views.js";
 import { leaveList } from "../../src/features/leaves/request-views.js";
 import { accountRequestResults } from "../../src/features/admin/views.js";
+import { createAuthController } from "../../src/features/auth/controller.js";
+import { pageLocation, restorePageLocation } from "../../src/app/location.js";
 
 const permissions = {
   employee: ["requests.create", "requests.view_own", "documents.view_own"],
@@ -17,6 +19,69 @@ function pageState(role = "employee", overrides = {}) {
     user: { displayName: "Agent <test>", username: "agent@example.test", employeeNumber: "EMP-20", permissions: permissions[role] },
     ...overrides };
 }
+
+test("refresh restores the requested section only after session role and permissions are verified", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalWindow = globalThis.window;
+  try {
+    for (const [role, hash, revoked, expected] of [
+      ["hr", "#careerCivilStatus", false, "careerCivilStatus"],
+      ["hr", "#careerCurrentSituation", false, "careerCurrentSituation"],
+      ["hr", "#employees", false, "employees"],
+      ["admin", "#users", false, "users"],
+      ["employee", "#myRequests", false, "myRequests"],
+      ["hr", "#careerCivilStatus", true, "dashboard"],
+      ["employee", "#careerCivilStatus", false, "dashboard"],
+      ["hr", "#users", false, "dashboard"],
+      ["hr", "#unknown", false, "dashboard"]
+    ]) {
+      const state = pageState(role, { signedIn: false, role: null, page: "login", loading: true });
+      const user = { role, permissions: revoked ? [] : permissions[role] };
+      globalThis.window = { location: { pathname: `/${role}`, hash }, history: { replaceState() {} } };
+      globalThis.fetch = async () => ({ status: 200, ok: true, headers: { get: () => "application/json" },
+        json: async () => ({ user, csrfToken: "verified-session" }) });
+      const destinations = [];
+      const controller = createAuthController({ state, draw() {}, go(page) { destinations.push(page); state.page = page; },
+        flash() {}, onAdminSession() {}, onSession() {} });
+      await controller.initializeAuth();
+      assert.equal(state.page, expected, `${role}/${hash}`);
+      assert.deepEqual(destinations, [expected], "Restoration runs normal page loading");
+      assert.equal(state.signedIn, true);
+    }
+    globalThis.window = { location: { pathname: "/hr", hash: "#careerCivilStatus" }, history: { replaceState() {} } };
+    globalThis.fetch = async () => ({ status: 401, ok: false, headers: { get: () => "application/json" },
+      json: async () => ({ csrfToken: "guest-token" }) });
+    const guest = pageState("hr", { signedIn: false, page: "login", loading: true });
+    const controller = createAuthController({ state: guest, draw() {}, go() { assert.fail("A guest must not restore a protected page"); },
+      flash() {}, onAdminSession() {}, onSession() {} });
+    await controller.initializeAuth();
+    assert.equal(guest.signedIn, false);
+    assert.equal(guest.page, "login");
+  } finally {
+    if (originalFetch === undefined) delete globalThis.fetch; else globalThis.fetch = originalFetch;
+    if (originalWindow === undefined) delete globalThis.window; else globalThis.window = originalWindow;
+  }
+});
+
+test("page locations retain only permitted section names and omit personal record context", () => {
+  const state = pageState("hr", { page: "careerCurrentSituation", careerSelectedEmployeeId: 123,
+    civilStatusDraft: { nin: "PRIVATE_IDENTIFIER" }, careerRecordReason: "PRIVATE_CORRECTION", csrfToken: "PRIVATE_TOKEN" });
+  assert.equal(pageLocation(state), "/hr#careerCurrentSituation");
+  assert.equal(pageLocation(state, true), "#hr/careerCurrentSituation");
+  assert.equal(restorePageLocation(state, "#hr/careerCurrentSituation", true), "careerCurrentSituation");
+  for (const hash of ["#admin/users", "#hr/users", "#hr/careerCurrentSituation/123", "#hr/<script>"]) {
+    assert.equal(restorePageLocation(state, hash, true), "dashboard");
+  }
+  for (const hash of ["#users", "#constructor", "#careerCurrentSituation?nin=PRIVATE", "#" + "a".repeat(101)]) {
+    assert.equal(restorePageLocation(state, hash), "dashboard");
+  }
+  for (const [role, page, parent] of [["employee", "detail", "myRequests"], ["hr", "detail", "requests"],
+    ["employee", "leaveDetail", "myLeaves"], ["hr", "leaveDetail", "leave"], ["admin", "accountRequestDetail", "accountRequests"]]) {
+    assert.equal(pageLocation(pageState(role, { page, selectedId: 123 })), `/${role}#${parent}`);
+    assert.equal(restorePageLocation(pageState(role), `#${page}`), parent);
+  }
+  assert.equal(pageLocation({ ...state, signedIn: false }), "/");
+});
 
 test("employee navigation groups the available tasks and exposes a controlled mobile menu", () => {
   const html = render(pageState());

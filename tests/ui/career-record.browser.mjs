@@ -132,6 +132,7 @@ try {
   for (const lang of ["fr", "en", "ar"]) {
     await click(`[data-action="language"][data-lang="${lang}"]`);
     assert.ok(await evaluate('document.querySelectorAll("[data-action=career-record-link]").length===3'));
+    assert.equal(await evaluate('!!document.querySelector("[data-action=career-record-history]")'), false);
     assert.equal(await evaluate('document.documentElement.dir'), lang === "ar" ? "rtl" : "ltr");
   }
   const edited = Object.fromEntries(administrativeStatusForms.careerCurrentSituation.fields.filter(field => !field.readonly).map(field =>
@@ -144,15 +145,14 @@ try {
   await click('[data-action="career-record-confirm-save"]');
   await waitFor('!!document.querySelector("[data-action=career-open]")', "updated parent register");
   await click('[data-action="career-open"]');
-  await waitFor('!!document.querySelector("[data-action=career-record-history]")', "linked history button");
-  await click('[data-action="career-record-history"]');
-  await waitFor('document.body.innerText.includes("Verified browser correction")', "authorized revision history");
+  await waitFor('!!document.querySelector("#administrative-status-form")', "updated dossier");
+  assert.equal(await evaluate('!!document.querySelector("[data-action=career-record-history]")'), false);
   const [rows] = await pool.query("SELECT COUNT(*) AS count FROM employee_career_records");
   assert.equal(rows[0].count, 3);
   const [revisions] = await pool.query("SELECT COUNT(*) AS count FROM employee_career_record_revisions");
   assert.equal(revisions[0].count, 4);
   assert.deepEqual(exceptions, []); assert.deepEqual(failedModules, []);
-  console.log("Real browser: RH login, three linked saves, correction reason/history, parent registers, FR/EN/AR and module loading passed.");
+  console.log("Real browser: RH login, three linked saves, correction reason and retained database revisions, no history UI, parent registers, FR/EN/AR and module loading passed.");
 } finally {
   socket?.close(); chrome?.kill();
   if (server?.listening) await new Promise(resolve => server.close(resolve));

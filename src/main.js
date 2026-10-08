@@ -21,7 +21,8 @@ import { createLeaveJourneyController } from "./features/leaves/journey-controll
 import { accountRequestResults, catalogResults } from "./features/admin/views.js";
 import { leaveResults } from "./features/admin/leave-views.js";
 import { userResults } from "./features/access/views.js";
-import { createMenuController } from "./ui/navigation.js";
+import { createMenuController, focusFormStep } from "./ui/navigation.js";
+import { rememberPageLocation } from "./app/location.js";
 
 const app = document.getElementById("app");
 const menu = createMenuController({ state, root: app });
@@ -55,6 +56,7 @@ function draw(focusHeading = false) {
   document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
   document.title = `${t(state.lang, "portal")} · ${t(state.lang, "ministry")}`;
   app.innerHTML = render(state);
+  rememberPageLocation(state);
   const sidebar = app.querySelector("#workspace-sidebar");
   if (sidebar) sidebar.scrollTop = sidebarScroll;
   if (!state.signedIn && ["accountPendingLogin", "accountRejectedLogin"].includes(state.authError)) {
@@ -79,6 +81,7 @@ function draw(focusHeading = false) {
     app.querySelector('[data-action="cancel-leave-dialog"]')?.focus({ preventScroll: true });
   }
   if (focusHeading && !["register", "registrationSubmitted"].includes(state.page)) {
+    if (!state.careerRecordConfirm && focusFormStep(app)) return;
     const heading = app.querySelector("main h1");
     if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
     // Start the new page without bringing an already dismissed header back into view.
@@ -226,11 +229,6 @@ app.addEventListener("click", event => {
     void careerRecords.loadCivilChoices(Number(target.dataset.page));
   } else if (action === "career-record-link") {
     void careerRecords.openLinked(target.dataset.page, target.dataset.employeeId);
-  } else if (action === "career-record-history") {
-    careerRecords.toggleHistory();
-  } else if (action === "career-record-history-page") {
-    if (!/^\d+$/u.test(target.dataset.page || "")) return;
-    void careerRecords.loadHistory(Number(target.dataset.page));
   } else if (action === "career-toggle-inspection") {
     careerSections.toggleInspection();
   } else if (action === "career-inspect-step") {

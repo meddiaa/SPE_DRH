@@ -3,6 +3,17 @@ import { canPage } from "../app/access.js";
 import { h } from "./components.js";
 import { icon } from "./icons.js";
 
+// Keep step changes at the form content rather than returning to the page header.
+export function focusFormStep(root) {
+  const heading = root.querySelector("#civil-status-form .section-title, #administrative-status-form .section-title, .request-card .section-title") ||
+    root.querySelector(".civil-status-card .detail-grid")?.closest?.(".civil-status-group")?.querySelector(".section-title");
+  if (!heading?.scrollIntoView) return false;
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+  heading.scrollIntoView({ block: "start", behavior: "instant" });
+  return true;
+}
+
 // One navigation definition for all workspaces. Permissions still come from the session.
 const groups = {
   employee: [

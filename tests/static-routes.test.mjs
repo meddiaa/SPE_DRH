@@ -55,7 +55,7 @@ test("refreshed role URLs canonicalize safely and retain role checks", async () 
       assert.equal(result.status, 200);
       assert.match(result.headers.get("content-type"), /javascript/u);
     }
-    for (const module of ["src/shared/algeria-geography.js", "src/shared/algeria-geography-data.js", "src/features/hr/civil-status-rules.js", "src/features/hr/career-select-options.js"]) {
+    for (const module of ["src/app/location.js", "src/shared/algeria-geography.js", "src/shared/algeria-geography-data.js", "src/features/hr/civil-status-rules.js", "src/features/hr/career-select-options.js"]) {
       assert.equal((await fetch(`${base}/${module}`)).status, 200, "New shared form modules must be available");
     }
     for (const path of ["/.env", "/docs/careers-civil-status.md", "/assets/personnel.xlsm", "/database/reference/geography/communes-source.json", "/scripts/build-geography.mjs"]) {

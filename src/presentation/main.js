@@ -9,10 +9,15 @@ import { loadPresentationPersonnel } from "./career-registry.js";
 import { updateCareerFilter, readCareerFilters, resetCareerFilters } from "../features/hr/career-registry-filters.js";
 import { refreshCareerComputedControls } from "../features/hr/career-calculations.js";
 import { createCareerSectionController, isCareerList } from "../features/hr/career-section-controller.js";
+import { restorePageLocation, rememberPageLocation } from "../app/location.js";
+import { focusFormStep } from "../ui/navigation.js";
 
 const app = document.getElementById("app");
-const initialRole = location.hash.slice(1);
+const initialRole = location.hash.slice(1).split("/")[0];
 let state = presentationState(presentationRoles.includes(initialRole) ? initialRole : "employee");
+state.page = restorePageLocation(state, location.hash, true);
+state.careerMenuOpen = careerSectionPages.has(state.page) || state.page === "careers";
+if (isCareerList(state)) loadPresentationPersonnel(state);
 let civilStatus = createCivilStatusController({ state, draw });
 let administrativeStatus = createAdministrativeStatusController({ state, draw });
 let careerSections = createCareerSectionController({ state, civilStatus, administrativeStatus, draw });
@@ -23,7 +28,9 @@ function draw(focusHeading = false) {
   document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
   document.title = `${t(state.lang, "portal")} · ${t(state.lang, "ministry")}`;
   app.innerHTML = render(state);
+  rememberPageLocation(state, true);
   if (focusHeading) {
+    if (focusFormStep(app)) return;
     const heading = app.querySelector("main h1");
     if (heading) {
       heading.tabIndex = -1;

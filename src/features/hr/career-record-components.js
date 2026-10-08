@@ -1,5 +1,5 @@
 import { dialogCloseButton, h } from "../../ui/components.js";
-import { hasPermission } from "../../app/access.js";
+import { t } from "../../shared/i18n.js";
 
 const copy = {
   fr: { save: "Enregistrer dans le dossier", saving: "Enregistrement…", confirm: "Confirmer l’enregistrement", cancel: "Annuler", explanation: "Vous allez enregistrer", civil: "l’état civil", initial: "la situation initiale", current: "la situation actuelle", inRecord: "dans le dossier de carrière de", newEmployee: "le nouvel agent", reason: "Motif de la modification", reasonRequired: "Indiquez le motif de la modification.", refresh: "La version a changé. Actualisez le dossier avant de réessayer.", invalid: "Certains champs doivent être vérifiés.", unavailable: "Le dossier n’a pas pu être enregistré.", choose: "Choisir un agent avec un état civil enregistré", code: "Code interne", open: "Choisir", noEmployees: "Aucun dossier d’état civil disponible.", saved: "Le dossier a été enregistré.", search: "Rechercher", previous: "Précédent", next: "Suivant" },
@@ -44,37 +44,17 @@ const linkedSections = [
 export function careerRecordLinks(state) {
   if (!state.careerRecords || !state.careerSelectedEmployeeId) return "";
   const labels = {
-    fr: { civil: "État civil", initial: "Situation initiale", current: "Situation actuelle", empty: "Aucun enregistrement", saved: "Enregistré", history: "Historique des versions", previous: "Précédent", next: "Suivant", reason: "Motif" },
-    en: { civil: "Civil status", initial: "Initial status", current: "Current status", empty: "No saved record", saved: "Saved", history: "Version history", previous: "Previous", next: "Next", reason: "Reason" },
-    ar: { civil: "الحالة المدنية", initial: "الوضعية الأولية", current: "الوضعية الحالية", empty: "لا يوجد سجل محفوظ", saved: "محفوظ", history: "سجل الإصدارات", previous: "السابق", next: "التالي", reason: "السبب" }
+    fr: { empty: "À compléter", saved: "Enregistré", current: "Vous êtes ici" },
+    en: { empty: "To complete", saved: "Saved", current: "Current section" },
+    ar: { empty: "يُرجى الاستكمال", saved: "محفوظ", current: "القسم الحالي" }
   }[language(state)];
-  const buttons = linkedSections.map(([section, page]) => {
+  const links = linkedSections.map(([section, page]) => {
     const record = state.careerRecords[section];
-    const version = Number(record?.version) || 0;
-    const status = version ? `${labels.saved} · v${version}` : labels.empty;
+    const saved = Number(record?.version) > 0;
+    const status = saved ? labels.saved : labels.empty;
     const active = state.page === page;
-    return `<button type="button" class="button button--secondary" data-action="career-record-link" data-page="${h(page)}" data-employee-id="${h(state.careerSelectedEmployeeId)}"${active || state.careerRecordBusy ? " disabled" : ""}>${h(labels[section])} · ${h(status)}</button>`;
+    return `<button type="button" class="career-record-link" data-action="career-record-link" data-page="${h(page)}" data-employee-id="${h(state.careerSelectedEmployeeId)}"${active ? ' aria-current="page"' : ""}${active || state.careerRecordBusy ? " disabled" : ""}><span class="career-record-link__title">${h(t(language(state), page))}</span><span class="career-record-link__meta"><span class="career-record-link__status career-record-link__status--${saved ? "saved" : "empty"}">${h(status)}</span>${active ? `<span class="career-record-link__current">${h(labels.current)}</span>` : ""}</span></button>`;
   }).join("");
-  const canViewHistory = hasPermission(state, "history.view");
-  const historyButton = canViewHistory ? `<button type="button" class="text-button" data-action="career-record-history">${h(labels.history)}</button>` : "";
-  const historyPage = Number(state.careerRecordHistoryPage) || 1;
-  const historyLast = Math.ceil((Number(state.careerRecordHistoryTotal) || 0) / (Number(state.careerRecordHistoryPageSize) || 100));
-  const historyPager = historyLast > 1 ? `<div class="button-row">${historyPage > 1 ? `<button type="button" class="button button--secondary" data-action="career-record-history-page" data-page="${historyPage - 1}">${h(labels.previous)}</button>` : ""}<span>${historyPage} / ${historyLast}</span>${historyPage < historyLast ? `<button type="button" class="button button--secondary" data-action="career-record-history-page" data-page="${historyPage + 1}">${h(labels.next)}</button>` : ""}</div>` : "";
-  let history = "";
-  if (state.careerRecordHistoryOpen) {
-    let contents = `<p role="status">${h(careerRecordText(state, "saving"))}</p>`;
-    if (!state.careerRecordHistoryLoading && state.careerRecordHistoryError) {
-      contents = careerRecordError({ ...state, careerRecordError: state.careerRecordHistoryError });
-    } else if (!state.careerRecordHistoryLoading) {
-      const rows = (state.careerRecordHistory || []).map(item => {
-        const sectionName = labels[item.section] || item.section || "";
-        const actor = item.updatedBy ? ` · ${h(item.updatedBy)}` : "";
-        const reason = item.reason ? ` · ${h(labels.reason)}: ${h(item.reason)}` : "";
-        return `<li>${h(sectionName)} · v${h(item.version)} · ${h(item.updatedAt || "")}${actor}${reason}</li>`;
-      }).join("");
-      contents = `<ol>${rows}</ol>${historyPager}`;
-    }
-    history = `<section class="civil-status-group"><h2 class="section-title">${h(labels.history)}</h2>${contents}</section>`;
-  }
-  return `<section class="civil-status-group"><h2 class="section-title">${h(state.lang === "ar" ? "السجلات المرتبطة" : state.lang === "en" ? "Linked records" : "Enregistrements liés")}</h2><div class="button-row">${buttons}${historyButton}</div>${history}</section>`;
+  const title = state.lang === "ar" ? "السجلات المرتبطة" : state.lang === "en" ? "Linked records" : "Enregistrements liés";
+  return `<section class="civil-status-group"><h2 class="section-title">${h(title)}</h2><nav class="career-record-links" aria-label="${h(title)}">${links}</nav></section>`;
 }

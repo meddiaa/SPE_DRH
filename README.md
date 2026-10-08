@@ -2,6 +2,8 @@
 
 This repository is a local prototype for the ministry HR portal. The browser uses plain JavaScript. The Node.js server uses MySQL 8 or compatible MariaDB for accounts, employee links, account applications, sessions, catalogs, document requests, workflow history, audit records, and issued demo PDFs.
 
+Agreed remaining work is tracked in the [final project TODO list](docs/final-todo.md).
+
 ## Local setup
 
 Use Node.js 24 or newer and a **disposable development database**. Create an empty MySQL database and a dedicated user with rights to create and alter tables in that database. Do not point the migration command at an existing DRH database: it refuses schemas that already contain tables without its migration history.
@@ -15,6 +17,8 @@ npm.cmd start
 ```
 
 Open `http://127.0.0.1:3000/`. The server binds only to loopback. `.env` is ignored by Git. `DB_SEED_DEMO=1` inserts fictional staff and the three requested example accounts into the chosen database; remove it when you no longer need those accounts. Seeded data and later changes survive a restart.
+
+The URL retains the selected section, for example `/hr#careerCivilStatus`. Refresh restores that section after the server verifies the session and the browser checks its permissions. Presentation URLs use `#hr/careerCivilStatus`. Only section names are retained: unsaved forms are cleared, career forms reopen their register, and individual request details reopen their parent list. Personal data and tokens are never stored in the URL or browser storage for restoration.
 
 | Workspace | Username | Password |
 | --- | --- | --- |

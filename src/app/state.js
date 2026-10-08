@@ -41,8 +41,6 @@ export const state = {
   careerRecordMode: "list", careerRecordConfirm: false, careerRecordBusy: false, careerRecordReason: "",
   careerRecordError: "", careerRecordVersion: 0, careerRecordCivilVersion: 0, careerRecords: null,
   careerRecordChoosingEmployee: false, careerRecordSavingEmployeeId: null, careerRecordSaved: false, careerRecordSavedVersion: null,
-  careerRecordHistory: [], careerRecordHistoryLoading: false, careerRecordHistoryError: "", careerRecordHistoryOpen: false,
-  careerRecordHistoryPage: 1, careerRecordHistoryPageSize: 100, careerRecordHistoryTotal: 0,
   careerChooseSearch: "", careerChoosePage: 1, careerChoosePageSize: 25, careerChooseTotal: 0,
   civilStatusDraft: {}, civilStatusPhase: "edit", civilStatusError: "", civilStatusFieldErrors: {}, civilStatusStep: 1,
   careerAdministrativeDraft: {}, careerAdministrativePhase: "edit", careerAdministrativeError: "", careerAdministrativeFieldErrors: {}, careerAdministrativeStep: 1,

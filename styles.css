@@ -282,6 +282,27 @@ button.stat-card:hover { border-color: #aeb9c2; transform: translateY(-1px); }
 .button:disabled { cursor: not-allowed; opacity: .58; }
 .button-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 18px; }
 .button-row--end { justify-content: flex-end; }
+.civil-status-card .section-title, .request-card .section-title { scroll-margin-block-start: 24px; }
+.career-record-links { display: flex; align-items: stretch; gap: 0; border-block-end: 1px solid #b8d5d1; }
+.career-record-link { flex: 1; min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 12px 18px; text-align: start; color: #0f766e; background: transparent; border: 0; border-block-end: 3px solid transparent; border-radius: 0; }
+.career-record-link + .career-record-link { border-inline-start: 1px solid #b8d5d1; }
+.career-record-link:not(:disabled):hover { color: #115e59; }
+.career-record-link:not(:disabled):hover .career-record-link__title { text-decoration-thickness: 2px; }
+.career-record-link:focus-visible { outline-color: #0f766e; }
+.career-record-link[aria-current="page"] { color: #115e59; border-block-end-color: #115e59; }
+.career-record-link:disabled { opacity: .58; cursor: not-allowed; }
+.career-record-link[aria-current="page"]:disabled { opacity: 1; cursor: default; }
+.career-record-link__title { font-size: 16px; font-weight: 700; line-height: 1.6; overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 5px; }
+.career-record-link[aria-current="page"] .career-record-link__title { text-decoration: none; }
+.career-record-link__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; }
+.career-record-link__status { color: var(--muted); font-weight: 400; }
+.career-record-link__status--saved { color: #176a34; }
+.career-record-link__current { font-weight: 700; }
+@media (max-width: 900px) {
+  .career-record-links { flex-direction: column; }
+  .career-record-link { flex: auto; width: 100%; }
+  .career-record-link + .career-record-link { border-inline-start: 0; border-block-start: 1px solid #b8d5d1; }
+}
 .page-return { margin-bottom: 18px; }
 .button--return { max-width: 100%; padding: 9px 14px; color: var(--institutional-blue-hover); background: var(--surface); border-color: var(--institutional-blue); text-align: start; box-shadow: var(--shadow); }
 .button--return:not(:disabled):hover { color: var(--institutional-blue-hover); background: var(--institutional-pale); border-color: var(--institutional-blue-hover); }

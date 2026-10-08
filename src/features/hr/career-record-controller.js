@@ -1,5 +1,5 @@
 import { hasPermission } from "../../app/access.js";
-import { careerRecordSections, getEmployeeCareerRecordHistory, getEmployeeCareerRecords, listCareerRecords, saveCivilCareerRecord, saveEmployeeCareerRecord } from "./career-record-api.js";
+import { careerRecordSections, getEmployeeCareerRecords, listCareerRecords, saveCivilCareerRecord, saveEmployeeCareerRecord } from "./career-record-api.js";
 import { civilStatusFields, civilStatusGroups } from "./civil-status-fields.js";
 import { administrativeStatusForms } from "./administrative-status-fields.js";
 
@@ -36,12 +36,6 @@ export function createCareerRecordController({ state, civilStatus, administrativ
     state.careerRecordBusy = false;
     state.careerRecordReason = "";
     state.careerRecordError = "";
-    state.careerRecordHistory = [];
-    state.careerRecordHistoryLoading = false;
-    state.careerRecordHistoryError = "";
-    state.careerRecordHistoryOpen = false;
-    state.careerRecordHistoryPage = 1;
-    state.careerRecordHistoryTotal = 0;
     state.careerWorkbookContext = {};
     state.careerCalculationErrors = {};
     state.careerChooseSearch = "";
@@ -242,48 +236,6 @@ export function createCareerRecordController({ state, civilStatus, administrativ
     await open(id);
   }
 
-  async function loadHistory(historyPage = state.careerRecordHistoryPage) {
-    if (!allowed(state) || !hasPermission(state, "history.view") || !state.careerSelectedEmployeeId) return;
-    const employeeId = String(state.careerSelectedEmployeeId);
-    const pageAtStart = state.page;
-    const epoch = state.authEpoch;
-    const version = ++detailVersion;
-    state.careerRecordHistoryPage = Math.max(1, Number(historyPage) || 1);
-    state.careerRecordHistoryLoading = true;
-    state.careerRecordHistoryError = "";
-    state.careerRecordHistory = [];
-    draw();
-    try {
-      const result = await getEmployeeCareerRecordHistory(employeeId, state.careerRecordHistoryPage);
-      if (version !== detailVersion || epoch !== state.authEpoch || state.page !== pageAtStart || String(state.careerSelectedEmployeeId) !== employeeId || !allowed(state)) return;
-      if (!result.ok || !Array.isArray(result.body?.history)) throw new Error("history unavailable");
-      state.careerRecordHistory = result.body.history;
-      state.careerRecordHistoryPage = Number(result.body.page) || state.careerRecordHistoryPage;
-      state.careerRecordHistoryPageSize = Number(result.body.pageSize) || 100;
-      state.careerRecordHistoryTotal = Number(result.body.total) || 0;
-    } catch {
-      if (version === detailVersion && epoch === state.authEpoch && state.page === pageAtStart && allowed(state)) state.careerRecordHistoryError = "careerRecordUnavailable";
-    } finally {
-      if (version === detailVersion && epoch === state.authEpoch && state.page === pageAtStart && allowed(state)) {
-        state.careerRecordHistoryLoading = false;
-        draw();
-      }
-    }
-  }
-
-  function toggleHistory() {
-    if (!allowed(state) || !hasPermission(state, "history.view") || !state.careerSelectedEmployeeId) return;
-    state.careerRecordHistoryOpen = !state.careerRecordHistoryOpen;
-    if (state.careerRecordHistoryOpen) void loadHistory();
-    else {
-      detailVersion += 1;
-      state.careerRecordHistoryLoading = false;
-      state.careerRecordHistory = [];
-      state.careerRecordHistoryError = "";
-    }
-    draw();
-  }
-
   function requestSave() {
     if (!allowed(state) || state.careerRecordBusy || state.careerInspectionMode || state.careerRecordError === "careerRecordRefresh" || state[phaseKey()] !== "review") return;
     if (state.careerRecordMode === "choose-employee") return;
@@ -383,5 +335,5 @@ export function createCareerRecordController({ state, civilStatus, administrativ
   function invalidate() { listVersion += 1; detailVersion += 1; saveVersion += 1; }
   function reset() { invalidate(); clearFlow(); }
 
-  return { loadList, loadCivilChoices, beginNew, open, openLinked, chooseCivilEmployee, loadHistory, toggleHistory, requestSave, confirmSave, cancelConfirmation, close, invalidate, reset };
+  return { loadList, loadCivilChoices, beginNew, open, openLinked, chooseCivilEmployee, requestSave, confirmSave, cancelConfirmation, close, invalidate, reset };
 }

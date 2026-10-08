@@ -155,9 +155,56 @@ try {
   const registerScreenshot = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
   await writeFile(join(tmpdir(), "drh-career-register-arabic.png"), Buffer.from(registerScreenshot.data, "base64"));
   await click('[data-action="language"][data-lang="fr"]');
+  assert.equal(await evaluate('location.hash'), "#hr/careerCivilStatus");
+  await evaluate('document.documentElement.dataset.beforeRefresh = "yes"');
+  await send("Page.reload");
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (await evaluate('!document.documentElement.dataset.beforeRefresh && !!document.querySelector("#career-search-form")')) break;
+    await delay(50);
+  }
+  assert.equal(await evaluate('!!document.querySelector("#career-search-form")'), true, "Refresh keeps the selected career register");
+  assert.equal(await evaluate('document.querySelector("#presentation-role").value'), "hr");
+  assert.equal(await evaluate('!!document.querySelector("#civil-status-form")'), false, "Refresh does not restore personal drafts");
+  await click('[data-action="language"][data-lang="fr"]');
   assert.equal(await evaluate('!!document.querySelector("#civil-status-form")'), false);
   await click('[data-action="career-new-record"]');
   progress("Civil form opened");
+  // Render the shared linked-record component with synthetic metadata only.
+  for (const lang of ["fr", "en", "ar"]) {
+    await click(`[data-action="language"][data-lang="${lang}"]`);
+    await evaluate(`import("/src/features/hr/career-record-components.js").then(({ careerRecordLinks }) => {
+      const probe = document.createElement("div"); probe.id = "career-links-layout-probe";
+      probe.innerHTML = careerRecordLinks({ lang: ${JSON.stringify(lang)}, page: "careerCivilStatus",
+        careerSelectedEmployeeId: 9001, careerRecords: { civil: { version: 1 }, initial: { version: 1 }, current: null } });
+      const form = document.querySelector("#civil-status-form"); form.before(probe);
+    })`);
+    await evaluate('document.fonts.ready.then(() => true)');
+    for (const width of [1366, 768, 390, 320]) {
+      await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 640 });
+      assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `${lang} linked sections fit ${width}px`);
+      assert.equal(await evaluate('getComputedStyle(document.querySelector(".career-record-links")).display'), "flex");
+      assert.equal(await evaluate('Array.from(document.querySelectorAll(".career-record-link__title")).every(title => title.scrollWidth <= title.clientWidth)'), true,
+        "Full section titles fit without clipping");
+      assert.deepEqual(await evaluate(`{
+        const active = document.querySelector('.career-record-link[aria-current="page"]');
+        const style = getComputedStyle(active);
+        [active.disabled, style.opacity, style.backgroundColor, style.borderRadius, style.borderBottomWidth,
+          style.borderBottomColor, !!active.querySelector(".career-record-link__current")];
+      }`), [true, "1", "rgba(0, 0, 0, 0)", "0px", "3px", "rgb(17, 94, 89)", true],
+      "The current reference has a distinct teal marker without a card background or rounded border");
+      assert.deepEqual(await evaluate(`{
+        const reference = document.querySelector('.career-record-link:not([aria-current="page"])');
+        const title = getComputedStyle(reference.querySelector('.career-record-link__title'));
+        const style = getComputedStyle(reference);
+        [title.color, title.fontSize, title.fontWeight, title.textDecorationLine,
+          innerWidth > 900 ? style.borderInlineStartWidth : style.borderTopWidth];
+      }`), ["rgb(15, 118, 110)", "16px", "700", "underline", "1px"],
+      "Linked references have readable teal titles and separators in desktop and mobile layouts");
+    }
+    await evaluate('document.querySelector("#career-links-layout-probe").remove()');
+  }
+  await send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
+  await click('[data-action="language"][data-lang="fr"]');
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".stepper.stepper--career")).gridTemplateColumns.split(" ").length'), 5, "Desktop progress must show five columns");
   assert.equal(await evaluate('document.querySelectorAll("#civil-status-form [required]").length'), 5);
   await evaluate('document.querySelector("#civil-status-form").requestSubmit()');
@@ -188,8 +235,14 @@ try {
   }
   await click('[data-action="language"][data-lang="en"]');
   assert.equal(await evaluate('document.querySelector("#civil-status-firstNameAr").value'), "أمين");
+  await evaluate('document.querySelector("#civil-status-form .section-title").scrollIntoView({ block: "start" })');
   await evaluate('document.querySelector("#civil-status-form").requestSubmit()');
   assert.equal(await evaluate('!!document.querySelector("#civil-status-birthDate")'), true);
+  const nextStepViewport = await evaluate(`({ top: document.querySelector("#civil-status-form .section-title").getBoundingClientRect().top,
+    scrollY, scrollHeight: document.documentElement.scrollHeight, height: innerHeight })`);
+  assert.ok(nextStepViewport.top >= 0 && nextStepViewport.top < nextStepViewport.height - 160 &&
+    (nextStepViewport.top <= 48 || nextStepViewport.scrollY + nextStepViewport.height >= nextStepViewport.scrollHeight - 1),
+    `Next places the new step heading in view instead of scrolling above the form: ${JSON.stringify(nextStepViewport)}`);
   assert.equal(await evaluate('document.querySelector("#civil-status-birthWilaya").options.length'), 70);
   assert.equal(await evaluate('document.querySelector("#civil-status-birthDaira").disabled'), true);
   assert.equal(await evaluate('document.querySelector("#civil-status-birthCommune").disabled'), true);
