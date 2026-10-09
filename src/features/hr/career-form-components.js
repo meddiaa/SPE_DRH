@@ -3,8 +3,16 @@ import { formStepper, h } from "../../ui/components.js";
 import { careerCalculationHint } from "./career-calculations.js";
 import { resolveCivilStatusField, isSingleMaritalStatus } from "./civil-status-rules.js";
 import { careerSelectOptions } from "./career-select-options.js";
+import { algeriaToday } from "../../shared/career-dates.js";
+import { resolveCareerReferenceField } from "./career-reference-fields.js";
+import { normalizeWorkbookOption } from "./career-workbook-logic.js";
+import { isValidCareerDate } from "../../shared/career-dates.js";
 
 const langFor = state => ["fr", "en", "ar"].includes(state.lang) ? state.lang : "fr";
+function administrativeField(state, field) {
+  const references = state.careerWorkbookContext?.references;
+  return resolveCareerReferenceField(field, references, { requireSnapshot: !state.presentationMode });
+}
 
 const inspectionCopy = {
   fr: {
@@ -33,9 +41,10 @@ const inspectionCopy = {
   }
 };
 
-export function careerFormField(state, field, draft, prefix) {
+export function careerFormField(state, field, draft, prefix, now = new Date()) {
   const originallyRequired = field.required;
   if (prefix === "civil-status") field = resolveCivilStatusField(field, draft);
+  else if (prefix === "administrative-status") field = administrativeField(state, field);
   const lang = langFor(state);
   const id = `${prefix}-${field.name}`;
   const value = field.name === "childrenCount" && isSingleMaritalStatus(draft?.maritalStatus) ? "0" : draft?.[field.name] ?? "";
@@ -48,13 +57,17 @@ export function careerFormField(state, field, draft, prefix) {
   const descriptionId = hint ? hintId : !field.readonly ? errorId : "";
   const common = `id="${h(id)}" name="${h(field.name)}" dir="${h(direction)}"${descriptionId ? ` aria-describedby="${h(descriptionId)}"` : ""}${invalid ? ' aria-invalid="true"' : ""}${field.inputMode ? ` inputmode="${h(field.inputMode)}"` : ""}${field.required ? " required" : ""}${field.readonly ? " readonly" : ""}${field.disabled ? " disabled" : ""}`;
   const length = field.maxLength !== undefined ? ` maxlength="${field.maxLength}"` : "";
+  const dateMax = field.type === "date" ? ` max="${h(algeriaToday(now))}"` : "";
+  const dateOfBirth = prefix === "administrative-status" ? state.careerWorkbookContext?.dateOfBirth : undefined;
+  const dateMin = field.type === "date" && dateOfBirth && isValidCareerDate(dateOfBirth, now)
+    ? ` min="${h(dateOfBirth)}"` : "";
   let input;
   if (field.type === "select") {
     input = `<select ${common}>${careerSelectOptions(state, field, value)}</select>`;
   } else if (field.type === "textarea") {
     input = `<textarea ${common}${length} rows="3">${h(value)}</textarea>`;
   } else {
-    input = `<input ${common} type="${h(field.type ?? "text")}" value="${h(value)}"${length}${field.min !== undefined ? ` min="${field.min}"` : ""}${field.step !== undefined ? ` step="${h(field.step)}"` : ""}${field.pendingLabel ? ` placeholder="${h(field.pendingLabel[lang])}"` : ""}>`;
+    input = `<input ${common} type="${h(field.type ?? "text")}" value="${h(value)}"${length}${dateMax}${dateMin || (field.min !== undefined ? ` min="${field.min}"` : "")}${field.step !== undefined ? ` step="${h(field.step)}"` : ""}${field.pendingLabel ? ` placeholder="${h(field.pendingLabel[lang])}"` : ""}>`;
   }
   const calculation = hint ? `<small class="help-text" id="${h(hintId)}" role="status">${h(hint)}</small>` : "";
   const error = !field.readonly ? `<small class="field-error" id="${h(errorId)}"${invalid ? ' role="alert"' : " hidden"}>${invalid ? h(t(lang, "careerFormCheckField")) : ""}</small>` : "";
@@ -66,9 +79,10 @@ export function careerReviewGroups(state, fields, groups, draft) {
   const byName = new Map(fields.map(field => [field.name, field]));
   return groups.map(group => `<section class="civil-status-group"><h2 class="section-title">${h(group.title[lang])}</h2><dl class="detail-grid">${group.fields.map(name => {
     const original = byName.get(name);
-    const field = state.page === "careerCivilStatus" ? resolveCivilStatusField(original, draft) : original;
+    const field = state.page === "careerCivilStatus" ? resolveCivilStatusField(original, draft) : administrativeField(state, original);
     const raw = draft?.[name] ?? "";
-    const selected = field.options?.find(option => option.value === raw);
+    const selected = field.options?.find(option => option.value === raw ||
+      normalizeWorkbookOption(option.value) === normalizeWorkbookOption(raw));
     const value = selected?.label[lang] ?? (raw || (field.pending ? field.pendingLabel?.[lang] : ""));
     const calculation = field.readonly && (!raw || state.careerCalculationErrors?.[field.name])
       ? careerCalculationHint(state, field, raw) : "";

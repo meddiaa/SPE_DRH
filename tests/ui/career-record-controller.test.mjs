@@ -5,6 +5,8 @@ import { createCivilStatusController } from "../../src/features/hr/civil-status-
 import { createAdministrativeStatusController } from "../../src/features/hr/administrative-status-controller.js";
 import { createCareerRecordController } from "../../src/features/hr/career-record-controller.js";
 import { careerRecordLinks } from "../../src/features/hr/career-record-components.js";
+import { administrativeStatusForms } from "../../src/features/hr/administrative-status-fields.js";
+import { workbookCareerReferences } from "../../src/features/hr/career-workbook-logic.js";
 
 const stateFor = (overrides = {}) => ({
   ...structuredClone(initialState), signedIn: true, role: "hr", page: "careerCivilStatus", authEpoch: 4,
@@ -188,7 +190,10 @@ test("career corrections still send version checks and require a reason without 
   }, async () => {
     const { state, controller } = setup({ page: "careerCurrentSituation", careerAdministrativePhase: "review",
       careerSelectedEmployeeId: "12", careerRecordMode: "edit", careerRecordVersion: 2, careerRecordCivilVersion: 3,
-      careerAdministrativeDraft: { seniorPosition: "Verified change" } });
+      careerWorkbookContext: { references: structuredClone(workbookCareerReferences), referenceVersionId: 1 },
+      careerAdministrativeDraft: Object.fromEntries(administrativeStatusForms.careerCurrentSituation.fields
+        .filter(field => !field.readonly).map(field => [field.name,
+          field.options?.[0]?.value ?? (field.type === "date" ? "2020-01-01" : field.type === "number" ? "1" : "Verified change")])) });
     controller.requestSave();
     await controller.confirmSave();
     assert.equal(posts.length, 0, "A correction without a reason must not be submitted");

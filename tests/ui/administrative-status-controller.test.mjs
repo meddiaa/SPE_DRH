@@ -21,7 +21,7 @@ const submitAllSteps = (controller, form) => {
 
 test("administrative forms cover every workbook input and defer only the internal identifier", () => {
   const cells = {
-    careerInitialSituation: { B: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24], F: [4, 8, 10, 12, 14, 16, 18, 20, 24] },
+    careerInitialSituation: { B: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24], F: [4, 8, 10, 12, 14, 16, 18, 20, 24], G: [2] },
     careerCurrentSituation: { B: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 35, 37, 39, 41, 43, 45], F: [4, 8, 10, 12, 14, 16, 18, 22, 26, 28, 30, 32, 35, 37, 39, 41, 45] }
   };
   for (const [page, columns] of Object.entries(cells)) {
@@ -66,6 +66,25 @@ test("administrative forms validate each group, retain drafts when going back, a
     assert.deepEqual(state.careerAdministrativeDraft, {});
     assert.equal(state.careerAdministrativePhase, "edit");
   }
+});
+
+test("initial recruitment cannot advance without its administrative status choice", () => {
+  const page = "careerInitialSituation";
+  const form = administrativeStatusForms[page];
+  const state = authorized(page);
+  state.careerAdministrativeStep = 2;
+  const controller = createAdministrativeStatusController({ state, draw() {} });
+  const fields = new Set(form.groups[1].fields);
+  const elements = controlsFor(form.fields.filter(field => fields.has(field.name)));
+  elements.administrativeStatus.value = "";
+  controller.next({ elements });
+  assert.equal(state.careerAdministrativeStep, 2);
+  assert.equal(state.careerAdministrativeError, "civilStatusRequired");
+  assert.equal(state.careerAdministrativeDraft.administrativeStatus, "");
+  elements.administrativeStatus.value = form.fields.find(field => field.name === "administrativeStatus").options[0].value;
+  controller.next({ elements });
+  assert.equal(state.careerAdministrativeStep, 3);
+  assert.ok(state.careerAdministrativeDraft.administrativeStatus);
 });
 
 test("unauthorized users cannot mutate or review administrative drafts", () => {

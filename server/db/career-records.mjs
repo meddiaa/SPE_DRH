@@ -2,6 +2,7 @@ import { inTransaction } from "./mysql.mjs";
 import { appendAudit } from "./audit.mjs";
 import { validateCareerRecord } from "../lib/career-record-validation.mjs";
 import { careerRegisterColumns } from "../../src/features/hr/career-register-fields.js";
+import { getActiveCareerReferences, getCareerReferenceSnapshot } from "./career-references.mjs";
 
 const SECTIONS = new Set(["civil", "initial", "current"]);
 const statuses = new Set(["ACTIVE", "SUSPENDED", "ON_LEAVE", "RETIRED", "TERMINATED"]);
@@ -30,7 +31,7 @@ async function employeeRow(db, employeeId, lock = false) {
 }
 
 async function recordRows(db, employeeId, lock = false) {
-  const [rows] = await db.execute(`SELECT section, version, encrypted_payload, updated_by_user_id, updated_at,
+  const [rows] = await db.execute(`SELECT section, version, encrypted_payload, updated_by_user_id, updated_at, reference_version_id,
     nin_hmac, social_security_hmac, code_counter FROM employee_career_records
     WHERE employee_id = ?${lock ? " FOR UPDATE" : ""}`, [employeeId]);
   return Object.fromEntries(rows.map(row => [row.section, row]));
@@ -40,6 +41,7 @@ function publicRecord(row, protection, employeeId) {
   if (!row) return null;
   const data = protection.decrypt(row.encrypted_payload, contextFor(employeeId, row.section, row.version));
   return { section: row.section, version: Number(row.version), data,
+    referenceVersionId: row.reference_version_id === null || row.reference_version_id === undefined ? null : Number(row.reference_version_id),
     updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
     updatedBy: row.updated_by_user_id === null ? null : Number(row.updated_by_user_id) };
 }
@@ -58,8 +60,9 @@ async function versionsWithData(db, employeeId, protection, lock = false) {
     for (const section of ["initial", "current"]) {
       const record = records[section];
       if (!record) continue;
-      const derived = validateCareerRecord(section, record.data, { civilData, internalCode: civilData.internalCode, employeeId });
-      if (!derived.fields.length) record.data = derived.data;
+      // Identity follows civil corrections; historical calculations stay stored.
+      record.data = { ...record.data, internalCode: civilData.internalCode,
+        firstName: civilData.firstNameLatin, familyName: civilData.familyNameLatin };
     }
   }
   return { rows, records };
@@ -95,7 +98,7 @@ export async function listCareerRecords(pool, { section, q = "", name = "", inte
         sequence: section === "civil" ? row.code_counter : row.civil_counter, recordId: Number(row.employee_id) };
       // Expose exactly the workbook's register fields, never the whole decrypted dossier.
       const safeDisplayFields = Object.fromEntries(careerRegisterColumns[registerPages[section]].map(column =>
-        [column.property, sources[column.key] ?? null]));
+        [column.property, sources[column.key] ?? sources[column.property] ?? null]));
       return { ...employeeView(row), ...safeDisplayFields,
         recordVersion: Number(row.version), sections: { [section]: Number(row.version) } };
     });
@@ -111,8 +114,19 @@ export async function getCareerRecords(pool, { employeeId, userId, ip }, protect
     const employee = await employeeRow(db, employeeId);
     if (!employee) return { status: 404, error: "Not found" };
     const { rows, records } = await versionsWithData(db, employeeId, protection);
+    const active = await getActiveCareerReferences(db);
+    if (!active) return { status: 503, error: "Career references unavailable" };
+    const snapshots = new Map([[active.id, active]]);
+    for (const section of ["initial", "current"]) {
+      const id = records[section]?.referenceVersionId;
+      if (id && !snapshots.has(id)) {
+        const snapshot = await getCareerReferenceSnapshot(db, id);
+        if (!snapshot) return { status: 503, error: "Career references unavailable" };
+        snapshots.set(id, snapshot);
+      }
+    }
     await auditRead(db, { userId, ip, entityType: "CAREER_RECORDS", employeeId, description: "RH career records read" });
-    return { status: 200, employee: employeeView(employee), records,
+    return { status: 200, employee: employeeView(employee), records, references: { active, snapshots: [...snapshots.values()] },
       links: links(employeeId, employee.internal_code, rows) };
   });
 }
@@ -138,24 +152,24 @@ function generatedCode(counter, data) {
 }
 
 async function putRecord(db, { employeeId, section, version, data, reason, userId, protection, exists = false,
-  ninHmac = null, socialHmac = null, codeCounter = null }) {
+  ninHmac = null, socialHmac = null, codeCounter = null, referenceVersionId = null }) {
   const context = contextFor(employeeId, section, version);
   const encrypted = protection.encrypt(data, context);
   if (exists) {
     await db.execute(`UPDATE employee_career_records SET version = ?, encrypted_payload = ?, updated_by_user_id = ?,
-      updated_at = UTC_TIMESTAMP(3), nin_hmac = ?, social_security_hmac = ?, code_counter = ?
-      WHERE employee_id = ? AND section = ?`, [version, encrypted, userId, ninHmac, socialHmac, codeCounter, employeeId, section]);
+      updated_at = UTC_TIMESTAMP(3), nin_hmac = ?, social_security_hmac = ?, code_counter = ?, reference_version_id = ?
+      WHERE employee_id = ? AND section = ?`, [version, encrypted, userId, ninHmac, socialHmac, codeCounter, referenceVersionId, employeeId, section]);
   } else {
     await db.execute(`INSERT INTO employee_career_records
       (employee_id, section, version, encrypted_payload, updated_by_user_id, nin_hmac, social_security_hmac, code_counter,
-       created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
-    [employeeId, section, version, encrypted, userId, ninHmac, socialHmac, codeCounter]);
+       reference_version_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
+    [employeeId, section, version, encrypted, userId, ninHmac, socialHmac, codeCounter, referenceVersionId]);
   }
   await db.execute(`INSERT INTO employee_career_record_revisions
-    (employee_id, section, version, encrypted_payload, encrypted_reason, actor_user_id, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3))`, [employeeId, section, version, encrypted,
-    reason ? protection.encrypt({ reason }, { ...context, purpose: "reason" }) : null, userId]);
+    (employee_id, section, version, encrypted_payload, encrypted_reason, actor_user_id, reference_version_id, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3))`, [employeeId, section, version, encrypted,
+    reason ? protection.encrypt({ reason }, { ...context, purpose: "reason" }) : null, userId, referenceVersionId]);
 }
 
 export async function saveCareerRecord(pool, input, protection) {
@@ -182,15 +196,18 @@ export async function saveCareerRecord(pool, input, protection) {
         const civil = prior.records.civil;
         if (!civil) return { status: 409, error: "Civil status is required" };
         if (expectedCivilVersion !== versionOf(prior.rows.civil)) return genericConflict;
-        const validated = validateCareerRecord(section, data, { civilData: civil.data, internalCode: employee.internal_code, employeeId });
+        const references = current ? await getCareerReferenceSnapshot(db, Number(current.reference_version_id)) : await getActiveCareerReferences(db);
+        if (!references) return { status: 503, error: "Career references unavailable" };
+        const validated = validateCareerRecord(section, data, { civilData: civil.data, internalCode: employee.internal_code, employeeId,
+          references: references.data });
         if (validated.fields.length) return { status: 400, error: "Invalid fields", fields: validated.fields };
         const version = expectedVersion + 1;
         await putRecord(db, { employeeId, section, version, data: validated.data, reason, userId, protection,
-          exists: Boolean(current) });
+          exists: Boolean(current), referenceVersionId: references.id });
         await appendAudit(db, { userId, action: expectedVersion ? "UPDATE" : "CREATE", entityType: "CAREER_RECORD",
           entityId: employeeId, ip, description: `RH ${section} career record ${expectedVersion ? "updated" : "created"}`,
           oldValues: expectedVersion ? { section, version: expectedVersion } : null,
-          newValues: { section, version } });
+          newValues: { section, version, referenceVersionId: references.id } });
         const { rows, records } = await versionsWithData(db, employeeId, protection);
         return { status: expectedVersion ? 200 : 201, employee: employeeView(employee),
           record: publicRecord(rows[section], protection, employeeId), links: links(employeeId, employee.internal_code, rows), records };

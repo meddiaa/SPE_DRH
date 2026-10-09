@@ -15,7 +15,8 @@ function setup(role = "hr") {
     draft: {}, phase: "edit", error: "", step: 1 };
   let draws = 0;
   const controller = createCareerFormController({ state, draw: () => draws++, page: "career", fields, steps,
-    draftKey: "draft", phaseKey: "phase", errorKey: "error", stepKey: "step" });
+    draftKey: "draft", phaseKey: "phase", errorKey: "error", stepKey: "step",
+    now: () => new Date("2024-12-31T12:00:00.000Z") });
   return { state, controller, draws: () => draws };
 }
 const form = (values = {}) => ({ elements: Object.fromEntries(Object.entries(values).map(([key, value]) => [key, { value }])) });

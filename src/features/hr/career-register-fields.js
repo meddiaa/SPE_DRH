@@ -35,8 +35,8 @@ const columnName = number => {
 };
 
 const defineColumns = (firstColumn, headers, semantics) => Object.freeze(headers.map((sourceHeader, index) => {
-  const [key, property = key, customKey] = semantics[index];
-  const field = metadata.get(key);
+  const [key, property = key, customKey, fieldKey = key] = semantics[index];
+  const field = metadata.get(fieldKey);
   return Object.freeze({
     key,
     property: property || key,
@@ -46,7 +46,7 @@ const defineColumns = (firstColumn, headers, semantics) => Object.freeze(headers
     sourceCell: field?.sourceCell || null,
     sourceRange: field?.sourceRange || null,
     calculated: field?.calculated === true,
-    label: field?.label || customLabels[customKey]
+    label: key !== fieldKey && customLabels[customKey] ? customLabels[customKey] : field?.label || customLabels[customKey]
   });
 }));
 
@@ -73,8 +73,9 @@ const currentSemantics = [
 const currentHeaders = [" ","ID2","الاسم","اللقب","NOM","طبيعة علاقة العمل","الوضعية الإدارية","إبتداء من","رقم القرار أو المقرر","تاريخ  القرار أو المقرر","رقم تأشيرة المراقب المالي","تاريخ تأشيرة المراقب المالي","الرتبة  الحالية","إبتداء من (الرتبة)","رقم القرار أو المقرر (الرتبة)","تاريخ القرار أو المقرر (الرتبة)","رقم تأشيرة المراقب المالي (الرتبة)","تاريخ  تأشيرة المراقب المالي (الرتبة)","الصنف","الدرجة","إبتداء من(الدرجة)","الرقم الاستدلالي","المنصب العالي","إبتداء من (المنصب العالي)","رقم القرار أو المقرر (المنصب العالي)","تاريخ القرار أو المقرر (المنصب العالي)","رقم تأشيرة المراقب المالي (المنصب العالي)","تاريخ  تأشيرة المراقب المالي  (المنصب العالي)","المستوى","الزيادة الاستدلالية","الوظيفة العليا","إبتداء من (الوظيفة العليا)","رقم القرار أو المقرر (الوظيفة العليا)","تاريخ القرار أو المقرر  (الوظيفة العليا)","رقم تأشيرة م.ع.و.ع (الوظيفة العليا)","تاريخ تأشيرة م.ع.و.ع (الوظيفة العليا)","رقم تأشيرة المراقب المالي (الوظيفة العليا)","تاريخ  تأشيرة المراقب المالي (الوظيفة العليا)","الصنف في الوظيفة العليا","الاقدمية في الوظيفة العليا","الرقم الاستدلالي في الوظيفة العليا"];
 const initialSemantics = [
   ["sequence", "sequence", "sequence"], ["recordId", "recordId", "recordId"], ["firstNameAr"], ["familyNameAr"], ["employmentRelationship"],
-  ["employmentPosition", "employmentPosition", "employmentPosition"], ["administrativeStatus"], ["statusEffectiveDate"], ["statusDecisionNumber"], ["statusDecisionDate"],
-  ["statusFinancialVisaNumber"], ["statusFinancialVisaDate"], ["seniorFunction"], ["seniorFunctionStartDate"], ["seniorFunctionDecisionNumber"],
+  ["employmentPosition", "recruitmentGrade", "employmentPosition", "recruitmentGrade"], ["administrativeStatus"], ["statusEffectiveDate", "recruitmentStartDate"],
+  ["statusDecisionNumber", "recruitmentDecisionNumber"], ["statusDecisionDate", "recruitmentDecisionDate"],
+  ["statusFinancialVisaNumber", "recruitmentFinancialVisaNumber"], ["statusFinancialVisaDate", "recruitmentFinancialVisaDate"], ["seniorFunction"], ["seniorFunctionStartDate"], ["seniorFunctionDecisionNumber"],
   ["seniorFunctionDecisionDate"], ["seniorFunctionDgfpVisaNumber"], ["seniorFunctionDgfpVisaDate"], ["seniorFunctionFinancialVisaNumber"],
   ["seniorFunctionFinancialVisaDate"], ["category"], ["seniorFunctionSeniority"], ["seniorFunctionIndex"]
 ];

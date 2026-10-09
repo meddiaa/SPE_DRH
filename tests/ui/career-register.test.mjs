@@ -28,7 +28,12 @@ test("career register preserves each workbook table schema and maps calculated f
     assert.ok(mapping.columns.every(column => column.sourceHeader !== undefined && column.sourceColumn && column.label.fr && column.label.en && column.label.ar));
   }
   assert.deepEqual(careerRegisterDirectoryColumns.map(column => column.property), ["fullName", "employeeNumber"]);
-  assert.equal(careerRegisterColumns.careerInitialSituation[5].key, "employmentPosition");
+  assert.deepEqual(careerRegisterColumns.careerInitialSituation.slice(5, 12).map(column => column.property), [
+    "recruitmentGrade", "administrativeStatus", "recruitmentStartDate", "recruitmentDecisionNumber",
+    "recruitmentDecisionDate", "recruitmentFinancialVisaNumber", "recruitmentFinancialVisaDate"
+  ]);
+  assert.deepEqual(careerRegisterColumns.careerInitialSituation.slice(5, 12).map(column => column.sourceColumn), ["F", "G", "H", "I", "J", "K", "L"]);
+  assert.equal(careerRegisterColumns.careerInitialSituation[5].label.en, "Work position");
   assert.equal(careerRegisterColumns.careerInitialSituation[20].fieldKey, "category");
   assert.equal(careerRegisterColumns.careerInitialSituation[20].calculated, true);
   assert.equal(careerRegisterColumns.careerCurrentSituation[18].fieldKey, "gradeCategory");
@@ -67,6 +72,21 @@ test("career register handles denied access, loading, errors and empty filtered 
   assert.match(careerRegister(stateFor()), /Aucun agent à afficher/u);
   assert.match(careerRegister(stateFor({ careerSearch: "missing" })), /Aucun agent ne correspond aux filtres/u);
   assert.match(careerRegister(stateFor({ careerTotal: 3, careerPage: 2, careerPageSize: 2, careerEmployees: [{ id: 3 }] })), /data-action="career-page"/u);
+});
+
+test("initial recruitment register projects all seven saved workbook fields and leaves legacy status unassigned", () => {
+  const initial = careerRegisterColumns.careerInitialSituation.slice(5, 12);
+  const values = {
+    recruitmentGrade: "Synthetic grade", administrativeStatus: "Synthetic status", recruitmentStartDate: "2024-01-02",
+    recruitmentDecisionNumber: "DEC-0042", recruitmentDecisionDate: "2024-01-03",
+    recruitmentFinancialVisaNumber: "VISA-0043", recruitmentFinancialVisaDate: "2024-01-04"
+  };
+  const html = careerRegister(stateFor({ page: "careerInitialSituation", careerEmployees: [{ id: 7, ...values }], careerTotal: 1 }));
+  for (const column of initial) assert.ok(html.includes(values[column.property]), column.property);
+
+  const legacyHtml = careerRegister(stateFor({ page: "careerInitialSituation", careerEmployees: [{ id: 8, recruitmentGrade: "Synthetic grade" }], careerTotal: 1 }));
+  const statusCell = legacyHtml.match(/<td data-field="administrativeStatus"[^>]*>([\s\S]*?)<\/td>/u)?.[1];
+  assert.equal(statusCell, "—", "older records without an administrative status remain visibly unassigned");
 });
 
 test("authenticated registers use the workbook columns in their original order", () => {

@@ -8,7 +8,8 @@ function readValue(form, name) {
 
 // In-memory form preview only. This controller never persists drafts or calls a server.
 export function createCareerFormController({ state, draw, page, fields, steps, draftKey, phaseKey, errorKey,
-  fieldErrorsKey = `${errorKey}Fields`, stepKey, derive, resolveField = field => field, normalizeDraft = draft => draft }) {
+  fieldErrorsKey = `${errorKey}Fields`, stepKey, derive, resolveField = field => field, normalizeDraft = draft => draft,
+  now = () => new Date(), minDate = () => undefined }) {
   const editableFields = fields.filter(field => !field.readonly && !field.disabled);
   const fieldsByName = new Map(editableFields.map(field => [field.name, field]));
   const configuredSteps = steps.map(step => step.fields.filter(name => fieldsByName.has(name)));
@@ -36,11 +37,24 @@ export function createCareerFormController({ state, draw, page, fields, steps, d
     const missing = fieldsForStep.some(name => resolveField(fieldsByName.get(name), values).required && !values[name]);
     const invalidFields = fieldsForStep.filter(name => {
       const field = resolveField(fieldsByName.get(name), values);
-      return (!values[name] && field.required) || (values[name] && !isValidCareerField(field, values[name], values));
+      return (!values[name] && field.required) || (values[name] && !isValidCareerField(field, values[name], values,
+        { now: now(), minDate: minDate() }));
     });
     state[fieldErrorsKey] = Object.fromEntries(invalidFields.map(name => [name, "careerFormCheckField"]));
     state[errorKey] = missing ? "civilStatusRequired" : invalidFields.length ? "civilStatusInvalid" : "";
     return !state[errorKey];
+  }
+
+  function validate() {
+    if (!canUse()) return false;
+    const values = Object.fromEntries(editableFields.map(field => [field.name, String(state[draftKey]?.[field.name] ?? "")]));
+    const valid = setError(editableFields.map(field => field.name), values);
+    if (!valid) {
+      const invalidStep = configuredSteps.findIndex(names => names.some(name => Object.hasOwn(state[fieldErrorsKey], name)));
+      if (invalidStep >= 0) state[stepKey] = invalidStep + 1;
+      state[phaseKey] = "edit";
+    }
+    return valid;
   }
 
   function next(form) {
@@ -85,7 +99,8 @@ export function createCareerFormController({ state, draw, page, fields, steps, d
     if (!field || typeof value !== "string" || value.length > (field.maxLength ?? 120) + 1) return;
     if (resolveField(field, state[draftKey]).disabled) return;
     state[draftKey] = calculate({ ...(state[draftKey] ?? {}), [name]: value }, { name, previousValue: state[draftKey]?.[name] });
-    if (state[fieldErrorsKey]?.[name] && value && isValidCareerField(resolveField(field, state[draftKey]), value, state[draftKey])) {
+    if (state[fieldErrorsKey]?.[name] && value && isValidCareerField(resolveField(field, state[draftKey]), value, state[draftKey],
+      { now: now(), minDate: minDate() })) {
       delete state[fieldErrorsKey][name];
     }
     for (const errorName of Object.keys(state[fieldErrorsKey] ?? {})) {
@@ -148,5 +163,5 @@ export function createCareerFormController({ state, draw, page, fields, steps, d
     if (canUse()) state[draftKey] = calculate(state[draftKey] ?? {});
   }
 
-  return { updateField, next, review: next, back, edit, inspectStep, resetInspection, clear, refreshComputed };
+  return { updateField, next, review: next, validate, back, edit, inspectStep, resetInspection, clear, refreshComputed };
 }

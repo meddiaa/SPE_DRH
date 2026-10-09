@@ -7,7 +7,7 @@ export const careerSectionPages = new Set([
   "careerCivilStatus", "careerInitialSituation", "careerCurrentSituation"
 ]);
 
-export function createCivilStatusController({ state, draw }) {
+export function createCivilStatusController({ state, draw, now }) {
   return createCareerFormController({
     state,
     draw,
@@ -21,6 +21,7 @@ export function createCivilStatusController({ state, draw }) {
     stepKey: "civilStatusStep",
     derive: draft => deriveCareerForm(state, "careerCivilStatus", draft),
     resolveField: resolveCivilStatusField,
-    normalizeDraft: normalizeCivilStatusDraft
+    normalizeDraft: normalizeCivilStatusDraft,
+    now
   });
 }

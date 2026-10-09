@@ -15,7 +15,7 @@ function setup(step = 1, overrides = {}) {
   const state = { ...structuredClone(initialState), signedIn: true, role: "hr", page: "careerCivilStatus",
     careerSectionMode: "form", user: { permissions: ["employees.manage"] }, civilStatusStep: step,
     civilStatusDraft: validDraft(), ...overrides };
-  return { state, controller: createCivilStatusController({ state, draw() {} }) };
+  return { state, controller: createCivilStatusController({ state, draw() {}, now: () => new Date("2024-12-31T12:00:00.000Z") }) };
 }
 
 test("every Arabic and Latin name rejects wrong scripts, digits, controls and markup", () => {

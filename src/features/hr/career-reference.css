@@ -1,0 +1,92 @@
+.confirm-dialog.career-reference-dialog {
+  width: min(100%, 960px);
+  padding: 24px;
+}
+
+.career-reference-heading {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin: 0 0 18px;
+  padding-inline-end: 44px;
+}
+
+.career-reference-heading h2 { margin: 0 0 6px; }
+.career-reference-heading p { margin: 0; color: var(--muted); }
+.career-reference-heading .dialog-close { inset-block-start: -8px; inset-inline-end: -8px; }
+
+.career-reference-active,
+.career-reference-review {
+  margin: 0 0 20px;
+  padding: 16px;
+  background: var(--institutional-pale);
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--institutional-blue);
+  border-radius: var(--radius);
+}
+
+.career-reference-active h3,
+.career-reference-review h3 { margin: 0 0 12px; font-size: 17px; }
+.career-reference-active .detail-grid,
+.career-reference-review .detail-grid { margin: 0; }
+
+.career-reference-tables {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.career-reference-tables .button {
+  min-height: 42px;
+  white-space: normal;
+}
+
+.career-reference-dialog > #career-reference-form > .field { margin-block: 0 16px; }
+.career-reference-row-editor { margin-block: 12px 18px; }
+.career-reference-row-editor > .career-reference-values { grid-column: 1 / -1; }
+
+.career-reference-values {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(110px, 1fr));
+  gap: 10px 12px;
+  min-width: 0;
+  margin: 12px 0 18px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.career-reference-values legend { padding-inline: 6px; font-weight: 700; }
+.career-reference-values .field { min-width: 0; margin: 0; }
+.career-reference-values .field label { min-height: 2.8em; }
+
+.career-reference-header-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 14px;
+  margin: 12px 0 18px;
+  padding-inline-start: 24px;
+}
+
+.career-reference-header-list li { padding: 8px 10px; background: #f7f9fa; border-radius: 6px; }
+.career-reference-header-list li bdi { display: block; color: var(--muted); }
+.career-reference-review .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+@media (max-width: 760px) {
+  .confirm-dialog.career-reference-dialog { padding: 20px; }
+  .career-reference-values { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .career-reference-header-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 520px) {
+  .career-reference-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .career-reference-header-list,
+  .career-reference-review .detail-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 360px) {
+  .career-reference-values { grid-template-columns: 1fr; }
+}

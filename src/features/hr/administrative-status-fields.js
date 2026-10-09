@@ -297,6 +297,7 @@ const initialFields = [
   text("familyName", "Nom", "Family name", "اللقب", "F4", initialSheet, { required: false, readonly: true, disabled: true }),
   select("employmentRelationship", "Nature de la relation de travail", "Employment relationship", "طبيعة علاقة العمل", "B6", initialSheet, relationshipOptions),
   select("recruitmentGrade", "Grade actuel", "Current grade", "الرتبة الحالية", "B8", initialSheet, rankOptions),
+  select("administrativeStatus", "Situation administrative", "Administrative status", "الوضعية الإدارية", "G2", "bas_situ_adm_pre_recru", statusOptions),
   date("recruitmentStartDate", "Date de prise de fonction", "Start date", "ابتداء من", "F8", initialSheet),
   text("recruitmentDecisionNumber", "Numéro de la décision ou de l’arrêté", "Decision or order number", "رقم القرار أو المقرر", "B10", initialSheet),
   date("recruitmentDecisionDate", "Date de la décision ou de l’arrêté", "Decision or order date", "تاريخ القرار أو المقرر", "F10", initialSheet),
@@ -366,7 +367,7 @@ const forms = {
     fields: Object.freeze(initialFields),
     groups: Object.freeze([
       group("identity", "Identité", "Identity", "الهوية", ["internalCode", "firstName", "familyName"]),
-      group("employment", "Situation au recrutement", "Recruitment details", "الوضعية عند التوظيف", ["employmentRelationship", "recruitmentGrade", "recruitmentStartDate", "recruitmentDecisionNumber", "recruitmentDecisionDate", "recruitmentFinancialVisaNumber", "recruitmentFinancialVisaDate"]),
+      group("employment", "Situation au recrutement", "Recruitment details", "الوضعية عند التوظيف", ["employmentRelationship", "recruitmentGrade", "administrativeStatus", "recruitmentStartDate", "recruitmentDecisionNumber", "recruitmentDecisionDate", "recruitmentFinancialVisaNumber", "recruitmentFinancialVisaDate"]),
       group("senior-function", "Fonction supérieure", "Senior function", "الوظيفة العليا", ["seniorFunction", "seniorFunctionStartDate", "seniorFunctionDecisionNumber", "seniorFunctionDecisionDate", "seniorFunctionDgfpVisaNumber", "seniorFunctionDgfpVisaDate", "seniorFunctionFinancialVisaNumber", "seniorFunctionFinancialVisaDate", "category", "seniorFunctionSeniority", "seniorFunctionIndex"])
     ])
   }),

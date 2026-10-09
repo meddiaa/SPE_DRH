@@ -5,6 +5,7 @@ import { careerRegisterColumns } from "./career-register-fields.js";
 import { civilStatusFields } from "./civil-status-fields.js";
 import { administrativeStatusForms } from "./administrative-status-fields.js";
 import { resolveCivilStatusField } from "./civil-status-rules.js";
+import { careerFilters } from "./career-filter-views.js";
 
 const copy = {
   fr: {
@@ -95,17 +96,6 @@ function results(state, section) {
   return `<p class="filter-count" role="status">${h(range)}</p>${directoryTable(state, section, employees)}<div class="pagination" aria-label="${h(t(state.lang, "employeePagination"))}">${previous}<span>${h(text(state, "page"))} ${page}</span>${next}</div>`;
 }
 
-function filters(state) {
-  return `<form class="filters" id="career-search-form">
-    <div class="field field--search"><label for="career-search">${h(text(state, "searchLabel"))}</label><input class="filter-input" id="career-search" type="search" maxlength="100" value="${h(state.careerSearch || "")}" placeholder="${h(t(state.lang, "employeeSearchHint"))}"></div>
-    <div class="field"><label for="career-name-filter">${h(text(state, "name"))}</label><input class="filter-input" id="career-name-filter" type="search" maxlength="100" value="${h(state.careerNameFilter || "")}"></div>
-    <div class="field"><label for="career-code-filter">${h(text(state, "code"))}</label><input class="filter-input" id="career-code-filter" type="search" maxlength="64" value="${h(state.careerCodeFilter || "")}"></div>
-    <div class="field"><label for="career-status-filter">${h(text(state, "status"))}</label><select id="career-status-filter"><option value="">${h(text(state, "allStatuses"))}</option>${["ACTIVE", "SUSPENDED", "ON_LEAVE", "RETIRED", "TERMINATED"].map(status => `<option value="${status}" ${state.careerStatusFilter === status ? "selected" : ""}>${h(t(state.lang, `employmentStatus_${status}`))}</option>`).join("")}</select></div>
-    <button class="button button--secondary" type="submit">${h(text(state, "search"))}</button>
-    <button class="button button--secondary" type="button" data-action="career-reset-filters">${state.lang === "ar" ? "مسح المرشحات" : state.lang === "en" ? "Clear filters" : "Effacer les filtres"}</button>
-  </form>`;
-}
-
 export function careerRegister(state) {
   const section = state.page;
   if (!sections.has(section) || !state.signedIn || state.role !== "hr" || !hasPermission(state, "employees.manage")) {
@@ -114,5 +104,7 @@ export function careerRegister(state) {
   const title = h(t(state.lang, section));
   const add = button(h(text(state, "add")), "career-new-record", "primary", `data-section="${h(section)}"`);
   const saved = state.careerRecordSaved ? `<p class="notice" role="status">${h(state.lang === "ar" ? "تم حفظ السجل." : state.lang === "en" ? "The record was saved." : "Le dossier a été enregistré.")}</p>` : "";
-  return `${pageHeading(title, h(text(state, "intro")), add)}${card(`${saved}<p class="help-text">${h(text(state, state.presentationMode ? "source" : "storedSource"))}</p>${filters(state)}<div id="career-results">${results(state, section)}</div>`)}`;
+  const references = !state.presentationMode && hasPermission(state, "employees.manage")
+    ? button(h(state.lang === "ar" ? "الجداول المرجعية" : state.lang === "en" ? "Reference tables" : "Référentiels"), "career-reference-open", "secondary") : "";
+  return `${pageHeading(title, h(text(state, "intro")), `<div class="button-row">${references}${add}</div>`)}${card(`${saved}<p class="help-text">${h(text(state, state.presentationMode ? "source" : "storedSource"))}</p>${careerFilters(state)}<div id="career-results">${results(state, section)}</div>`)}`;
 }

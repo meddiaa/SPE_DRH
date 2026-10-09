@@ -2,7 +2,7 @@ import { rolePages } from "../../app/state.js";
 import { getSession, login, logout } from "./api.js";
 import { restorePageLocation, pageLocation } from "../../app/location.js";
 
-export function createAuthController({ state, draw, go, flash, onAdminSession, onSession }) {
+export function createAuthController({ state, draw, go, flash, onAdminSession, onSession, onClearSession }) {
   function clearEmployeeLeaveState() {
     state.employeeLeaveFlowVersion += 1;
     state.employeeLeaveCatalog = [];
@@ -84,6 +84,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
   }
 
   function clearSession() {
+    onClearSession?.();
     state.authEpoch += 1;
     state.registrationLoadVersion += 1;
     state.signedIn = false;

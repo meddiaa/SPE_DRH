@@ -38,18 +38,19 @@ export function sendText(response, status, body, extraHeaders = {}) {
   response.end(body);
 }
 
-export async function readJsonBody(request) {
+export async function readJsonBody(request, maxBytes = MAX_JSON_BYTES) {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 64 * 1024) throw new TypeError("Invalid JSON body limit");
   const contentType = (request.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
   if (contentType !== "application/json") return { error: 415 };
 
   const declaredLength = Number(request.headers["content-length"] || 0);
-  if (declaredLength > MAX_JSON_BYTES) return { error: 413 };
+  if (declaredLength > maxBytes) return { error: 413 };
 
   const chunks = [];
   let totalBytes = 0;
   for await (const chunk of request) {
     totalBytes += chunk.length;
-    if (totalBytes > MAX_JSON_BYTES) return { error: 413 };
+    if (totalBytes > maxBytes) return { error: 413 };
     chunks.push(chunk);
   }
 

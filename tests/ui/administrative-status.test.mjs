@@ -13,10 +13,10 @@ test("administrative status metadata maps both workbook forms and retains source
   const initial = administrativeStatusForms.careerInitialSituation;
   const current = administrativeStatusForms.careerCurrentSituation;
   const byCell = form => Object.fromEntries(form.fields.map(field => [field.sourceCell, field]));
-  assert.equal(initial.fields.length, 21);
+  assert.equal(initial.fields.length, 22);
   assert.equal(current.fields.length, 39);
   assert.deepEqual(initial.fields.map(field => field.sourceCell), [
-    "B2", "B4", "F4", "B6", "B8", "F8", "B10", "F10", "B12", "F12", "B14", "F14",
+    "B2", "B4", "F4", "B6", "B8", "G2", "F8", "B10", "F10", "B12", "F12", "B14", "F14",
     "B16", "F16", "B18", "F18", "B20", "F20", "B22", "B24", "F24"
   ]);
   assert.deepEqual(current.fields.map(field => field.sourceCell), [
@@ -84,6 +84,19 @@ test("initial recruitment form renders the active group with a review-only flow"
   assert.match(html, /id="administrative-status-internalCode"[^>]*disabled/u);
   for (const field of form.fields.filter(field => !form.groups[0].fields.includes(field.name))) assert.doesNotMatch(html, new RegExp(`name="${field.name}"`, "u"));
   assert.doesNotMatch(html, /data-action="administrative-status-save"|data-action="administrative-status-delete"/u);
+});
+
+test("initial recruitment requires the translated administrative status choice in the recruitment group", () => {
+  const form = administrativeStatusForms.careerInitialSituation;
+  const status = form.fields.find(field => field.name === "administrativeStatus");
+  assert.ok(status);
+  assert.equal(status.type, "select");
+  assert.equal(status.required, true);
+  assert.equal(status.options, administrativeStatusForms.careerCurrentSituation.fields.find(field => field.name === "administrativeStatus").options);
+  assert.ok(form.groups.find(group => group.id === "employment").fields.includes("administrativeStatus"));
+  const html = administrativeStatus(stateFor("careerInitialSituation", { lang: "en", careerAdministrativeStep: 2 }));
+  assert.match(html, /name="administrativeStatus"[^>]*required/u);
+  for (const option of status.options) assert.ok(html.includes(option.value));
 });
 
 test("current administrative status form renders workbook dropdowns and number/date inputs", () => {

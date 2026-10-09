@@ -2,9 +2,26 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { updateCareerFilter, resetCareerFilters } from "../../src/features/hr/career-registry-filters.js";
 import { presentationPersonnel, loadPresentationPersonnel } from "../../src/presentation/career-registry.js";
+import { careerFilters } from "../../src/features/hr/career-filter-views.js";
 
 const hr = () => ({ signedIn: true, role: "hr", page: "careers", user: { permissions: ["employees.manage"] },
   presentationMode: true, careerSearch: "", careerNameFilter: "", careerCodeFilter: "", careerStatusFilter: "" });
+
+test("shared career filters escape values, retain status selection and label both actions in every language", () => {
+  const actions = { fr: ["Appliquer les filtres", "Réinitialiser les filtres"], en: ["Apply filters", "Reset filters"], ar: ["تطبيق المرشحات", "إعادة ضبط المرشحات"] };
+  for (const lang of ["fr", "en", "ar"]) {
+    const html = careerFilters({ ...hr(), lang, careerSearch: '\"><script>alert(1)</script>', careerNameFilter: "O'Example", careerCodeFilter: "000123", careerStatusFilter: "ON_LEAVE" });
+    assert.doesNotMatch(html, /<script>/u);
+    assert.match(html, /&lt;script&gt;/u);
+    assert.match(html, /O&#39;Example/u);
+    assert.match(html, /value="ON_LEAVE" selected/u);
+    assert.match(html, /id="career-code-filter" type="search" dir="ltr" maxlength="64" value="000123"/u);
+    assert.equal((html.match(/<label for="career-/gu) || []).length, 4);
+    assert.equal((html.match(/<button /gu) || []).length, 2);
+    for (const label of actions[lang]) assert.ok(html.includes(label));
+    assert.match(html, /type="button" data-action="career-reset-filters"/u);
+  }
+});
 
 test("registry filters accept only known bounded controls from authorized HR", () => {
   const state = hr();

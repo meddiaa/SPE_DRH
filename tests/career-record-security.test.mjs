@@ -95,3 +95,20 @@ test("administrative validation derives names and internal code from the linked 
   assert.deepEqual(validateCareerRecord("initial", { ...submitted, surprise: "x" },
     { employeeId: 19, internalCode: "000001900123", civilData }).fields, ["data"]);
 });
+
+test("server rejects future administrative dates and dates before the linked employee's birth", () => {
+  const now = new Date("2026-10-08T10:00:00Z");
+  for (const [section, page] of [["initial", "careerInitialSituation"], ["current", "careerCurrentSituation"]]) {
+    const fields = administrativeStatusForms[page].fields;
+    const submitted = validData(fields);
+    const context = { employeeId: 19, internalCode: "000001750123", now,
+      civilData: { firstNameLatin: "Amine", familyNameLatin: "Bensaid", birthDate: "1975-01-01" } };
+    for (const field of fields.filter(field => field.type === "date" && !field.readonly)) {
+      for (const value of ["2026-10-09", "1974-12-31", "2025-02-29"]) {
+        const result = validateCareerRecord(section, { ...submitted, [field.name]: value }, context);
+        assert.equal(result.data, null);
+        assert.ok(result.fields.includes(field.name), `${section}/${field.name} rejects ${value}`);
+      }
+    }
+  }
+});

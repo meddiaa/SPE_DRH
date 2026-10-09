@@ -18,6 +18,13 @@ function emptyDraft(page) {
   return Object.fromEntries(fields.map(field => [field.name, ""]));
 }
 
+function referenceContext(body, record) {
+  const snapshots = body.references?.snapshots;
+  const snapshot = record?.referenceVersionId && Array.isArray(snapshots)
+    ? snapshots.find(item => item.id === record.referenceVersionId) : body.references?.active;
+  return { references: snapshot?.data ?? null, referenceVersionId: snapshot?.id ?? null };
+}
+
 export function createCareerRecordController({ state, civilStatus, administrativeStatus, draw }) {
   let listVersion = 0;
   let detailVersion = 0;
@@ -168,7 +175,9 @@ export function createCareerRecordController({ state, civilStatus, administrativ
       state.careerAdministrativePhase = "edit";
       state.careerAdministrativeStep = 1;
       state.careerWorkbookContext = { employeeId: result.body.employee?.id ?? employeeId,
-        internalCode: draft.internalCode, firstName: draft.firstName, familyName: draft.familyName };
+        internalCode: draft.internalCode, firstName: draft.firstName, familyName: draft.familyName,
+        dateOfBirth: civilData.birthDate,
+        ...referenceContext(result.body, record) };
       currentForm().refreshComputed();
     } catch {
       if (version === detailVersion && epoch === state.authEpoch && state.page === pageAtStart && allowed(state)) state.careerRecordError = "careerRecordUnavailable";
@@ -239,6 +248,7 @@ export function createCareerRecordController({ state, civilStatus, administrativ
   function requestSave() {
     if (!allowed(state) || state.careerRecordBusy || state.careerInspectionMode || state.careerRecordError === "careerRecordRefresh" || state[phaseKey()] !== "review") return;
     if (state.careerRecordMode === "choose-employee") return;
+    if (currentForm().validate && !currentForm().validate()) { draw(true); return; }
     state.careerRecordConfirm = true;
     state.careerRecordError = "";
     draw();
@@ -246,6 +256,7 @@ export function createCareerRecordController({ state, civilStatus, administrativ
 
   async function confirmSave() {
     if (!allowed(state) || state.careerRecordBusy || !state.careerRecordConfirm || state.careerInspectionMode) return;
+    if (currentForm().validate && !currentForm().validate()) { state.careerRecordConfirm = false; draw(true); return; }
     const page = state.page;
     const employeeId = state.careerSelectedEmployeeId;
     const epoch = state.authEpoch;

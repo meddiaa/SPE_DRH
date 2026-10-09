@@ -1,3 +1,5 @@
+@import url("src/features/hr/career-reference.css");
+
 @font-face {
   font-family: "Noto Sans Arabic";
   src: url("assets/fonts/NotoSansArabic-Regular.ttf") format("truetype");
@@ -405,6 +407,26 @@ tbody tr:hover { background: #fbfcfd; }
 .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 15px; }
 .filters .field { min-width: 180px; flex: 1 1 180px; margin: 0; }
 .filters .field--search { flex: 2 1 260px; }
+.career-filters { margin-block: 20px; }
+.career-filters__panel { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 16px; margin: 0; padding: 16px 18px 18px; background: #f7f9fc; border: 1px solid var(--border); border-radius: var(--radius); }
+.career-filters__panel legend { padding-inline: 8px; color: var(--institutional-blue-hover); font-size: 16px; font-weight: 700; }
+.career-filters__fields { min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.career-filters .field { margin: 0; }
+.career-filters .field label { line-height: 1.5; }
+.career-filters .filter-input { height: 46px; min-height: 46px; font-size: 15px; }
+.career-filters__actions { display: flex; align-items: center; gap: 10px; padding-inline-start: 16px; border-inline-start: 1px solid var(--border); }
+.career-filters__actions .button { height: 46px; min-height: 46px; padding-block: 8px; white-space: nowrap; }
+@media (max-width: 1100px) {
+  .career-filters__panel { grid-template-columns: minmax(0, 1fr); }
+  .career-filters__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .career-filters__actions { flex-wrap: wrap; justify-content: flex-end; padding-inline-start: 0; padding-block-start: 16px; border-inline-start: 0; border-block-start: 1px solid var(--border); }
+}
+@media (max-width: 640px) {
+  .career-filters__panel { padding: 12px; }
+  .career-filters__fields { grid-template-columns: minmax(0, 1fr); }
+  .career-filters__actions { flex-direction: column; align-items: stretch; }
+  .career-filters__actions .button { width: 100%; }
+}
 .pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin-top: 18px; }
 .filter-input { min-height: 42px; }
 .filter-count { margin: 0 0 9px; color: var(--muted); font-size: 13px; }

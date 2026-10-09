@@ -12,6 +12,7 @@ import { createLeaveRequestFeature } from "./features/leave-requests.mjs";
 import { createPersonnelFeature } from "./features/personnel.mjs";
 import { createCareerFeature } from "./features/careers.mjs";
 import { createCareerRecordsFeature } from "./features/career-records.mjs";
+import { createCareerReferencesFeature } from "./features/career-references.mjs";
 import { createPersonnelProtection } from "./lib/personnel-protection.mjs";
 import { openDatabase } from "./db/mysql.mjs";
 import { assertMigrated } from "./db/migrate.mjs";
@@ -63,6 +64,7 @@ export async function createPortalServer({
     catch { protection = null; }
   }
   const careerRecords = createCareerRecordsFeature(auth, db, protection);
+  const careerReferences = createCareerReferencesFeature(auth, db);
   const handleAccess = createAccessHandler(auth);
   const serveStatic = createStaticHandler(root, auth.getSession);
 
@@ -88,6 +90,7 @@ export async function createPortalServer({
     if (await documents.handle(request, response, url.pathname)) return;
     if (await leaveRequests.handle(request, response, url.pathname)) return;
     if (await careerRecords.handle(request, response, url.pathname)) return;
+    if (await careerReferences.handle(request, response, url.pathname)) return;
     if (await personnel.handle(request, response, url.pathname)) return;
     if (await careers.handle(request, response, url.pathname)) return;
     if (await handleAccess(request, response, url.pathname)) return;

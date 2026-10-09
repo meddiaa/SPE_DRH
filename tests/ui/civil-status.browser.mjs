@@ -44,7 +44,7 @@ try {
     const message = JSON.parse(event.data);
     progress(message.method || `CDP reply ${message.id}`);
     if (message.method === "Runtime.exceptionThrown") exceptions.push(message.params.exceptionDetails.text);
-    if (message.method === "Network.requestWillBeSent" && /\/api\//u.test(message.params.request.url)) apiCalls.push(message.params.request.url);
+    if (message.method === "Network.requestWillBeSent" && new URL(message.params.request.url).pathname.startsWith("/api/")) apiCalls.push(message.params.request.url);
     const waiting = pending.get(message.id);
     if (waiting) {
       pending.delete(message.id);
@@ -123,9 +123,28 @@ try {
   for (const lang of ["fr", "en", "ar"]) {
     await click(`[data-action="language"][data-lang="${lang}"]`);
     await evaluate('document.fonts.ready.then(() => true)');
-    for (const width of [1366, 390, 320]) {
+    for (const width of [1366, 1024, 768, 390, 320]) {
       await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: width < 640 });
       assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `${lang} career register must fit ${width}px`);
+      const fields = await evaluate(`Array.from(document.querySelectorAll('#career-search-form .filter-input')).map(field => {
+        const rect = field.getBoundingClientRect(); return { height: rect.height, width: rect.width };
+      })`);
+      assert.equal(fields.length, 4);
+      assert.equal(fields.every(field => field.height === 46 && Math.abs(field.width - fields[0].width) < 1), true,
+        `${lang}/${width}px filter inputs and dropdown must have consistent dimensions`);
+      assert.equal(await evaluate('getComputedStyle(document.querySelector(".career-filters__fields")).gridTemplateColumns.split(" ").length'), width <= 640 ? 1 : width <= 1100 ? 2 : 4);
+      if (width > 1100) {
+        const controlRects = await evaluate(`{
+          const controls = Array.from(document.querySelectorAll('#career-search-form .filter-input, .career-filters__actions button'));
+          controls.map(control => { const rect = control.getBoundingClientRect(); return { top: rect.top, height: rect.height }; });
+        }`);
+        assert.equal(controlRects.every(rect => Math.abs(rect.top - controlRects[0].top) < 1 && rect.height === 46), true,
+          `${lang} desktop filter fields and both buttons align in one row: ${JSON.stringify(controlRects)}`);
+      }
+      assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.career-filters__actions button')).map(button =>
+        [getComputedStyle(button).backgroundColor, !!button.querySelector('svg'), button.type])`),
+        [["rgb(11, 112, 217)", true, "submit"], ["rgb(255, 255, 255)", true, "button"]],
+        "Apply and reset are distinguished by color, icons and explicit button behavior");
       assert.equal(await evaluate('getComputedStyle(document.querySelector(".career-register-action")).position'), width < 640 ? "static" : "sticky");
       const identifiers = await evaluate(`Array.from(document.querySelectorAll("#career-results tbody tr:first-child td"))
         .filter(cell => cell.textContent.includes("000000000012345678") || cell.textContent.includes("04000000000001"))
@@ -150,6 +169,13 @@ try {
       }`), ["rgb(23, 106, 52)", "rgb(239, 248, 241)"], "Open buttons use the shared green record style");
     }
   }
+  await evaluate(`const field = document.querySelector('#career-name-filter'); field.value = 'Nadia';
+    field.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#career-search-form').requestSubmit();`);
+  assert.equal(await evaluate('document.querySelectorAll("#career-results tbody tr").length'), 1, "Apply filters narrows the list");
+  await click('[data-action="career-reset-filters"]');
+  assert.equal(await evaluate('document.querySelectorAll("#career-results tbody tr").length'), 3, "Reset filters restores the list");
+  assert.equal(await evaluate('Array.from(document.querySelectorAll("#career-search-form .filter-input")).every(field => field.value === "")'), true,
+    "Reset clears all inputs and the dropdown");
   await send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
   await click('[data-action="language"][data-lang="ar"]');
   const registerScreenshot = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
@@ -343,7 +369,7 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
   assert.equal(await evaluate('!!document.querySelector("#career-search-form")'), true, "HR opens the career registry first");
   const administrativeCases = [
-    { page: "careerInitialSituation", steps: 3, firstRequired: 0, totalFields: 21 },
+    { page: "careerInitialSituation", steps: 3, firstRequired: 0, totalFields: 22 },
     { page: "careerCurrentSituation", steps: 5, firstRequired: 0, totalFields: 39 }
   ];
   for (const [caseIndex, formCase] of administrativeCases.entries()) {

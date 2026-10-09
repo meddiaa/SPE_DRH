@@ -6,6 +6,7 @@ import { employeeDashboard, requestForm, myRequests, myDocuments, profile, emplo
 import { hrDashboard, queue, payroll } from "./features/hr/views.js";
 import { careers } from "./features/hr/career-views.js";
 import { careerRegister } from "./features/hr/career-register-views.js";
+import { careerReferenceDialog } from "./features/hr/career-reference-management.js";
 import { careerSectionPages } from "./features/hr/civil-status-controller.js";
 import { civilStatus } from "./features/hr/civil-status-views.js";
 import { administrativeStatus } from "./features/hr/administrative-status-views.js";
@@ -78,6 +79,7 @@ export function render(s) {
     ${s.presentationMode ? `<div class="presentation-banner" role="note">${t(s.lang, "presentationNotice")}</div>` : ""}
     <div class="${s.signedIn ? "workspace-layout" : "guest-layout"}">${navigation(s)}<main class="main-shell ${s.loading || (!s.signedIn && ["login", "register", "registrationSubmitted"].includes(s.page)) ? "main-shell--login" : ""}" id="main" tabindex="-1">${returnButton}${content(s)}</main></div>
     <footer class="footer"><div class="footer-inner"><span>© 2026 ${t(s.lang, "ministry")} · ${t(s.lang, "footerDemo")}</span><div class="footer-links"><button type="button" class="text-button" data-action="help">${t(s.lang, "help")}</button><span>${t(s.lang, "privacy")}</span><span>${t(s.lang, "accessibility")}</span><a href="https://www.oilmines.gov.dz/" target="_blank" rel="noopener noreferrer">${t(s.lang, "publicSite")}</a></div></div></footer>
+    ${careerReferenceDialog(s)}
     ${s.toast ? `<div class="toast" role="status">${t(s.lang, s.toast)}</div>` : ""}
   </div>`;
 }

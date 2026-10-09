@@ -2,6 +2,7 @@ import { t } from "../../shared/i18n.js";
 import { h, pageHeading, card, detailGrid, button, format, dialogCloseButton } from "../../ui/components.js";
 import { hasPermission } from "../../app/access.js";
 import { canUseCareer } from "./career-section-controller.js";
+import { careerFilters } from "./career-filter-views.js";
 
 const careerText = (s, value) => {
   if (typeof value === "string") return value;
@@ -147,11 +148,5 @@ export function careers(s) {
   const heading = pageHeading(t(s.lang, "careerTitle"), t(s.lang, "careerLiveIntro"), button(t(s.lang, "reload"), "reload-careers", "secondary"));
   if (s.careerLoading) return heading + card(`<p role="status">${t(s.lang, "careerListLoading")}</p>`);
   if (s.careerError) return heading + card(`<p class="form-error" role="alert">${t(s.lang, s.careerError)}</p>${button(t(s.lang, "retry"), "reload-careers", "secondary")}`);
-  return heading + card(`<p class="help-text">${h(registryCopy(s, "registrySource"))}</p><form class="filters" id="career-search-form">
-    <div class="field field--search"><label for="career-search">${t(s.lang, "careerSearchLabel")}</label><input class="filter-input" id="career-search" type="search" maxlength="100" value="${h(s.careerSearch || "")}" placeholder="${h(t(s.lang, "careerSearchPlaceholder"))}"></div>
-    <div class="field"><label for="career-name-filter">${h(registryCopy(s, "nameFilter"))}</label><input class="filter-input" id="career-name-filter" type="search" maxlength="100" value="${h(s.careerNameFilter || "")}"></div>
-    <div class="field"><label for="career-code-filter">${h(registryCopy(s, "internalCode"))}</label><input class="filter-input" id="career-code-filter" type="search" maxlength="64" value="${h(s.careerCodeFilter || "")}"></div>
-    <div class="field"><label for="career-status-filter">${h(registryCopy(s, "statusFilter"))}</label><select id="career-status-filter"><option value="">${h(registryCopy(s, "allStatuses"))}</option>${["ACTIVE", "SUSPENDED", "ON_LEAVE", "RETIRED", "TERMINATED"].map(status => `<option value="${status}" ${s.careerStatusFilter === status ? "selected" : ""}>${h(statusName(s, status))}</option>`).join("")}</select></div>
-    <button class="button button--secondary" type="submit">${t(s.lang, "search")}</button><button class="button button--secondary" type="button" data-action="career-reset-filters">${s.lang === "ar" ? "مسح المرشحات" : s.lang === "en" ? "Clear filters" : "Effacer les filtres"}</button>
-  </form><div id="career-results">${results(s)}</div>`);
+  return heading + card(`<p class="help-text">${h(registryCopy(s, "registrySource"))}</p>${careerFilters(s, "careerSearchPlaceholder")}<div id="career-results">${results(s)}</div>`);
 }

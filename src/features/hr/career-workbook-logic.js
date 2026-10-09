@@ -8,6 +8,11 @@ import {
 } from "./career-workbook-data.js";
 import { isValidNin } from "./career-field-validation.js";
 
+// Workbook references are the isolated presentation baseline. Authenticated
+// saves explicitly supply the immutable database snapshot for that dossier.
+export const workbookCareerReferences = Object.freeze({ gradeIndexTable, seniorityHeaders,
+  seniorityIndexTable, seniorPositionAllowanceTable, rankCategoryTable, seniorFunctionCategoryTable });
+
 const pageAliases = Object.freeze({
   civilStatus: "civilStatus",
   careerCivilStatus: "civilStatus",
@@ -53,17 +58,17 @@ export function normalizeWorkbookOption(value) {
   return String(value).replace(/\u0640/gu, "").replace(/\s+/gu, " ").trim();
 }
 
-export function calculateExactSeniorFunctionCategory(value) {
+export function calculateExactSeniorFunctionCategory(value, references = workbookCareerReferences) {
   const canonical = normalizeWorkbookOption(value);
-  return seniorFunctionCategoryTable.find(row => normalizeWorkbookOption(row.function) === canonical)?.category;
+  return references.seniorFunctionCategoryTable.find(row => normalizeWorkbookOption(row.function) === canonical)?.category;
 }
 
-export function calculateGradeIndex(category, step) {
-  return lookupGradeIndex(category, step).value;
+export function calculateGradeIndex(category, step, references = workbookCareerReferences) {
+  return lookupGradeIndex(category, step, references).value;
 }
 
-export function calculateSeniorityIndex(category, seniority) {
-  return lookupSeniorityIndex(category, seniority).value;
+export function calculateSeniorityIndex(category, seniority, references = workbookCareerReferences) {
+  return lookupSeniorityIndex(category, seniority, references).value;
 }
 
 function getVerifiedInternalCode(context) {
@@ -78,36 +83,36 @@ function addMissingError(errors, field, value) {
   if (!hasValue(value)) errors[field] = "MISSING_INPUT";
 }
 
-function lookupGradeCategory(grade) {
+function lookupGradeCategory(grade, references) {
   const canonical = normalizeWorkbookOption(grade);
-  const row = rankCategoryTable.find(item => normalizeWorkbookOption(item.rank) === canonical);
+  const row = references.rankCategoryTable.find(item => normalizeWorkbookOption(item.rank) === canonical);
   return row ? { value: row.category } : { value: 1, error: "REFERENCE_NOT_FOUND" };
 }
 
-function lookupGradeIndex(categoryValue, stepValue) {
+function lookupGradeIndex(categoryValue, stepValue, references) {
   const step = String(stepValue ?? "");
   const category = numberValue(categoryValue);
-  const tableRow = gradeIndexTable.find(row => row.category === (category ?? String(categoryValue).trim()));
+  const tableRow = references.gradeIndexTable.find(row => row.category === (category ?? String(categoryValue).trim()));
   const headerIndex = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"].indexOf(step);
   if (!tableRow || headerIndex < 0) return { error: "REFERENCE_NOT_FOUND" };
   return { value: tableRow.minimumIndex + tableRow.steps[headerIndex] };
 }
 
-function lookupAllowance(levelValue) {
+function lookupAllowance(levelValue, references) {
   const level = numberValue(levelValue);
   if (level === undefined) return { value: 1, error: "REFERENCE_NOT_FOUND" };
-  const row = seniorPositionAllowanceTable.find(item => item.level === level);
+  const row = references.seniorPositionAllowanceTable.find(item => item.level === level);
   return row ? { value: row.allowance } : { value: 1, error: "REFERENCE_NOT_FOUND" };
 }
 
-function lookupSeniorityIndex(categoryValue, seniorityValue) {
+function lookupSeniorityIndex(categoryValue, seniorityValue, references) {
   if (!hasValue(categoryValue) || !hasValue(seniorityValue)) return { error: "MISSING_INPUT" };
   // AD/AE spells ه with tatweel; Tableau7 also spells ج/2 as ج2.
   // Keep source data intact and reconcile only these verified spelling differences.
   const categoryKey = value => normalizeWorkbookOption(value).replace(/^ج2$/u, "ج/2");
   const category = categoryKey(categoryValue);
-  const row = seniorityIndexTable.find(item => categoryKey(item.category) === category);
-  const column = seniorityHeaders.indexOf(String(seniorityValue));
+  const row = references.seniorityIndexTable.find(item => categoryKey(item.category) === category);
+  const column = references.seniorityHeaders.indexOf(String(seniorityValue));
   if (!row || column < 0) return { error: "REFERENCE_NOT_FOUND" };
   return { value: row.values[column] };
 }
@@ -139,17 +144,24 @@ export function calculateCareerFields(page, draft = {}, context = {}) {
   const internalCode = getVerifiedInternalCode(context);
   values.internalCode = internalCode;
   if (!internalCode) errors.internalCode = "INTERNAL_CODE_PENDING";
+  const references = Object.hasOwn(context, "references") ? context.references : workbookCareerReferences;
+  if (!references || Object.keys(workbookCareerReferences).some(key => !Array.isArray(references[key]))) {
+    for (const field of kind === "current" ? ["gradeCategory", "gradeIndex", "indexAllowance", "seniorFunctionCategory", "seniorFunctionIndex"] : ["category", "seniorFunctionIndex"]) {
+      errors[field] = "REFERENCE_UNAVAILABLE";
+    }
+    return { values, errors };
+  }
 
   if (kind === "current") {
     if (!hasValue(draft.currentGrade)) addMissingError(errors, "gradeCategory", draft.currentGrade);
-    else setLookupResult(values, errors, "gradeCategory", lookupGradeCategory(draft.currentGrade));
+    else setLookupResult(values, errors, "gradeCategory", lookupGradeCategory(draft.currentGrade, references));
 
     if (!hasValue(draft.gradeStep)) errors.gradeIndex = "MISSING_INPUT";
-    else if (values.gradeCategory !== undefined) setLookupResult(values, errors, "gradeIndex", lookupGradeIndex(values.gradeCategory, draft.gradeStep));
+    else if (values.gradeCategory !== undefined) setLookupResult(values, errors, "gradeIndex", lookupGradeIndex(values.gradeCategory, draft.gradeStep, references));
     else if (!errors.gradeIndex) errors.gradeIndex = hasValue(draft.currentGrade) ? "REFERENCE_NOT_FOUND" : "MISSING_INPUT";
 
     if (!hasValue(draft.seniorPositionLevel)) addMissingError(errors, "indexAllowance", draft.seniorPositionLevel);
-    else setLookupResult(values, errors, "indexAllowance", lookupAllowance(draft.seniorPositionLevel));
+    else setLookupResult(values, errors, "indexAllowance", lookupAllowance(draft.seniorPositionLevel, references));
   }
 
   const categoryField = kind === "current" ? "seniorFunctionCategory" : "category";
@@ -157,13 +169,13 @@ export function calculateCareerFields(page, draft = {}, context = {}) {
   else {
     // Correct the workbook's approximate LOOKUP on an unsorted function list.
     // An exact match preserves the category assigned to this function in AD/AE.
-    const category = calculateExactSeniorFunctionCategory(draft.seniorFunction);
+    const category = calculateExactSeniorFunctionCategory(draft.seniorFunction, references);
     setLookupResult(values, errors, categoryField, category !== undefined
       ? { value: category }
       : { error: "REFERENCE_NOT_FOUND" });
   }
   if (!hasValue(draft.seniorFunction) || !hasValue(draft.seniorFunctionSeniority)) errors.seniorFunctionIndex = "MISSING_INPUT";
   else if (values[categoryField] === undefined) errors.seniorFunctionIndex = "REFERENCE_NOT_FOUND";
-  else setLookupResult(values, errors, "seniorFunctionIndex", lookupSeniorityIndex(values[categoryField], draft.seniorFunctionSeniority));
+  else setLookupResult(values, errors, "seniorFunctionIndex", lookupSeniorityIndex(values[categoryField], draft.seniorFunctionSeniority, references));
   return { values, errors };
 }

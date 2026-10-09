@@ -3,6 +3,7 @@ import { administrativeStatusForms } from "../../src/features/hr/administrative-
 import { isValidCareerField } from "../../src/features/hr/career-field-validation.js";
 import { calculateCareerFields } from "../../src/features/hr/career-workbook-logic.js";
 import { resolveCivilStatusField, isSingleMaritalStatus } from "../../src/features/hr/civil-status-rules.js";
+import { resolveCareerReferenceField } from "../../src/features/hr/career-reference-fields.js";
 
 const formFields = Object.freeze({
   civil: civilStatusFields,
@@ -24,14 +25,14 @@ function isPlainObject(value) {
   return prototype === Object.prototype || prototype === null;
 }
 
-function normalizedFieldValue(field, value, values) {
+function normalizedFieldValue(field, value, values, now, minDate) {
   if (typeof value === "number" && Number.isSafeInteger(value)) value = String(value);
   if (typeof value !== "string") return undefined;
   const identifier = Boolean(field.validationRule);
   const normalized = identifier ? value : value.normalize("NFC").trim();
   const boundedField = { ...field, maxLength: Math.min(field.maxLength ?? 1000, 1000) };
   if (["text", "textarea", "tel"].includes(field.type) && unsafeFreeText.test(normalized)) return undefined;
-  return isValidCareerField(boundedField, normalized, values) ? normalized : undefined;
+  return isValidCareerField(boundedField, normalized, values, { now, minDate }) ? normalized : undefined;
 }
 
 function getAllowedInputNames(section, fields) {
@@ -55,7 +56,8 @@ function deriveCalculatedValues(section, data, context) {
   };
   const result = calculateCareerFields(calculatedPage[section], data, {
     employeeId: context.employeeId,
-    internalCode: context.internalCode
+    internalCode: context.internalCode,
+    ...(Object.hasOwn(context, "references") ? { references: context.references } : {})
   });
   return { values: { ...values, ...result.values }, errors: result.errors };
 }
@@ -68,6 +70,7 @@ export function validateCareerRecord(section, input, context = {}) {
   const allowed = getAllowedInputNames(section, fields);
   const invalid = new Set(Object.keys(input).some(name => !allowed.has(name)) ? ["data"] : []);
   const result = {};
+  const now = context.now ?? new Date();
   for (const field of fields) {
     if (!allowed.has(field.name)) continue;
     if (field.readonly || field.disabled || field.calculated) continue;
@@ -83,7 +86,9 @@ export function validateCareerRecord(section, input, context = {}) {
       else if (value === "") result[field.name] = "";
       continue;
     }
-    const normalized = normalizedFieldValue(section === "civil" ? resolveCivilStatusField(field, result) : field, value, result);
+    const resolved = section === "civil" ? resolveCivilStatusField(field, result) : resolveCareerReferenceField(field, context.references);
+    const normalized = normalizedFieldValue(resolved, value, result, now,
+      section === "civil" ? undefined : context.civilData?.birthDate);
     if (normalized === undefined) invalid.add(field.name);
     else result[field.name] = normalized;
   }
