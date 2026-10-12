@@ -16,7 +16,7 @@ const requiredTestEnv = ["TEST_DB_USER", "TEST_DB_PASSWORD"];
 const missing = requiredTestEnv.filter(key => process.env[key] === undefined);
 const schemaPattern = /^spe_career_ref_link_[a-f0-9]{32}$/u;
 const apiRoot = "/api/hr/career-records";
-const referencesPath = "/api/hr/career-references";
+const referencesPath = "/api/admin/career-references";
 const encryptionKey = randomBytes(32).toString("base64");
 let pool;
 let server;
@@ -63,7 +63,7 @@ function administrativeData(section, { rank, seniorFunction, seniorityHeader, gr
   return data;
 }
 
-async function request(path, { session = hr, data, origin = baseUrl, token, method = data ? "POST" : "GET" } = {}) {
+async function request(path, { session = path.startsWith(referencesPath) ? admin : hr, data, origin = baseUrl, token, method = data ? "POST" : "GET" } = {}) {
   const response = await fetch(`${baseUrl}${path}`, { method,
     headers: { ...(session ? { Cookie: session.cookie } : {}), ...(data ? {
       Origin: origin, "Content-Type": "application/json", "X-CSRF-Token": token ?? session?.csrfToken
@@ -115,8 +115,14 @@ test("career records pin calculations to reference versions and expose the seven
     assert.equal(referenceList.body.active.status, "PROVISIONAL");
     assert.equal(referenceList.body.active.source, "supplied-workbook");
 
-    for (const session of [admin, employee]) {
+    assert.equal((await request("/api/hr/career-references")).status, 404, "the old HR management route is removed");
+    const [referencePermissions] = await pool.execute(`SELECT r.role_name FROM role_permissions rp
+      JOIN roles r ON r.role_id = rp.role_id JOIN permissions p ON p.permission_id = rp.permission_id
+      WHERE p.permission_code = 'career_references.manage'`);
+    assert.deepEqual(referencePermissions.map(row => row.role_name), ["admin"]);
+    for (const session of [hr, employee]) {
       assert.equal((await request(referencesPath, { session })).status, 403);
+      assert.equal((await request(`${referencesPath}/${originalReferences.id}`, { session })).status, 403);
       assert.equal((await request(referencesPath, { session, data: {
         data: originalReferences.data, source: "hr-correction", reason: "Unauthorized publication",
         expectedVersion: 1, effectiveFrom: originalReferences.effectiveFrom

@@ -19,6 +19,10 @@ export function getEmployeeCareerRecords(employeeId) {
   return apiRequest(`/api/hr/employees/${encodeURIComponent(employeeId)}/career-records`);
 }
 
+export function getCareerFormReferences() {
+  return apiRequest("/api/hr/form-references");
+}
+
 export function saveCivilCareerRecord(data, csrfToken) {
   return apiRequest("/api/hr/career-records/civil", {
     method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },

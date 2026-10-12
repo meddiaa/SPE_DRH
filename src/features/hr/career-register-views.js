@@ -92,7 +92,7 @@ function results(state, section) {
   const last = Math.min(page * pageSize, total);
   const range = t(state.lang, "employeeResultRange").replace("{start}", first).replace("{end}", last).replace("{total}", total);
   const previous = page > 1 ? button(h(text(state, "previous")), "career-page", "secondary", `data-page="${page - 1}"`) : "";
-  const next = last < total ? button(h(text(state, "next")), "career-page", "secondary", `data-page="${page + 1}"`) : "";
+  const next = last < total ? button(h(text(state, "next")), "career-page", "primary", `data-page="${page + 1}"`) : "";
   return `<p class="filter-count" role="status">${h(range)}</p>${directoryTable(state, section, employees)}<div class="pagination" aria-label="${h(t(state.lang, "employeePagination"))}">${previous}<span>${h(text(state, "page"))} ${page}</span>${next}</div>`;
 }
 
@@ -104,7 +104,5 @@ export function careerRegister(state) {
   const title = h(t(state.lang, section));
   const add = button(h(text(state, "add")), "career-new-record", "primary", `data-section="${h(section)}"`);
   const saved = state.careerRecordSaved ? `<p class="notice" role="status">${h(state.lang === "ar" ? "تم حفظ السجل." : state.lang === "en" ? "The record was saved." : "Le dossier a été enregistré.")}</p>` : "";
-  const references = !state.presentationMode && hasPermission(state, "employees.manage")
-    ? button(h(state.lang === "ar" ? "الجداول المرجعية" : state.lang === "en" ? "Reference tables" : "Référentiels"), "career-reference-open", "secondary") : "";
-  return `${pageHeading(title, h(text(state, "intro")), `<div class="button-row">${references}${add}</div>`)}${card(`${saved}<p class="help-text">${h(text(state, state.presentationMode ? "source" : "storedSource"))}</p>${careerFilters(state)}<div id="career-results">${results(state, section)}</div>`)}`;
+  return `${pageHeading(title, h(text(state, "intro")), `<div class="button-row">${add}</div>`)}${card(`${saved}<p class="help-text">${h(text(state, state.presentationMode ? "source" : "storedSource"))}</p>${careerFilters(state)}<div id="career-results">${results(state, section)}</div>`)}`;
 }

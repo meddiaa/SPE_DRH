@@ -48,6 +48,20 @@ test("civil status step renders only its fields with progress and next navigatio
   assert.match(civilStatus(stateFor({ lang: "fr" })), /pas enregistré/u);
 });
 
+test("existing civil record loading and failure states never render an editable form", () => {
+  const loading = civilStatus(stateFor({ lang: "en", presentationMode: false, careerRecordMode: "loading", careerRecordBusy: true,
+    civilStatusDraft: { firstNameLatin: "Private" } }));
+  assert.match(loading, /role="status"/u);
+  assert.match(loading, /Loading employee record/u);
+  assert.doesNotMatch(loading, /id="civil-status-form"|civil-status-next|Private/u);
+
+  const failed = civilStatus(stateFor({ presentationMode: false, careerRecordMode: "unavailable",
+    careerRecordError: "careerRecordUnavailable" }));
+  assert.match(failed, /role="alert"/u);
+  assert.match(failed, /data-action="civil-status-close"/u);
+  assert.doesNotMatch(failed, /id="civil-status-form"|civil-status-next/u);
+});
+
 test("each civil status step displays only the fields in its metadata group", () => {
   const steps = [
     [1, ["firstNameAr", "nin"], ["birthDate", "fatherFirstNameAr"]],
@@ -111,13 +125,13 @@ test("civil status labels are available in French, English, and Arabic with appr
   assert.match(html, /الحالة المدنية/u);
 });
 
-test("civil status inspection progress stays incomplete and exposes bounded step buttons", () => {
-  const html = civilStatus(stateFor({ lang: "en", careerInspectionMode: true, civilStatusStep: 2 }));
-  assert.match(html, /data-action="career-toggle-inspection"/u);
-  assert.match(html, /Inspection mode/u);
-  assert.match(html, /data-action="career-inspect-step" data-step="1"/u);
-  assert.match(html, /data-action="career-inspect-step" data-step="5"/u);
-  assert.doesNotMatch(html, /<li[^>]*is-complete/u);
-  const review = civilStatus(stateFor({ lang: "en", careerInspectionMode: true, civilStatusPhase: "review" }));
-  assert.match(review, /Incomplete preview/u);
+test("civil status progress uses standard navigation and marks review groups", () => {
+  const html = civilStatus(stateFor({ lang: "en", civilStatusStep: 2 }));
+  assert.match(html, /class="stepper stepper--career stepper--career-5"/u);
+  assert.match(html, /data-action="civil-status-back"/u);
+  assert.match(html, /data-action="civil-status-next"/u);
+  assert.doesNotMatch(html, /inspection|career-inspect|career-toggle-inspection/iu);
+  const review = civilStatus(stateFor({ lang: "en", civilStatusPhase: "review" }));
+  assert.match(review, /class="civil-status-group civil-status-group--review"/u);
+  assert.doesNotMatch(review, /Incomplete preview/u);
 });

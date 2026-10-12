@@ -4,10 +4,18 @@ import { civilStatusFields } from "../../src/features/hr/civil-status-fields.js"
 import { civilStatus } from "../../src/features/hr/civil-status-views.js";
 import { createCivilStatusController } from "../../src/features/hr/civil-status-controller.js";
 import { validateCareerRecord } from "../../server/lib/career-record-validation.mjs";
+import { getInitialFormReferenceCatalog } from "../../server/db/form-references.mjs";
+
+const formCatalog = getInitialFormReferenceCatalog();
+const maritalOptions = civilStatusFields.find(field => field.name === "maritalStatus").options;
+const wilaya = formCatalog.geography.wilayas[0].value;
+const daira = formCatalog.geography.dairasByWilaya[wilaya][0].value;
+const commune = formCatalog.geography.communesByWilayaAndDaira[wilaya][daira][0].value;
 
 const stateFor = (draft = {}, step = 4, lang = "fr") => ({ signedIn: true, role: "hr", page: "careerCivilStatus",
   lang, user: { permissions: ["employees.manage"] }, careerSectionMode: "form", civilStatusPhase: "edit",
-  civilStatusStep: step, civilStatusDraft: draft, civilStatusFieldErrors: {} });
+  civilStatusStep: step, civilStatusDraft: draft, civilStatusFieldErrors: {},
+  careerWorkbookContext: { formReferences: formCatalog, formReferenceVersionId: formCatalog.versionId } });
 
 function validData() {
   const data = Object.fromEntries(civilStatusFields.filter(field => !field.readonly).map(field => [field.name,

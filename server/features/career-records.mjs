@@ -67,7 +67,8 @@ export function createCareerRecordsFeature(auth, pool, protection) {
         sendJson(response, result.status, result.status === 200 ? (history ? {
           history: result.history, page: result.page, pageSize: result.pageSize, total: result.total
         } : {
-          employee: result.employee, records: result.records, links: result.links, references: result.references
+          employee: result.employee, records: result.records, links: result.links, references: result.references,
+          formReferences: result.formReferences
         }) : errorBody(result));
         return true;
       }

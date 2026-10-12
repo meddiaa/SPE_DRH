@@ -7,43 +7,20 @@ import { algeriaToday } from "../../shared/career-dates.js";
 import { resolveCareerReferenceField } from "./career-reference-fields.js";
 import { normalizeWorkbookOption } from "./career-workbook-logic.js";
 import { isValidCareerDate } from "../../shared/career-dates.js";
+import { resolveFormReferenceField } from "./form-reference-fields.js";
 
 const langFor = state => ["fr", "en", "ar"].includes(state.lang) ? state.lang : "fr";
 function administrativeField(state, field) {
   const references = state.careerWorkbookContext?.references;
-  return resolveCareerReferenceField(field, references, { requireSnapshot: !state.presentationMode });
+  const careerField = resolveCareerReferenceField(field, references, { requireSnapshot: !state.presentationMode });
+  return resolveFormReferenceField(careerField, state.careerWorkbookContext?.formReferences,
+    state.careerAdministrativeDraft ?? {}, { requireCatalog: !state.presentationMode });
 }
-
-const inspectionCopy = {
-  fr: {
-    summaryReview: "Aperçu incomplet : les champs requis peuvent manquer, formulaire non prêt à enregistrer.",
-    summaryEdit: "Mode inspection : les étapes consultées restent incomplètes.",
-    active: "Mode inspection activé. Vous pouvez parcourir les étapes. Suivant et Vérifier le formulaire contrôlent les champs saisis.",
-    inactive: "Mode inspection désactivé. Le formulaire doit satisfaire les validations requises avant la vérification.",
-    enable: "Activer le mode inspection",
-    disable: "Désactiver le mode inspection"
-  },
-  en: {
-    summaryReview: "Incomplete preview: required fields may be missing; this form is not ready to save.",
-    summaryEdit: "Inspection mode: visited steps remain incomplete.",
-    active: "Inspection mode is on. You can browse the steps. Next and Review form still validate the entered fields.",
-    inactive: "Inspection mode is off. The form must meet required validation before review.",
-    enable: "Enable inspection mode",
-    disable: "Disable inspection mode"
-  },
-  ar: {
-    summaryReview: "عرض غير مكتمل: قد تكون بعض الحقول المطلوبة ناقصة والنموذج غير جاهز للحفظ.",
-    summaryEdit: "وضع الفحص: تظل الخطوات المعاينة غير مكتملة.",
-    active: "وضع الفحص مفعل. يمكنك استعراض الخطوات. يبقى التحقق من الحقول المدخلة إلزامياً عند الضغط على التالي أو مراجعة النموذج.",
-    inactive: "وضع الفحص معطل. يجب استيفاء الحقول المطلوبة قبل المراجعة.",
-    enable: "تفعيل وضع الفحص",
-    disable: "تعطيل وضع الفحص"
-  }
-};
 
 export function careerFormField(state, field, draft, prefix, now = new Date()) {
   const originallyRequired = field.required;
-  if (prefix === "civil-status") field = resolveCivilStatusField(field, draft);
+  if (prefix === "civil-status") field = resolveCivilStatusField(field, draft, state.careerWorkbookContext?.formReferences,
+    { requireCatalog: !state.presentationMode });
   else if (prefix === "administrative-status") field = administrativeField(state, field);
   const lang = langFor(state);
   const id = `${prefix}-${field.name}`;
@@ -77,9 +54,10 @@ export function careerFormField(state, field, draft, prefix, now = new Date()) {
 export function careerReviewGroups(state, fields, groups, draft) {
   const lang = langFor(state);
   const byName = new Map(fields.map(field => [field.name, field]));
-  return groups.map(group => `<section class="civil-status-group"><h2 class="section-title">${h(group.title[lang])}</h2><dl class="detail-grid">${group.fields.map(name => {
+  return groups.map(group => `<section class="civil-status-group civil-status-group--review"><h2 class="section-title">${h(group.title[lang])}</h2><dl class="detail-grid">${group.fields.map(name => {
     const original = byName.get(name);
-    const field = state.page === "careerCivilStatus" ? resolveCivilStatusField(original, draft) : administrativeField(state, original);
+    const field = state.page === "careerCivilStatus" ? resolveCivilStatusField(original, draft,
+      state.careerWorkbookContext?.formReferences, { requireCatalog: !state.presentationMode }) : administrativeField(state, original);
     const raw = draft?.[name] ?? "";
     const selected = field.options?.find(option => option.value === raw ||
       normalizeWorkbookOption(option.value) === normalizeWorkbookOption(raw));
@@ -93,25 +71,8 @@ export function careerReviewGroups(state, fields, groups, draft) {
 
 export function careerFormProgress(state, steps, step, review = false) {
   const lang = langFor(state);
-  if (state.careerInspectionMode === true) {
-    const translations = inspectionCopy[lang];
-    const summary = review ? translations.summaryReview : translations.summaryEdit;
-    return `<div class="request-progress"><p class="request-progress__summary" role="status">${h(summary)}</p><ol class="stepper stepper--career stepper--career-${steps.length}" role="list" aria-label="${h(t(lang, "careerFormSteps"))}">${steps.map((group, index) => {
-      const current = step === index + 1 && !review;
-      const label = group.title[lang];
-      const stateLabel = t(lang, current ? "stepCurrent" : "stepUpcoming");
-      return `<li ${current ? 'aria-current="step"' : ""}><button type="button" class="text-button career-inspection-step" data-action="career-inspect-step" data-step="${index + 1}" aria-label="${h(`${label}: ${stateLabel}`)}"${current ? ' aria-current="step"' : ""}><span class="stepper__number" aria-hidden="true">${index + 1}</span><span class="stepper__copy"><span class="stepper__label">${h(label)}</span><span class="stepper__state">${h(stateLabel)}</span></span></button></li>`;
-    }).join("")}</ol></div>`;
-  }
   return formStepper(state, review ? steps.length + 1 : step, steps.map(group => group.title[lang]), {
     className: `stepper--career stepper--career-${steps.length}`, label: t(lang, "careerFormSteps"),
     summary: review ? t(lang, "review") : undefined
   });
-}
-
-export function careerInspectionNotice(state) {
-  const lang = langFor(state);
-  const translations = inspectionCopy[lang];
-  const active = state.careerInspectionMode === true;
-  return `<div class="career-inspection-notice"><p class="notice" role="status">${h(translations[active ? "active" : "inactive"])}</p><button type="button" class="button button--secondary" data-action="career-toggle-inspection" aria-pressed="${active}">${h(translations[active ? "disable" : "enable"])}</button></div>`;
 }

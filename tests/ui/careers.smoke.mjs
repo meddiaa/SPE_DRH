@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { administrativeStatusForms } from "../../src/features/hr/administrative-status-fields.js";
+import { getInitialFormReferenceCatalog } from "../../server/db/form-references.mjs";
 
 const users = {
   hr: { id: "2", username: "hr", role: "hr", permissions: ["requests.view", "employees.view", "employees.manage"], displayName: "Agent RH" },
@@ -45,6 +46,7 @@ globalThis.fetch = async (path, options = {}) => {
   }
   if (path === "/api/auth/logout") { sessionUser = null; return response(204); }
   if (path === "/api/document-types") return response(200, { types: [] });
+  if (path === "/api/hr/form-references") return response(200, { catalog: getInitialFormReferenceCatalog() });
   if (path.startsWith("/api/hr/employees?")) {
     const url = new URL(path, "http://local");
     const query = url.searchParams.get("q") || "";
@@ -100,7 +102,11 @@ function contains(text) { assert.ok(app.innerHTML.includes(text), `Expected rend
 async function signIn(username) {
   await submit({ id: "login-form", elements: { username: { value: username }, password: { value: "test" } } });
 }
-async function signOut() { click("sign-out"); await new Promise(setImmediate); }
+async function signOut() {
+  click("sign-out");
+  if (state.careerActionConfirmation) click("career-action-confirm");
+  await new Promise(setImmediate);
+}
 
 await signIn("hr");
 click("toggle-career-menu");
@@ -113,6 +119,7 @@ await new Promise(setImmediate);
 contains('id="career-search-form"');
 assert.ok(!app.innerHTML.includes('id="civil-status-form"'));
 click("career-new-record", { section: "careerCivilStatus" });
+await new Promise(setImmediate);
 contains('id="civil-status-form"');
 input({ id: "civil-status-firstNameAr", name: "firstNameAr", value: "DraftOnlyName" });
 assert.equal(state.civilStatusDraft.firstNameAr, "DraftOnlyName");
@@ -122,6 +129,12 @@ contains("DraftOnlyName");
 click("language", { lang: "fr" });
 state.presentationMode = true;
 click("navigate", { page: "careerInitialSituation" });
+contains('id="career-action-confirmation-title"');
+click("career-action-cancel");
+assert.equal(state.page, "careerCivilStatus", "cancel keeps the current career section open");
+assert.equal(state.civilStatusDraft.firstNameAr, "DraftOnlyName", "cancel preserves the captured full draft");
+click("navigate", { page: "careerInitialSituation" });
+click("career-action-confirm");
 await new Promise(setImmediate);
 contains('id="career-search-form"');
 click("career-new-record", { section: "careerInitialSituation" });
@@ -249,10 +262,14 @@ await signIn("hr");
 click("navigate", { page: "careerCivilStatus" });
 await new Promise(setImmediate);
 click("career-new-record", { section: "careerCivilStatus" });
+await new Promise(setImmediate);
 input({ id: "civil-status-firstNameAr", name: "firstNameAr", value: "PrivateDraft" });
 click("navigate", { page: "careerCurrentSituation" });
+contains('id="career-action-confirmation-title"');
+click("career-action-confirm");
 await new Promise(setImmediate);
 click("career-new-record", { section: "careerCurrentSituation" });
+await new Promise(setImmediate);
 assert.deepEqual(state.civilStatusDraft, {});
 const currentName = administrativeStatusForms.careerCurrentSituation.fields.find(field => field.sourceCell === "B4").name;
 input({ id: `administrative-status-${currentName}`, name: currentName, value: "PrivateAdministrativeDraft" });

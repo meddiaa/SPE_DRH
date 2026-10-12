@@ -1,5 +1,6 @@
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
+import { auditedRead } from "../db/read-audit.mjs";
 import { listLeaveRequests, getLeaveRequest, submitLeaveRequest, listLeaveBalances, setLeaveBalance, decideLeaveRequest } from "../db/leave-requests.mjs";
 
 const typeIdPattern = /^[a-zA-Z0-9-]{1,100}$/u;
@@ -20,6 +21,9 @@ export function createLeaveRequestFeature(auth, db) {
     const current = await auth.getSession(request);
     if (!current) { sendJson(response, 401, { error: "Authentication required" }); return true; }
     const viewer = { role: current.session.user.role, employeeId: current.session.employeeId };
+    if (!["employee", "hr"].includes(viewer.role) || ((allocation || match?.[2]) && viewer.role !== "hr")) {
+      sendJson(response, 403, { error: "Forbidden" }); return true;
+    }
     const permission = allocation ? "employees.manage" : match?.[2] ? "requests.process" :
       list && request.method === "POST" ? "requests.create" :
       viewer.role === "employee" ? "requests.view_own" : "requests.view";
@@ -31,7 +35,9 @@ export function createLeaveRequestFeature(auth, db) {
     const userId = current.session.userId;
     const ip = request.socket.remoteAddress || null;
     if (list && request.method === "GET") {
-      sendJson(response, 200, { requests: await listLeaveRequests(db, viewer) }); return true;
+      const requests = await auditedRead(db, { userId, ip, entityType: "LEAVE_REQUEST_LIST" },
+        connection => listLeaveRequests(connection, viewer));
+      sendJson(response, 200, { requests }); return true;
     }
     if (balance) {
       let employeeId = viewer.employeeId;
@@ -42,7 +48,9 @@ export function createLeaveRequestFeature(auth, db) {
         if (!rows.length) { sendJson(response, 404, { error: "Employee not found" }); return true; }
         employeeId = rows[0].employee_id;
       }
-      sendJson(response, 200, { balances: await listLeaveBalances(db, employeeId) }); return true;
+      const balances = await auditedRead(db, { userId, ip, entityType: "LEAVE_BALANCE", entityId: employeeId },
+        connection => listLeaveBalances(connection, employeeId));
+      sendJson(response, 200, { balances }); return true;
     }
     if (allocation) {
       const parsed = await readJsonBody(request);
@@ -75,7 +83,8 @@ export function createLeaveRequestFeature(auth, db) {
     const id = Number(match[1]);
     if (!Number.isSafeInteger(id) || id < 1) { sendJson(response, 404, { error: "Not found" }); return true; }
     if (!match[2]) {
-      const result = await getLeaveRequest(db, id, viewer);
+      const result = await auditedRead(db, { userId, ip, entityType: "LEAVE_REQUEST", entityId: id },
+        connection => getLeaveRequest(connection, id, viewer));
       sendJson(response, result ? 200 : 404, result ? { request: result } : { error: "Not found" }); return true;
     }
     const parsed = await readJsonBody(request);

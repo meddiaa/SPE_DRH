@@ -10,12 +10,12 @@
 
 ## Boundaries
 
-- The normal portal persists the three linked workbook forms with encrypted revisions; only presentation/inspection stay unsaved. Existing career-event transactions continue to work.
+- The normal portal persists the three linked workbook forms with encrypted revisions; only presentation stays unsaved. Existing career-event transactions continue to work.
 - Imported internal codes and matricules retain their existing values. New employees receive the same automatically generated 12-digit value in both fields, following the latest user clarification. Migration 008 provides the locked counter and encrypted records.
 - The user confirmed on 2026-10-06 that new code assignment must wait for confirmed coding rules and a new database sequence. No browser-side `MAX + 1` assignment is authoritative.
 - Workbook lookup defects must be reported and displayed as unresolved calculations, rather than silently replaced by invented rules.
 - Presentation mode uses synthetic registry entries, remains local, and never reads the personnel database.
-- Inspection mode is explicitly labeled, permits direct incomplete step navigation in all three previews, and never saves a record. Next and Review enforce field validation even in this mode. Turning it off restarts required validation at the first step. Navigation, closure and role changes erase previews and field error maps.
+- All three forms use validated step navigation. Editing from review or discarding unsaved changes requires confirmation. Session changes erase drafts and field error maps.
 - On 2026-10-07 the user confirmed the code format: six-digit counter, last two birth-year digits, and the four NIN digits at positions 11–14 (one-based, counted left to right). These four digits are copied directly, preserving any existing zeroes. Presentation uses a fictional counter only. Normal mode allocates the counter in an audited database transaction. Existing imported matricules are preserved. See [career-record-persistence.md](career-record-persistence.md).
 - Lists use the authorized personnel directory; the source workbook’s private rows are not bundled or imported. Worksheet fields absent from that directory remain unfilled, rather than being fabricated.
 

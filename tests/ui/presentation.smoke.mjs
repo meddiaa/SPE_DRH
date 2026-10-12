@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
 const listeners = {};
+const windowListeners = {};
 const app = {
   innerHTML: "",
   querySelector() { return { focus() {}, setAttribute() {}, removeAttribute() {} }; },
@@ -14,7 +15,7 @@ globalThis.document = {
 };
 globalThis.location = { hash: "" };
 globalThis.history = { replaceState(_state, _title, path) { paths.push(path); } };
-globalThis.window = { scrollTo() {} };
+globalThis.window = { scrollTo() {}, addEventListener(type, listener) { windowListeners[type] = listener; } };
 
 await import("../../src/presentation/main.js");
 assert.equal(document.documentElement.lang, "ar", "Arabic must be the initial language");
@@ -56,8 +57,36 @@ listeners.input({ target: { id: "civil-status-firstNameAr", name: "firstNameAr",
 click("language", { lang: "en" });
 assert.match(app.innerHTML, /PrivateDraft/u);
 click("language", { lang: "fr" });
+click("navigate", { page: "dashboard" });
+assert.match(app.innerHTML, /id="career-action-confirmation-title"/u, "navigation with a changed draft asks before leaving");
+assert.match(app.innerHTML, /Abandonner les modifications/u);
+assert.match(app.innerHTML, /data-action="career-action-cancel" aria-label=/u, "dialog exposes an accessible close button");
+windowListeners.pagehide();
+assert.doesNotMatch(app.innerHTML, /id="career-action-confirmation-title"/u, "pagehide invalidates an open career confirmation");
+assert.doesNotMatch(app.innerHTML, /PrivateDraft/u, "pagehide clears the career draft");
+click("career-action-confirm");
+assert.equal(paths.at(-1), "#hr/careerCivilStatus", "a stale confirmation cannot navigate after pagehide");
+click("career-new-record", { section: "careerCivilStatus" });
+listeners.input({ target: { id: "civil-status-firstNameAr", name: "firstNameAr", value: "PrivateDraft" } });
+click("navigate", { page: "dashboard" });
+assert.match(app.innerHTML, /id="career-action-confirmation-title"/u);
+listeners.keydown({ key: "Escape", preventDefault() {} });
+assert.doesNotMatch(app.innerHTML, /id="career-action-confirmation-title"/u);
+assert.match(app.innerHTML, /PrivateDraft/u, "Escape cancels without changing the draft");
+click("navigate", { page: "dashboard" });
+click("career-action-cancel");
+assert.doesNotMatch(app.innerHTML, /id="career-action-confirmation-title"/u);
+assert.match(app.innerHTML, /PrivateDraft/u, "cancel keeps the full draft visible");
+click("navigate", { page: "dashboard" });
+click("career-action-confirm");
+assert.doesNotMatch(app.innerHTML, /PrivateDraft/u, "confirmed navigation discards the draft exactly once");
+click("navigate", { page: "careerCivilStatus" });
+click("career-new-record", { section: "careerCivilStatus" });
+listeners.input({ target: { id: "civil-status-firstNameAr", name: "firstNameAr", value: "PrivateDraft" } });
 
 listeners.change({ target: { id: "presentation-role", value: "admin" } });
+assert.match(app.innerHTML, /id="career-action-confirmation-title"/u, "changing presentation roles also protects a dirty career draft");
+click("career-action-confirm");
 assert.match(app.innerHTML, /option value="admin" selected/u);
 assert.match(app.innerHTML, /Demandes de comptes/u);
 assert.equal(paths.at(-1), "#admin");

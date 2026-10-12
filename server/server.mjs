@@ -13,6 +13,10 @@ import { createPersonnelFeature } from "./features/personnel.mjs";
 import { createCareerFeature } from "./features/careers.mjs";
 import { createCareerRecordsFeature } from "./features/career-records.mjs";
 import { createCareerReferencesFeature } from "./features/career-references.mjs";
+import { createFormReferencesFeature } from "./features/form-references.mjs";
+import { createPayrollFeature } from "./features/payroll.mjs";
+import { createEmployeeProfileFeature } from "./features/profile.mjs";
+import { createActivityFeature } from "./features/activity.mjs";
 import { createPersonnelProtection } from "./lib/personnel-protection.mjs";
 import { openDatabase } from "./db/mysql.mjs";
 import { assertMigrated } from "./db/migrate.mjs";
@@ -65,6 +69,10 @@ export async function createPortalServer({
   }
   const careerRecords = createCareerRecordsFeature(auth, db, protection);
   const careerReferences = createCareerReferencesFeature(auth, db);
+  const formReferences = createFormReferencesFeature(auth, db);
+  const payroll = createPayrollFeature(auth, db);
+  const profile = createEmployeeProfileFeature(auth, db);
+  const activity = createActivityFeature(auth, db);
   const handleAccess = createAccessHandler(auth);
   const serveStatic = createStaticHandler(root, auth.getSession);
 
@@ -91,6 +99,10 @@ export async function createPortalServer({
     if (await leaveRequests.handle(request, response, url.pathname)) return;
     if (await careerRecords.handle(request, response, url.pathname)) return;
     if (await careerReferences.handle(request, response, url.pathname)) return;
+    if (await formReferences.handle(request, response, url.pathname)) return;
+    if (await payroll.handle(request, response, url.pathname)) return;
+    if (await profile.handle(request, response, url.pathname)) return;
+    if (await activity.handle(request, response, url.pathname)) return;
     if (await personnel.handle(request, response, url.pathname)) return;
     if (await careers.handle(request, response, url.pathname)) return;
     if (await handleAccess(request, response, url.pathname)) return;
@@ -101,7 +113,8 @@ export async function createPortalServer({
     await serveStatic(request, response, url.pathname);
   };
 
-  const server = createServer((request, response) => {
+  const server = createServer({ requestTimeout: 30000, headersTimeout: 10000,
+    keepAliveTimeout: 5000, maxHeaderSize: 16384 }, (request, response) => {
     route(request, response).catch(error => {
       if (response.headersSent) {
         response.destroy(error);
@@ -111,6 +124,8 @@ export async function createPortalServer({
       sendJson(response, 500, { error: "Internal server error" });
     });
   });
+  server.setTimeout(30000, socket => socket.destroy());
+  server.maxRequestsPerSocket = 100;
   server.once("close", () => {
     auth.dispose();
     registration.dispose();

@@ -1,6 +1,9 @@
 import { t } from "./shared/i18n.js";
 import { render, queueResults } from "./views.js";
-import { payrollResults, normalizePayrollPeriod } from "./features/hr/views.js";
+import { normalizePayrollPeriod } from "./features/hr/views.js";
+import { createPayrollController } from "./features/hr/payroll-controller.js";
+import { createEmployeeProfileController } from "./features/employee/profile-controller.js";
+import { createActivityController } from "./features/activity/controller.js";
 import { createCareerController } from "./features/hr/career-controller.js";
 import { createCivilStatusController, careerSectionPages } from "./features/hr/civil-status-controller.js";
 import { createAdministrativeStatusController } from "./features/hr/administrative-status-controller.js";
@@ -8,7 +11,8 @@ import { updateCareerFilter, readCareerFilters, resetCareerFilters } from "./fea
 import { refreshCareerComputedControls } from "./features/hr/career-calculations.js";
 import { createCareerSectionController, isCareerList } from "./features/hr/career-section-controller.js";
 import { createCareerRecordController } from "./features/hr/career-record-controller.js";
-import { createCareerReferenceManagement } from "./features/hr/career-reference-management.js";
+import { createCareerReferenceManagement } from "./features/admin/career-reference-management.js";
+import { createCareerActionConfirmation, careerFormHasUnsavedChanges } from "./features/hr/career-action-confirmation.js";
 import { createEmployeeController } from "./features/hr/employee-controller.js";
 import { state, rolePages } from "./app/state.js";
 import { canPage, hasPermission } from "./app/access.js";
@@ -33,8 +37,8 @@ const auth = createAuthController({ state, draw, go, flash, onAdminSession: () =
   void registration.loadRegistrationRequests();
   void access.loadUsers();
   void leaves.loadTypes();
-}, onSession: () => { void documents.loadCatalog(); void documents.loadRequests(); void leaveJourney.loadRequests(); },
-  onClearSession: () => careerReferences.reset() });
+}, onSession: () => { void documents.loadCatalog(); void documents.loadRequests(); void leaveJourney.loadRequests(); void profile.load(); },
+  onClearSession: () => { careerReferences.reset(); payroll.clear(); profile.reset(); activity.reset(); } });
 const registration = createRegistrationController({
   state, draw, go, clearSession: auth.clearSession, refreshGuestToken: auth.refreshGuestToken,
   onReviewComplete: () => access.loadUsers()
@@ -51,18 +55,55 @@ const administrativeStatus = createAdministrativeStatusController({ state, draw 
 const careerRecords = createCareerRecordController({ state, civilStatus, administrativeStatus, draw });
 const careerSections = createCareerSectionController({ state, civilStatus, administrativeStatus, draw, invalidate: career.invalidate, records: careerRecords });
 const careerReferences = createCareerReferenceManagement({ state, draw });
+const payroll = createPayrollController({ state, draw });
+const profile = createEmployeeProfileController({ state, draw });
+const activity = createActivityController({ state, draw });
+let payrollSearchTimer;
+let careerActionReturnFocus = null;
+const careerActionConfirmation = createCareerActionConfirmation({
+  state, draw,
+  canConfirm: () => state.signedIn && state.role === "hr" && careerSectionPages.has(state.page) &&
+    state.careerSectionMode === "form" && canPage(state, state.page) && hasPermission(state, "employees.manage") &&
+    !state.authBusy && !state.careerRecordBusy && !state.careerRecordChoosingEmployee && !["loading", "unavailable"].includes(state.careerRecordMode),
+  captureDraft: () => careerSections.capture(app.querySelector("#civil-status-form, #administrative-status-form")),
+  isDirty: () => careerFormHasUnsavedChanges(state),
+  getContext: () => ({ authEpoch: state.authEpoch, signedIn: state.signedIn, userId: state.user?.id ?? null, role: state.role, page: state.page,
+    employeeId: state.careerSelectedEmployeeId ?? null, recordVersion: Number(state.careerRecordVersion) || 0,
+    sectionMode: state.careerSectionMode, permission: hasPermission(state, "employees.manage") }),
+  execute: (_kind, payload) => performConfirmedCareerAction(payload),
+  restoreFocus: restoreCareerActionFocus
+});
+
+function restoreCareerActionFocus() {
+  const previous = careerActionReturnFocus;
+  careerActionReturnFocus = null;
+  if (!previous) return;
+  const focusTarget = previous.id ? app.querySelector(`#${previous.id}`) :
+    [...(app.querySelectorAll?.("[data-action]") || [])].find(element => element.dataset.action === previous.action &&
+      Object.entries(previous.data).every(([key, value]) => element.dataset[key] === value));
+  focusTarget?.focus({ preventScroll: true });
+}
 
 function draw(focusHeading = false) {
+  const searchControl = document.activeElement?.id === "payroll-search" ? document.activeElement : null;
+  const searchSelection = searchControl ? [searchControl.selectionStart, searchControl.selectionEnd] : null;
   const previousScroll = window.scrollY || 0;
   const sidebarScroll = app.querySelector("#workspace-sidebar")?.scrollTop || 0;
   document.documentElement.lang = state.lang;
   document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
   document.title = `${t(state.lang, "portal")} · ${t(state.lang, "ministry")}`;
   app.innerHTML = render(state);
+  if (searchSelection && state.page === "payroll") {
+    const input = app.querySelector("#payroll-search");
+    input?.focus({ preventScroll: true });
+    input?.setSelectionRange(...searchSelection);
+  }
   rememberPageLocation(state);
   const sidebar = app.querySelector("#workspace-sidebar");
   if (sidebar) sidebar.scrollTop = sidebarScroll;
-  if (!state.signedIn && ["accountPendingLogin", "accountRejectedLogin"].includes(state.authError)) {
+  if (state.careerActionConfirmation) {
+    app.querySelector('[data-action="career-action-confirm"]')?.focus({ preventScroll: true });
+  } else if (!state.signedIn && ["accountPendingLogin", "accountRejectedLogin"].includes(state.authError)) {
     app.querySelector('[data-action="dismiss-account-status"]')?.focus({ preventScroll: true });
   } else if (!state.signedIn && state.page === "registrationSubmitted") {
     app.querySelector('.confirm-dialog [data-action="login"]')?.focus({ preventScroll: true });
@@ -96,8 +137,11 @@ function draw(focusHeading = false) {
 }
 
 function go(page) {
+  careerActionConfirmation.invalidate();
   if (state.signedIn && (!rolePages[state.role].has(page) || !canPage(state, page))) return;
   if (!state.signedIn && !["login", "help", "register", "registrationSubmitted"].includes(page)) return;
+  if (page !== "payroll") { clearTimeout(payrollSearchTimer); payroll.clear(); }
+  if (page !== "history") activity.reset();
   careerSections.reset();
   careerReferences.reset();
   if (careerSectionPages.has(page) || page === "careers") state.careerMenuOpen = true;
@@ -155,10 +199,77 @@ function go(page) {
   if (page === "newRequest") void documents.loadCatalog();
   if (page === "leaveRequest") void employeeLeaves.loadCatalog();
   if (page === "employees") void employees.loadEmployees(1);
+  if (page === "payroll") void payroll.loadPeriods();
+  if (page === "profile") void profile.load();
+  if (page === "history") void activity.load();
   if (isCareerList(state) && (!careerSectionPages.has(page) || state.presentationMode)) void career.loadEmployees(1);
   if (careerSectionPages.has(page) && !state.presentationMode) void careerRecords.loadList(1);
   if (page === "leaveTypes") void leaves.loadTypes();
   if (page === "myLeaves" || page === "leave") void leaveJourney.loadRequests();
+}
+
+function performConfirmedCareerAction({ action, page, employeeId, step }) {
+  if (action === "civil-status-edit") civilStatus.edit(step ? Number(step) : 1);
+  else if (action === "administrative-status-edit") administrativeStatus.edit(step ? Number(step) : 1);
+  else if (action === "civil-status-close") {
+    if (!canPage(state, "careerCivilStatus") || state.page !== "careerCivilStatus") return;
+    if (!state.presentationMode) careerRecords.close();
+    else { civilStatus.clear(); go(state.page); }
+  } else if (action === "administrative-status-close") {
+    if (!["careerInitialSituation", "careerCurrentSituation"].includes(state.page) || !canPage(state, state.page)) return;
+    if (!state.presentationMode) careerRecords.close();
+    else { administrativeStatus.clear(); go(state.page); }
+  } else if (action === "navigate") go(page);
+  else if (action === "career-record-link") void careerRecords.openLinked(page, employeeId);
+  else if (["dashboard", "users", "requests", "my-requests", "my-documents", "new-request", "help", "history",
+    "account-requests", "login", "sign-out", "create-account", "open-request", "open-leave-request"].includes(action)) {
+    if (action === "sign-out") void auth.signOut();
+    else if (action === "create-account") { state.registrationError = ""; state.authError = ""; state.authDetail = ""; go("register"); }
+    else if (action === "login") { if (!state.registrationBusy) go("login"); }
+    else if (action === "open-request") {
+      if (!canPage(state, "detail")) return;
+      state.selectedId = Number(employeeId);
+      state.confirmAction = null;
+      state.page = "detail";
+      draw(true);
+    } else if (action === "open-leave-request") {
+      const request = state.employeeLeaveRequests.find(item => String(item.id) === String(employeeId));
+      if (request && (state.role !== "employee" || request.employeeNumber === state.user.employeeNumber)) {
+        state.selectedLeaveId = request.id;
+        go("leaveDetail");
+      }
+    } else {
+      const destinations = { "my-requests": "myRequests", "my-documents": "myDocuments", "new-request": "newRequest" };
+      go(destinations[action] || action);
+    }
+  } else if (action.startsWith("queue-")) {
+    if (!hasPermission(state, "requests.view")) return;
+    state.filter = action.slice(6);
+    go("requests");
+  }
+  else if (action === "page-return") {
+    if (state.page === "detail") go(state.role === "employee" ? "myRequests" : "requests");
+    else if (state.page === "leaveDetail") go(state.role === "employee" ? "myLeaves" : "leave");
+    else if (state.page === "accountRequestDetail") go("accountRequests");
+    else if (careerSectionPages.has(state.page)) go(state.careerSectionMode === "list" ? "dashboard" : state.page);
+    else if (state.page !== "dashboard" && !state.employeeLeaveSubmitBusy) go("dashboard");
+  }
+}
+
+function requestCareerActionConfirmation(action, target) {
+  const isEdit = action === "civil-status-edit" || action === "administrative-status-edit";
+  const isDiscard = ["civil-status-close", "administrative-status-close", "navigate", "career-record-link", "page-return",
+    "dashboard", "users", "requests", "my-requests", "my-documents", "new-request", "help", "history", "account-requests",
+    "login", "sign-out", "create-account", "open-request", "open-leave-request"].includes(action) || action.startsWith("queue-");
+  if (!careerSectionPages.has(state.page) || state.careerSectionMode !== "form" || (!isEdit && !isDiscard)) return false;
+  if (isEdit && ((action === "civil-status-edit" && state.civilStatusPhase !== "review") ||
+      (action === "administrative-status-edit" && state.careerAdministrativePhase !== "review"))) return false;
+  const kind = isEdit ? "edit" : "discard";
+  careerActionReturnFocus = { id: target.id || "", action, data: { ...target.dataset } };
+  const opened = careerActionConfirmation.request(kind, { action, page: target.dataset.page,
+    employeeId: target.dataset.employeeId ?? target.dataset.id, step: target.dataset.step });
+  if (!state.careerActionConfirmation) careerActionReturnFocus = null;
+  return opened;
 }
 
 function selectedRequestType() {
@@ -191,10 +302,20 @@ app.addEventListener("click", event => {
   if (state.leaveDecision && !["cancel-leave-dialog", "confirm-leave-decision", "confirm-leave-allocation"].includes(action)) return;
   if (state.registrationConfirmAction && !["cancel-account-review", "confirm-approve-account", "confirm-reject-account"].includes(action)) return;
   if (state.careerRecordConfirm && !["career-record-cancel-save", "career-record-confirm-save"].includes(action)) return;
+  if (state.careerActionConfirmation && !["career-action-cancel", "career-action-confirm"].includes(action)) return;
   if (state.careerBusy) return;
   if (state.careerFormOpen && !["cancel-career-form", "confirm-career-event", "reload-career-options", "edit-career-event"].includes(action)) return;
   if (!state.signedIn && state.page === "register" && !["login", "language", "toggle-password"].includes(action)) return;
-  if (action === "career-reference-open") {
+  if (["language", "menu", "toggle-career-menu"].includes(action)) {
+    careerSections.capture(app.querySelector("#civil-status-form, #administrative-status-form"));
+  }
+  if (action === "career-action-cancel") {
+    careerActionConfirmation.cancel();
+  } else if (action === "career-action-confirm") {
+    careerActionConfirmation.confirm();
+  } else if (requestCareerActionConfirmation(action, target)) {
+    return;
+  } else if (action === "career-reference-open") {
     void careerReferences.open();
   } else if (action === "career-reference-close") {
     careerReferences.close();
@@ -248,18 +369,14 @@ app.addEventListener("click", event => {
     void careerRecords.loadCivilChoices(Number(target.dataset.page));
   } else if (action === "career-record-link") {
     void careerRecords.openLinked(target.dataset.page, target.dataset.employeeId);
-  } else if (action === "career-toggle-inspection") {
-    careerSections.toggleInspection();
-  } else if (action === "career-inspect-step") {
-    careerSections.inspectStep(target.dataset.step);
   } else if (action === "civil-status-edit") {
     civilStatus.edit(target.dataset.step ? Number(target.dataset.step) : 1);
   } else if (action === "civil-status-back") {
-    civilStatus.back();
+    civilStatus.back(app.querySelector("#civil-status-form"));
   } else if (action === "administrative-status-edit") {
     administrativeStatus.edit(target.dataset.step ? Number(target.dataset.step) : 1);
   } else if (action === "administrative-status-back") {
-    administrativeStatus.back();
+    administrativeStatus.back(app.querySelector("#administrative-status-form"));
   } else if (action === "career-reset-filters") {
     if (!isCareerList(state)) return;
     resetCareerFilters(state);
@@ -309,13 +426,15 @@ app.addEventListener("click", event => {
     else if (state.careerSelectedEmployeeId !== null) void career.openEmployee(state.careerSelectedEmployeeId);
     else void career.loadEmployees();
   } else if (action === "payroll-open") {
-    if (!state.signedIn || state.role !== "hr" || state.page !== "payroll" || !canPage(state, "payroll") || !/^payroll-\d{4}-\d{2}-\d{2}$/u.test(target.dataset.recordId || "")) return;
-    state.payrollSelectedRecordId = target.dataset.recordId;
-    draw(true);
+    void payroll.openRecord(target.dataset.recordId);
   } else if (action === "payroll-back") {
-    if (!state.signedIn || state.role !== "hr" || state.page !== "payroll" || !canPage(state, "payroll")) return;
-    state.payrollSelectedRecordId = null;
-    draw(true);
+    payroll.backToList();
+  } else if (action === "payroll-page") {
+    if (/^[1-9]\d*$/u.test(target.dataset.page || "")) void payroll.loadRecords(Number(target.dataset.page));
+  } else if (action === "reload-activity") {
+    void activity.load();
+  } else if (action === "activity-page") {
+    if (/^[1-9]\d*$/u.test(target.dataset.page || "")) void activity.load(Number(target.dataset.page));
   } else if (action === "employee-open") {
     void employees.openEmployee(target.dataset.employeeId);
   } else if (action === "employee-back") {
@@ -579,16 +698,18 @@ app.addEventListener("change", event => {
     state.leaveStatusFilter = event.target.value;
     document.getElementById("leave-results").innerHTML = leaveResults(state);
   } else if (event.target.id === "payroll-period" && state.signedIn && state.role === "hr" && state.page === "payroll" && canPage(state, "payroll")) {
-    state.payrollPeriod = normalizePayrollPeriod(event.target.value);
+    state.payrollPeriod = normalizePayrollPeriod(event.target.value, state.payrollPeriods);
     state.payrollSelectedRecordId = null;
     draw();
     app.querySelector("#payroll-period")?.focus({ preventScroll: true });
+    void payroll.loadRecords(1);
   } else if (event.target.name && ["effectiveDate", "decisionNumber", "decisionDate", "description", "directionId", "positionId", "gradeId", "type"].includes(event.target.name)) {
     career.updateDraft(event.target.name, event.target.value);
   }
 });
 
 app.addEventListener("submit", async event => {
+  if (state.careerActionConfirmation) { event.preventDefault(); return; }
   if (event.target.id === "career-reference-form") {
     event.preventDefault();
     careerReferences.review(event.target);
@@ -675,6 +796,7 @@ function updateCareerReferenceInput(control) {
 }
 
 app.addEventListener("input", event => {
+  if (state.careerActionConfirmation) return;
   if (updateCareerReferenceInput(event.target)) return;
   if (updateCareerFilter(state, event.target)) return;
   if (event.target.id?.startsWith("administrative-status-")) {
@@ -694,8 +816,8 @@ app.addEventListener("input", event => {
     state.employeeSearch = event.target.value;
   } else if (event.target.id === "payroll-search" && state.signedIn && state.role === "hr" && state.page === "payroll" && canPage(state, "payroll")) {
     state.payrollSearch = event.target.value;
-    const results = app.querySelector("#payroll-results");
-    if (results) results.innerHTML = payrollResults(state);
+    clearTimeout(payrollSearchTimer);
+    payrollSearchTimer = setTimeout(() => { void payroll.loadRecords(1); }, 300);
   } else if (event.target.id === "account-request-search") {
     state.accountRequestSearch = event.target.value;
     document.getElementById("account-request-results").innerHTML = accountRequestResults(state);
@@ -741,7 +863,8 @@ app.addEventListener("keydown", event => {
   const accountStatusOpen = !state.signedIn && ["accountPendingLogin", "accountRejectedLogin"].includes(state.authError);
   const registrationSubmittedOpen = !state.signedIn && state.page === "registrationSubmitted";
   const dialogOpen = accountStatusOpen || registrationSubmittedOpen || state.catalogConfirmAction || state.catalogFormOpen ||
-    state.leaveConfirmAction || state.leaveFormOpen || state.leaveDecision || state.registrationConfirmAction || state.careerRecordConfirm || state.careerFormOpen || state.careerReferenceOpen || state.page === "register";
+    state.leaveConfirmAction || state.leaveFormOpen || state.leaveDecision || state.registrationConfirmAction || state.careerRecordConfirm ||
+    state.careerActionConfirmation || state.careerFormOpen || state.careerReferenceOpen || state.page === "register";
   if (event.key === "Escape" && state.menuOpen && !dialogOpen) {
     event.preventDefault();
     menu.close();
@@ -751,6 +874,7 @@ app.addEventListener("keydown", event => {
   if (event.key === "Escape") {
     event.preventDefault();
     if (state.careerReferenceOpen) careerReferences.close();
+    else if (state.careerActionConfirmation) careerActionConfirmation.cancel();
     else if (accountStatusOpen) dismissAccountStatus();
     else if (registrationSubmittedOpen) go("login");
     else if (state.catalogConfirmAction) documents.cancelCatalogConfirmation();
@@ -768,11 +892,23 @@ app.addEventListener("keydown", event => {
   } else if (event.key === "Tab") {
     const controls = [...(app.querySelectorAll?.(".confirm-dialog button:not(:disabled), .confirm-dialog input:not(:disabled), .confirm-dialog select:not(:disabled), .confirm-dialog textarea:not(:disabled)") || [])];
     if (!controls.length) return;
-    if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls.at(-1).focus(); }
+    if (!controls.includes(document.activeElement)) { event.preventDefault(); controls[0].focus(); }
+    else if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls.at(-1).focus(); }
     else if (!event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0].focus(); }
   }
 });
 
 draw();
-window.addEventListener?.("pagehide", () => { careerReferences.reset(); careerSections.reset(); career.invalidate(); state.careerWorkbookContext = {}; draw(); });
+window.addEventListener?.("pagehide", () => {
+  clearTimeout(payrollSearchTimer);
+  payroll.clear();
+  profile.reset();
+  activity.reset();
+  careerActionConfirmation.invalidate();
+  careerReferences.reset();
+  careerSections.reset();
+  career.invalidate();
+  state.careerWorkbookContext = {};
+  draw();
+});
 void auth.initializeAuth();

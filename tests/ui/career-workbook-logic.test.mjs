@@ -5,7 +5,8 @@ import {
   calculateGradeIndex,
   calculateSeniorityIndex,
   deriveCivilInternalCode,
-  normalizeWorkbookOption
+  normalizeWorkbookOption,
+  workbookCareerReferences
 } from "../../src/features/hr/career-workbook-logic.js";
 import {
   gradeIndexTable,
@@ -18,6 +19,7 @@ import {
   seniorPositionAllowanceTable
 } from "../../src/features/hr/career-workbook-data.js";
 import { administrativeStatusForms } from "../../src/features/hr/administrative-status-fields.js";
+import { validateCareerReferenceData } from "../../server/lib/career-reference-validation.mjs";
 
 test("reference exports contain workbook-backed values and exact seniority headers", () => {
   assert.equal(gradeIndexTable.find(row => row.category === 16).minimumIndex, 913);
@@ -201,6 +203,30 @@ test("seniority lookup handles only documented source category spelling differen
   assert.equal(calculateSeniorityIndex("ج2", "(24) سنة"), 7152);
   assert.equal(calculateSeniorityIndex("ه1", "0"), undefined, "Other missing slashes are not guessed");
   assert.equal(calculateSeniorityIndex("ج/2", "1 year"), undefined);
+});
+
+test("published mixed-case NFC seniority categories resolve in both administrative forms", () => {
+  const references = structuredClone(workbookCareerReferences);
+  const storedCategory = "Te\u0301st-CATEGORY";
+  const linkedCategory = "TÉST-category";
+  const functionRow = references.seniorFunctionCategoryTable[0];
+  const matchingIndexes = references.seniorityIndexTable.find(row => row.category === functionRow.category);
+  assert.ok(matchingIndexes);
+  references.seniorityIndexTable.push({ ...matchingIndexes, category: storedCategory });
+  functionRow.category = linkedCategory;
+  assert.deepEqual(validateCareerReferenceData(references).fields, []);
+
+  for (const [page, categoryField] of [["initial", "category"], ["current", "seniorFunctionCategory"]]) {
+    const result = calculateCareerFields(page, {
+      seniorFunction: functionRow.function,
+      seniorFunctionSeniority: seniorityHeaders[0]
+    }, { employeeId: 19, internalCode: "HR-019", references });
+    assert.equal(result.values[categoryField], linkedCategory);
+    assert.equal(result.values.seniorFunctionIndex, matchingIndexes.values[0]);
+    assert.equal(result.errors.seniorFunctionIndex, undefined);
+  }
+  assert.equal(references.seniorityIndexTable.at(-1).category, storedCategory);
+  assert.equal(functionRow.category, linkedCategory);
 });
 
 test("every senior function option and seniority header resolves in both administrative forms", () => {

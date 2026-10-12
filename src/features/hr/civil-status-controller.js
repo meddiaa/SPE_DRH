@@ -20,7 +20,8 @@ export function createCivilStatusController({ state, draw, now }) {
     fieldErrorsKey: "civilStatusFieldErrors",
     stepKey: "civilStatusStep",
     derive: draft => deriveCareerForm(state, "careerCivilStatus", draft),
-    resolveField: resolveCivilStatusField,
+    resolveField: (field, values) => resolveCivilStatusField(field, values,
+      state.careerWorkbookContext?.formReferences, { requireCatalog: !state.presentationMode }),
     normalizeDraft: normalizeCivilStatusDraft,
     now
   });

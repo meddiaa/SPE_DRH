@@ -5,7 +5,7 @@ import { appendAudit } from "../db/audit.mjs";
 import { getActiveCareerReferences, getCareerReferenceSnapshot, getCareerReferenceVersions,
   publishCareerReferenceSnapshot } from "../db/career-references.mjs";
 
-const ROOT = "/api/hr/career-references";
+const ROOT = "/api/admin/career-references";
 const POST_FIELDS = ["data", "source", "reason", "expectedVersion", "effectiveFrom"];
 const exactBody = value => value && typeof value === "object" && !Array.isArray(value) &&
   Object.keys(value).length === POST_FIELDS.length && POST_FIELDS.every(key => Object.hasOwn(value, key));
@@ -15,7 +15,7 @@ export async function getCareerReferences(pool, actor) {
     const active = await getActiveCareerReferences(db);
     const versions = await getCareerReferenceVersions(db);
     await appendAudit(db, { userId: actor.userId, action: "READ", entityType: "CAREER_REFERENCE_SNAPSHOTS",
-      ip: actor.ip || null, description: "RH career reference snapshots read",
+      ip: actor.ip || null, description: "Admin career reference snapshots read",
       newValues: { activeVersion: active?.version ?? 0, versions: versions.length } });
     return { active, versions };
   });
@@ -38,18 +38,17 @@ export function createCareerReferencesFeature(auth, pool) {
     }
     const current = await auth.getSession(request);
     if (!current) { sendJson(response, 401, { error: "Authentication required" }); return true; }
-    if (current.session.user?.role !== "hr") { sendJson(response, 403, { error: "Forbidden" }); return true; }
+    if (current.session.user?.role !== "admin" || !auth.hasPermission(current, "career_references.manage")) {
+      sendJson(response, 403, { error: "Forbidden" }); return true;
+    }
     const actor = { userId: current.session.userId, ip: request.socket.remoteAddress || null };
     if (request.method === "GET") {
-      if (!auth.hasPermission(current, "employees.view") && !auth.hasPermission(current, "employees.manage")) {
-        sendJson(response, 403, { error: "Forbidden" }); return true;
-      }
       if (historicalId) {
         let snapshot;
         try { snapshot = await inTransaction(pool, async db => {
           const value = await getCareerReferenceSnapshot(db, numericHistoricalId);
           await appendAudit(db, { userId: actor.userId, action: "READ", entityType: "CAREER_REFERENCE_SNAPSHOT",
-            entityId: numericHistoricalId, ip: actor.ip, description: "RH career reference snapshot read",
+            entityId: numericHistoricalId, ip: actor.ip, description: "Admin career reference snapshot read",
             newValues: { found: Boolean(value) } });
           return value;
         }); } catch { sendJson(response, 500, { error: "Career references unavailable" }); return true; }
@@ -59,9 +58,6 @@ export function createCareerReferencesFeature(auth, pool) {
       try { sendJson(response, 200, await getCareerReferences(pool, actor)); }
       catch { sendJson(response, 500, { error: "Career references unavailable" }); }
       return true;
-    }
-    if (!auth.hasPermission(current, "employees.manage")) {
-      sendJson(response, 403, { error: "Forbidden" }); return true;
     }
     if (!hasSameOrigin(request) || !safeTokenMatch(current.session.csrfToken, request.headers["x-csrf-token"])) {
       sendJson(response, 403, { error: "Request verification failed" }); return true;

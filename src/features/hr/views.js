@@ -2,66 +2,31 @@ import { t, matchesSearch } from "../../shared/i18n.js";
 import { requestRef } from "../../demo/data.js";
 import { h, personFor, pageHeading, card, stat, documentRequestList, detailGrid, button, format, documentRequestFeedback } from "../../ui/components.js";
 import { hasPermission } from "../../app/access.js";
+import { demoPayrollPeriods, demoPayrollRecords } from "../../demo/payroll.js";
 
-const textIn = (fr, en, ar) => ({ fr, en, ar });
-
-const payrollPeriods = [
-  { id: "2026-08", label: textIn("Août 2026", "August 2026", "أوت 2026"), status: "PROCESSING" },
-  { id: "2026-07", label: textIn("Juillet 2026", "July 2026", "جويلية 2026"), status: "CLOSED" }
-];
-const DEFAULT_PAYROLL_PERIOD = "2026-08";
-export const normalizePayrollPeriod = periodId => payrollPeriods.some(period => period.id === periodId) ? periodId : DEFAULT_PAYROLL_PERIOD;
-
-const payrollRecords = [
-  {
-    id: "payroll-2026-08-01", period: "2026-08", name: textIn("Agent exemple 01", "Sample employee 01", "موظف افتراضي 01"),
-    number: "EMP-DEMO-001", status: "PAID", baseSalary: 72500, totalAllowances: 10500, totalDeductions: 4500,
-    grossSalary: 83000, netSalary: 78500,
-    elements: [
-      { type: "ALLOWANCE", amount: 8000, name: textIn("Indemnité illustrative", "Illustrative allowance", "منحة توضيحية") },
-      { type: "BONUS", amount: 2500, name: textIn("Prime illustrative", "Illustrative bonus", "علاوة توضيحية") },
-      { type: "DEDUCTION", amount: 4500, name: textIn("Retenue illustrative", "Illustrative deduction", "اقتطاع توضيحي") }
-    ],
-    payslip: { reference: "PAY-DEMO-2026-08-01", generatedAt: "2026-09-02", version: 1 }
-  },
-  {
-    id: "payroll-2026-08-02", period: "2026-08", name: textIn("Agent exemple 02", "Sample employee 02", "موظف افتراضي 02"),
-    number: "EMP-DEMO-002", status: "VALIDATED", baseSalary: 64500, totalAllowances: 8000, totalDeductions: 5500,
-    grossSalary: 72500, netSalary: 67000,
-    elements: [
-      { type: "ALLOWANCE", amount: 5500, name: textIn("Indemnité illustrative", "Illustrative allowance", "منحة توضيحية") },
-      { type: "BONUS", amount: 2500, name: textIn("Prime illustrative", "Illustrative bonus", "علاوة توضيحية") },
-      { type: "DEDUCTION", amount: 5500, name: textIn("Retenue illustrative", "Illustrative deduction", "اقتطاع توضيحي") }
-    ],
-  },
-  {
-    id: "payroll-2026-07-01", period: "2026-07", name: textIn("Agent exemple 01", "Sample employee 01", "موظف افتراضي 01"),
-    number: "EMP-DEMO-001", status: "PAID", baseSalary: 72500, totalAllowances: 9500, totalDeductions: 5000,
-    grossSalary: 82000, netSalary: 77000,
-    elements: [
-      { type: "ALLOWANCE", amount: 7000, name: textIn("Indemnité illustrative", "Illustrative allowance", "منحة توضيحية") },
-      { type: "BONUS", amount: 2500, name: textIn("Prime illustrative", "Illustrative bonus", "علاوة توضيحية") },
-      { type: "DEDUCTION", amount: 5000, name: textIn("Retenue illustrative", "Illustrative deduction", "اقتطاع توضيحي") }
-    ],
-    payslip: { reference: "PAY-DEMO-2026-07-01", generatedAt: "2026-08-03", version: 1 }
-  },
-  {
-    id: "payroll-2026-07-02", period: "2026-07", name: textIn("Agent exemple 02", "Sample employee 02", "موظف افتراضي 02"),
-    number: "EMP-DEMO-002", status: "PAID", baseSalary: 64500, totalAllowances: 8000, totalDeductions: 5500,
-    grossSalary: 72500, netSalary: 67000,
-    elements: [
-      { type: "ALLOWANCE", amount: 5500, name: textIn("Indemnité illustrative", "Illustrative allowance", "منحة توضيحية") },
-      { type: "BONUS", amount: 2500, name: textIn("Prime illustrative", "Illustrative bonus", "علاوة توضيحية") },
-      { type: "DEDUCTION", amount: 5500, name: textIn("Retenue illustrative", "Illustrative deduction", "اقتطاع توضيحي") }
-    ],
-    payslip: { reference: "PAY-DEMO-2026-07-02", generatedAt: "2026-08-03", version: 1 }
-  }
-];
-
-const payrollText = (s, value) => value?.[s.lang] || value?.fr || "";
-const payrollCurrency = (s, amount) => new Intl.NumberFormat({ fr: "fr-DZ", en: "en-DZ", ar: "ar-DZ" }[s.lang], {
-  style: "currency", currency: "DZD", minimumFractionDigits: 2, maximumFractionDigits: 2
-}).format(amount);
+const payrollText = (s, value) => value?.[s.lang] || value?.fr || value || "";
+export const normalizePayrollPeriod = (periodId, periods = demoPayrollPeriods) =>
+  periods.find(period => period.id === periodId)?.id || periods[0]?.id || "";
+const payrollPeriodsFor = s => s.presentationMode ? demoPayrollPeriods : s.payrollPeriods || [];
+const payrollRecordsFor = s => s.presentationMode ? demoPayrollRecords.filter(record => record.period === s.payrollPeriod) : s.payrollRecords || [];
+const payrollAmount = value => {
+  if (typeof value === "number") return Number.isFinite(value) ? value.toFixed(2) : "";
+  const text = String(value ?? "");
+  return /^-?\d+(?:\.\d{1,2})?$/u.test(text) ? text : "";
+};
+const payrollCurrency = (s, amount) => {
+  const value = payrollAmount(amount);
+  if (!value) return "—";
+  const negative = value.startsWith("-");
+  const [integerText, fractionText = "00"] = value.replace(/^-/, "").split(".");
+  const formatter = new Intl.NumberFormat({ fr: "fr-DZ", en: "en-DZ", ar: "ar-DZ" }[s.lang], {
+    style: "currency", currency: "DZD", minimumFractionDigits: 2, maximumFractionDigits: 2
+  });
+  const parts = formatter.formatToParts(BigInt(integerText)).map(part => part.type === "fraction"
+    ? { ...part, value: fractionText.padEnd(2, "0") } : part);
+  if (negative) parts.unshift({ type: "minusSign", value: "-" });
+  return parts.map(part => part.value).join("");
+};
 const payrollStatusTone = status => ({
   OPEN: "pending", PROCESSING: "in_progress", VALIDATED: "approved", CLOSED: "closed",
   DRAFT: "draft", CALCULATED: "pending", PAID: "paid"
@@ -69,16 +34,15 @@ const payrollStatusTone = status => ({
 const payrollStatus = (s, status) => `<span class="status-pill status--${payrollStatusTone(status)}">${t(s.lang, `payrollStatus_${status}`)}</span>`;
 
 export function payrollResults(s) {
-  const periodId = normalizePayrollPeriod(s.payrollPeriod);
-  const matches = payrollRecords.filter(record => record.period === periodId && matchesSearch(
-    s.payrollSearch, payrollText(s, record.name), record.number, t(s.lang, `payrollStatus_${record.status}`)
-  ));
+  const matches = payrollRecordsFor(s).filter(record => matchesSearch(s.payrollSearch,
+    payrollText(s, record.name), record.employeeNumber || record.number, t(s.lang, `payrollStatus_${record.status}`)));
   if (!matches.length) return `<div class="empty-state" role="status">${t(s.lang, "payrollNoMatchingRecords")}</div>`;
   return `<div class="table-wrap"><table><thead><tr>${["payrollEmployee", "employeeNumber", "status", "action"].map(key => `<th scope="col">${t(s.lang, key)}</th>`).join("")}</tr></thead><tbody>${matches.map(record => {
-    const openLabel = t(s.lang, "payrollOpenFor").replace("{name}", payrollText(s, record.name));
+    const name = payrollText(s, record.name);
+    const openLabel = t(s.lang, "payrollOpenFor").replace("{name}", name);
     return `<tr>
-      <td data-label="${h(t(s.lang, "payrollEmployee"))}"><strong>${h(payrollText(s, record.name))}</strong></td>
-      <td data-label="${h(t(s.lang, "employeeNumber"))}"><bdi dir="ltr">${h(record.number)}</bdi></td>
+      <td data-label="${h(t(s.lang, "payrollEmployee"))}"><strong>${h(name)}</strong></td>
+      <td data-label="${h(t(s.lang, "employeeNumber"))}"><bdi dir="ltr">${h(record.employeeNumber || record.number)}</bdi></td>
       <td data-label="${h(t(s.lang, "status"))}">${payrollStatus(s, record.status)}</td>
       <td class="table-actions" data-label="${h(t(s.lang, "action"))}"><button type="button" class="text-button" data-action="payroll-open" data-record-id="${h(record.id)}" aria-label="${h(openLabel)}">${t(s.lang, "payrollOpen")}</button></td>
     </tr>`;
@@ -88,44 +52,50 @@ export function payrollResults(s) {
 function payrollElements(s, record) {
   return `<div class="table-wrap"><table><thead><tr><th scope="col">${t(s.lang, "payrollElementName")}</th><th scope="col">${t(s.lang, "payrollElementType")}</th><th scope="col">${t(s.lang, "payrollElementAmount")}</th></tr></thead><tbody>${record.elements.map(element => `<tr>
     <td data-label="${h(t(s.lang, "payrollElementName"))}">${h(payrollText(s, element.name))}</td>
-    <td data-label="${h(t(s.lang, "payrollElementType"))}">${t(s.lang, `payrollElement_${element.type}`)}</td>
+    <td data-label="${h(t(s.lang, "payrollElementType"))}">${t(s.lang, `payrollElement_${element.type || element.element_type}`)}</td>
     <td data-label="${h(t(s.lang, "payrollElementAmount"))}">${payrollCurrency(s, element.amount)}</td>
   </tr>`).join("")}</tbody></table></div>`;
 }
 
 function payrollRecordDetail(s, record, period) {
   const back = button(t(s.lang, "payrollBack"), "payroll-back", "secondary");
-  const identity = card(`<div class="notice" role="status">${t(s.lang, "payrollDemoNotice")}</div><div class="payroll-record-heading"><div><h2>${h(payrollText(s, record.name))}</h2><p><bdi dir="ltr">${h(record.number)}</bdi> · ${h(payrollText(s, period.label))}</p></div>${payrollStatus(s, record.status)}</div>${detailGrid([
-    [t(s.lang, "payrollBase"), payrollCurrency(s, record.baseSalary)],
-    [t(s.lang, "payrollComplements"), payrollCurrency(s, record.totalAllowances)],
-    [t(s.lang, "payrollDeductions"), payrollCurrency(s, record.totalDeductions)],
-    [t(s.lang, "payrollGross"), payrollCurrency(s, record.grossSalary)],
-    [t(s.lang, "payrollNet"), payrollCurrency(s, record.netSalary)]
+  const name = payrollText(s, record.name) || record.employee?.name;
+  const employeeNumber = record.employee?.number || record.number;
+  const amounts = record.amounts || record;
+  const periodLabel = payrollText(s, period?.label) || period?.id || "";
+  const identity = card(`${s.presentationMode ? `<div class="notice" role="status">${t(s.lang, "payrollDemoNotice")}</div>` : ""}<div class="payroll-record-heading"><div><h2>${h(name)}</h2><p><bdi dir="ltr">${h(employeeNumber)}</bdi> · ${h(periodLabel)}</p></div>${payrollStatus(s, record.status)}</div>${detailGrid([
+    [t(s.lang, "payrollBase"), payrollCurrency(s, amounts.baseSalary)],
+    [t(s.lang, "payrollComplements"), payrollCurrency(s, amounts.totalAllowances)],
+    [t(s.lang, "payrollDeductions"), payrollCurrency(s, amounts.totalDeductions)],
+    [t(s.lang, "payrollGross"), payrollCurrency(s, amounts.grossSalary)],
+    [t(s.lang, "payrollNet"), payrollCurrency(s, amounts.netSalary)]
   ])}`);
-  const elements = card(`<h2 class="section-title">${t(s.lang, "payrollElements")}</h2>${payrollElements(s, record)}<p class="help-text">${t(s.lang, "payrollArithmeticNote")}</p>`);
-  const payslip = record.payslip ? card(`<h2 class="section-title">${t(s.lang, "payrollPayslip")}</h2>${detailGrid([
-    [t(s.lang, "payrollPayslipReference"), `<bdi dir="ltr">${h(record.payslip.reference)}</bdi>`],
-    [t(s.lang, "payrollPayslipGenerated"), `<time datetime="${h(record.payslip.generatedAt)}">${format(s, record.payslip.generatedAt)}</time>`],
-    [t(s.lang, "payrollPayslipVersion"), String(record.payslip.version)]
-  ])}<p class="help-text">${t(s.lang, "payrollFileUnavailable")}</p><div class="button-row"><button type="button" class="button button--secondary" disabled aria-describedby="payroll-file-note">${t(s.lang, "payrollPreviewUnavailable")}</button><button type="button" class="button button--secondary" disabled aria-describedby="payroll-file-note">${t(s.lang, "payrollDownloadUnavailable")}</button></div><p id="payroll-file-note" class="screen-reader-only">${t(s.lang, "payrollFileUnavailable")}</p>`)
-    : card(`<h2 class="section-title">${t(s.lang, "payrollPayslip")}</h2><div class="empty-state" role="status">${t(s.lang, "payrollNoPayslip")}</div>`);
-  return pageHeading(t(s.lang, "payrollPreview"), t(s.lang, "payrollRecordIntro"), back) +
-    `<div class="layout-stack">${identity}${elements}${payslip}</div>`;
+  const elements = card(`<h2 class="section-title">${t(s.lang, "payrollElements")}</h2>${record.elements?.length ? payrollElements(s, record) : `<div class="empty-state" role="status">${t(s.lang, "payrollNoElements")}</div>`}${s.presentationMode ? `<p class="help-text">${t(s.lang, "payrollArithmeticNote")}</p>` : ""}`);
+  const payslips = Array.isArray(record.payslip) ? record.payslip : record.payslip ? [record.payslip] : [];
+  const payslip = card(`<h2 class="section-title">${t(s.lang, "payrollPayslip")}</h2>${payslips.length ? payslips.map(item => detailGrid([
+    [t(s.lang, "payrollPayslipReference"), `<bdi dir="ltr">${h(item.reference || "")}</bdi>`],
+    [t(s.lang, "payrollPayslipGenerated"), item.generatedAt ? `<time datetime="${h(String(item.generatedAt).slice(0, 10))}">${format(s, item.generatedAt)}</time>` : "—"],
+    [t(s.lang, "payrollPayslipVersion"), String(item.version ?? "—")]
+  ])).join("") : `<div class="empty-state" role="status">${t(s.lang, "payrollNoPayslip")}</div>`}`);
+  return pageHeading(t(s.lang, "payrollPreview"), t(s.lang, "payrollRecordIntro"), back) + `<div class="layout-stack">${identity}${elements}${payslip}</div>`;
 }
 
 export function payroll(s) {
-  if (!hasPermission(s, "payroll.view")) return pageHeading(t(s.lang, "payroll")) + card(`<p class="notice" role="alert">${t(s.lang, "payrollAccessDenied")}</p>`);
-  const periodId = normalizePayrollPeriod(s.payrollPeriod);
-  const period = payrollPeriods.find(item => item.id === periodId);
-  const selectedRecord = payrollRecords.find(record => record.id === s.payrollSelectedRecordId && record.period === period.id);
-  if (selectedRecord) return payrollRecordDetail(s, selectedRecord, period);
+  if (s.role !== "hr" || !hasPermission(s, "payroll.view")) return pageHeading(t(s.lang, "payroll")) + card(`<p class="notice" role="alert">${t(s.lang, "payrollAccessDenied")}</p>`);
+  const periods = payrollPeriodsFor(s);
+  const period = periods.find(item => item.id === s.payrollPeriod);
+  const selectedRecord = s.presentationMode ? demoPayrollRecords.find(record => record.id === s.payrollSelectedRecordId && record.period === period?.id) :
+    (s.payrollDetail?.id === String(s.payrollSelectedRecordId) ? s.payrollDetail : null);
+  if (selectedRecord) return payrollRecordDetail(s, selectedRecord, period || selectedRecord.period);
+  const error = s.payrollError ? `<p class="notice" role="alert">${t(s.lang, s.payrollError)}</p>` : "";
+  if (s.payrollDetailLoading || s.payrollPeriodLoading) return pageHeading(t(s.lang, "payroll"), t(s.lang, "payrollIntro")) + card(`${error}<div class="loading-state" role="status">${t(s.lang, "payrollLoading")}</div>`);
+  if (!period) return pageHeading(t(s.lang, "payroll"), t(s.lang, "payrollIntro")) + card(`${error}<div class="empty-state" role="status">${t(s.lang, s.presentationMode ? "payrollNoMatchingRecords" : "payrollNoPeriods")}</div>`);
   return pageHeading(t(s.lang, "payroll"), t(s.lang, "payrollIntro")) +
     `<div class="layout-stack">
-      ${card(`<div class="notice" role="status">${t(s.lang, "payrollDemoNotice")}</div><div class="payroll-period-controls"><div class="field"><label for="payroll-period">${t(s.lang, "payrollPeriod")}</label><select id="payroll-period" class="filter-input">${payrollPeriods.map(item => `<option value="${h(item.id)}" ${period.id === item.id ? "selected" : ""}>${h(payrollText(s, item.label))}</option>`).join("")}</select></div><div class="payroll-period-status"><span>${t(s.lang, "payrollPeriodStatus")}</span>${payrollStatus(s, period.status)}</div></div>`)}
-      ${card(`<h2 class="section-title">${t(s.lang, "payrollEmployees")}</h2><div class="filters"><div class="field field--search"><label for="payroll-search">${t(s.lang, "payrollSearch")}</label><input class="filter-input" id="payroll-search" type="search" value="${h(s.payrollSearch)}" placeholder="${h(t(s.lang, "payrollSearchHint"))}"></div></div><div id="payroll-results" aria-live="polite">${payrollResults(s)}</div>`)}
+      ${card(`${s.presentationMode ? `<div class="notice" role="status">${t(s.lang, "payrollDemoNotice")}</div>` : ""}<div class="payroll-period-controls"><div class="field"><label for="payroll-period">${t(s.lang, "payrollPeriod")}</label><select id="payroll-period" class="filter-input">${periods.map(item => `<option value="${h(item.id)}" ${period.id === item.id ? "selected" : ""}>${h(payrollText(s, item.label) || item.id)}</option>`).join("")}</select></div><div class="payroll-period-status"><span>${t(s.lang, "payrollPeriodStatus")}</span>${payrollStatus(s, period.status)}</div></div>`)}
+      ${card(`<h2 class="section-title">${t(s.lang, "payrollEmployees")}</h2><div class="filters"><div class="field field--search"><label for="payroll-search">${t(s.lang, "payrollSearch")}</label><input class="filter-input" id="payroll-search" type="search" value="${h(s.payrollSearch)}" placeholder="${h(t(s.lang, "payrollSearchHint"))}"></div></div>${error}<div id="payroll-results" aria-live="polite">${s.payrollRecordsLoading ? `<div class="loading-state" role="status">${t(s.lang, "payrollLoading")}</div>` : payrollResults(s)}</div>${!s.presentationMode && s.payrollTotal > s.payrollPageSize ? `<div class="button-row"><button class="button button--secondary" data-action="payroll-page" data-page="${s.payrollPage - 1}" ${s.payrollPage <= 1 ? "disabled" : ""}>${t(s.lang, "previous")}</button><span>${s.payrollPage} / ${Math.ceil(s.payrollTotal / s.payrollPageSize)}</span><button class="button button--secondary" data-action="payroll-page" data-page="${s.payrollPage + 1}" ${s.payrollPage * s.payrollPageSize >= s.payrollTotal ? "disabled" : ""}>${t(s.lang, "next")}</button></div>` : ""}`)}
     </div>`;
 }
-
 export function hrDashboard(s) {
   const count = (...statuses) => s.documentRequestsLoading || s.documentRequestsError ? "—" : s.requests.filter(r => statuses.includes(r.status)).length;
   if (!hasPermission(s, "requests.view")) return pageHeading(t(s.lang, "dashboard"), t(s.lang, "requestQueueIntro"));

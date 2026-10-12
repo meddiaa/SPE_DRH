@@ -45,7 +45,7 @@ function results(s) {
     <td class="table-actions" data-label="${h(t(s.lang, "action"))}"><button type="button" class="text-button" data-action="career-open" data-employee-id="${h(employee.id)}">${t(s.lang, "careerOpenDossier")}</button></td>
   </tr>`).join("");
   const previous = s.careerPage > 1 ? button(t(s.lang, "previousPage"), "career-page", "secondary", `data-page="${s.careerPage - 1}"`) : "";
-  const next = end < s.careerTotal ? button(t(s.lang, "nextPage"), "career-page", "secondary", `data-page="${s.careerPage + 1}"`) : "";
+  const next = end < s.careerTotal ? button(t(s.lang, "nextPage"), "career-page", "primary", `data-page="${s.careerPage + 1}"`) : "";
   return `<p class="filter-count" role="status">${t(s.lang, "employeeResultRange").replace("{start}", start).replace("{end}", end).replace("{total}", s.careerTotal)}</p>
     <div class="table-wrap"><table><thead><tr>${["internalCode", "name", "employeeNumber", "careerDirection", "careerPosition", "careerGrade", "employmentStatus", "action"].map(key => `<th scope="col">${key === "internalCode" ? h(registryCopy(s, key)) : t(s.lang, key)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
     <div class="pagination" aria-label="${h(t(s.lang, "employeePagination"))}">${previous}<span>${t(s.lang, "employeePageNumber").replace("{page}", s.careerPage)}</span>${next}</div>`;

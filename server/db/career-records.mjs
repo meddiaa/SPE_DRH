@@ -3,6 +3,7 @@ import { appendAudit } from "./audit.mjs";
 import { validateCareerRecord } from "../lib/career-record-validation.mjs";
 import { careerRegisterColumns } from "../../src/features/hr/career-register-fields.js";
 import { getActiveCareerReferences, getCareerReferenceSnapshot } from "./career-references.mjs";
+import { getActiveFormReferenceCatalog, getFormReferenceCatalogById } from "./form-references.mjs";
 
 const SECTIONS = new Set(["civil", "initial", "current"]);
 const statuses = new Set(["ACTIVE", "SUSPENDED", "ON_LEAVE", "RETIRED", "TERMINATED"]);
@@ -32,6 +33,7 @@ async function employeeRow(db, employeeId, lock = false) {
 
 async function recordRows(db, employeeId, lock = false) {
   const [rows] = await db.execute(`SELECT section, version, encrypted_payload, updated_by_user_id, updated_at, reference_version_id,
+    form_reference_version_id,
     nin_hmac, social_security_hmac, code_counter FROM employee_career_records
     WHERE employee_id = ?${lock ? " FOR UPDATE" : ""}`, [employeeId]);
   return Object.fromEntries(rows.map(row => [row.section, row]));
@@ -42,6 +44,7 @@ function publicRecord(row, protection, employeeId) {
   const data = protection.decrypt(row.encrypted_payload, contextFor(employeeId, row.section, row.version));
   return { section: row.section, version: Number(row.version), data,
     referenceVersionId: row.reference_version_id === null || row.reference_version_id === undefined ? null : Number(row.reference_version_id),
+    formReferenceVersionId: row.form_reference_version_id === null || row.form_reference_version_id === undefined ? null : Number(row.form_reference_version_id),
     updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
     updatedBy: row.updated_by_user_id === null ? null : Number(row.updated_by_user_id) };
 }
@@ -116,6 +119,8 @@ export async function getCareerRecords(pool, { employeeId, userId, ip }, protect
     const { rows, records } = await versionsWithData(db, employeeId, protection);
     const active = await getActiveCareerReferences(db);
     if (!active) return { status: 503, error: "Career references unavailable" };
+    const activeFormReferences = await getActiveFormReferenceCatalog(db);
+    if (!activeFormReferences) return { status: 503, error: "Form reference catalog unavailable" };
     const snapshots = new Map([[active.id, active]]);
     for (const section of ["initial", "current"]) {
       const id = records[section]?.referenceVersionId;
@@ -125,8 +130,18 @@ export async function getCareerRecords(pool, { employeeId, userId, ip }, protect
         snapshots.set(id, snapshot);
       }
     }
+    const formSnapshots = new Map([[activeFormReferences.versionId, activeFormReferences]]);
+    for (const section of ["civil", "initial", "current"]) {
+      const id = records[section]?.formReferenceVersionId;
+      if (id && !formSnapshots.has(id)) {
+        const snapshot = await getFormReferenceCatalogById(db, id);
+        if (!snapshot) return { status: 503, error: "Form reference catalog unavailable" };
+        formSnapshots.set(snapshot.versionId, snapshot);
+      }
+    }
     await auditRead(db, { userId, ip, entityType: "CAREER_RECORDS", employeeId, description: "RH career records read" });
     return { status: 200, employee: employeeView(employee), records, references: { active, snapshots: [...snapshots.values()] },
+      formReferences: { active: activeFormReferences, snapshots: [...formSnapshots.values()] },
       links: links(employeeId, employee.internal_code, rows) };
   });
 }
@@ -152,24 +167,25 @@ function generatedCode(counter, data) {
 }
 
 async function putRecord(db, { employeeId, section, version, data, reason, userId, protection, exists = false,
-  ninHmac = null, socialHmac = null, codeCounter = null, referenceVersionId = null }) {
+  ninHmac = null, socialHmac = null, codeCounter = null, referenceVersionId = null, formReferenceVersionId }) {
   const context = contextFor(employeeId, section, version);
   const encrypted = protection.encrypt(data, context);
   if (exists) {
     await db.execute(`UPDATE employee_career_records SET version = ?, encrypted_payload = ?, updated_by_user_id = ?,
-      updated_at = UTC_TIMESTAMP(3), nin_hmac = ?, social_security_hmac = ?, code_counter = ?, reference_version_id = ?
-      WHERE employee_id = ? AND section = ?`, [version, encrypted, userId, ninHmac, socialHmac, codeCounter, referenceVersionId, employeeId, section]);
+      updated_at = UTC_TIMESTAMP(3), nin_hmac = ?, social_security_hmac = ?, code_counter = ?, reference_version_id = ?,
+      form_reference_version_id = ? WHERE employee_id = ? AND section = ?`, [version, encrypted, userId, ninHmac, socialHmac, codeCounter,
+      referenceVersionId, formReferenceVersionId, employeeId, section]);
   } else {
     await db.execute(`INSERT INTO employee_career_records
       (employee_id, section, version, encrypted_payload, updated_by_user_id, nin_hmac, social_security_hmac, code_counter,
-       reference_version_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
-    [employeeId, section, version, encrypted, userId, ninHmac, socialHmac, codeCounter, referenceVersionId]);
+       reference_version_id, form_reference_version_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
+    [employeeId, section, version, encrypted, userId, ninHmac, socialHmac, codeCounter, referenceVersionId, formReferenceVersionId]);
   }
   await db.execute(`INSERT INTO employee_career_record_revisions
-    (employee_id, section, version, encrypted_payload, encrypted_reason, actor_user_id, reference_version_id, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3))`, [employeeId, section, version, encrypted,
-    reason ? protection.encrypt({ reason }, { ...context, purpose: "reason" }) : null, userId, referenceVersionId]);
+    (employee_id, section, version, encrypted_payload, encrypted_reason, actor_user_id, reference_version_id, form_reference_version_id, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3))`, [employeeId, section, version, encrypted,
+    reason ? protection.encrypt({ reason }, { ...context, purpose: "reason" }) : null, userId, referenceVersionId, formReferenceVersionId]);
 }
 
 export async function saveCareerRecord(pool, input, protection) {
@@ -192,6 +208,10 @@ export async function saveCareerRecord(pool, input, protection) {
       let prior = employeeId ? await versionsWithData(db, employeeId, protection, true) : { rows: {}, records: {} };
       const current = prior.rows[section];
       if (versionOf(current) !== expectedVersion) return genericConflict;
+      const formReferences = current?.form_reference_version_id
+        ? await getFormReferenceCatalogById(db, Number(current.form_reference_version_id))
+        : await getActiveFormReferenceCatalog(db);
+      if (!formReferences) return { status: 503, error: "Form reference catalog unavailable" };
       if (section !== "civil") {
         const civil = prior.records.civil;
         if (!civil) return { status: 409, error: "Civil status is required" };
@@ -199,21 +219,21 @@ export async function saveCareerRecord(pool, input, protection) {
         const references = current ? await getCareerReferenceSnapshot(db, Number(current.reference_version_id)) : await getActiveCareerReferences(db);
         if (!references) return { status: 503, error: "Career references unavailable" };
         const validated = validateCareerRecord(section, data, { civilData: civil.data, internalCode: employee.internal_code, employeeId,
-          references: references.data });
+          references: references.data, formReferences });
         if (validated.fields.length) return { status: 400, error: "Invalid fields", fields: validated.fields };
         const version = expectedVersion + 1;
         await putRecord(db, { employeeId, section, version, data: validated.data, reason, userId, protection,
-          exists: Boolean(current), referenceVersionId: references.id });
+          exists: Boolean(current), referenceVersionId: references.id, formReferenceVersionId: formReferences.versionId });
         await appendAudit(db, { userId, action: expectedVersion ? "UPDATE" : "CREATE", entityType: "CAREER_RECORD",
           entityId: employeeId, ip, description: `RH ${section} career record ${expectedVersion ? "updated" : "created"}`,
           oldValues: expectedVersion ? { section, version: expectedVersion } : null,
-          newValues: { section, version, referenceVersionId: references.id } });
+          newValues: { section, version, referenceVersionId: references.id, formReferenceVersionId: formReferences.versionId } });
         const { rows, records } = await versionsWithData(db, employeeId, protection);
         return { status: expectedVersion ? 200 : 201, employee: employeeView(employee),
           record: publicRecord(rows[section], protection, employeeId), links: links(employeeId, employee.internal_code, rows), records };
       }
 
-      const validated = validateCareerRecord("civil", data, { internalCode: "pending" });
+      const validated = validateCareerRecord("civil", data, { internalCode: "pending", formReferences });
       if (validated.fields.length) return { status: 400, error: "Invalid fields", fields: validated.fields };
       const ninHmac = protection.blindIndex(validated.data.nin, "nin");
       const socialHmac = protection.blindIndex(validated.data.socialSecurityNumber, "socialSecurityNumber");
@@ -256,7 +276,7 @@ export async function saveCareerRecord(pool, input, protection) {
       const version = expectedVersion + 1;
       const civilData = { ...validated.data, internalCode: code };
       await putRecord(db, { employeeId, section, version, data: civilData, reason, userId, protection,
-        exists: Boolean(current), ninHmac, socialHmac, codeCounter });
+        exists: Boolean(current), ninHmac, socialHmac, codeCounter, formReferenceVersionId: formReferences.versionId });
       await appendAudit(db, { userId, action: expectedVersion ? "UPDATE" : "CREATE", entityType: "CAREER_RECORD",
         entityId: employeeId, ip, description: `RH civil career record ${expectedVersion ? "updated" : "created"}`,
         oldValues: expectedVersion ? { section, version: expectedVersion, internalCode: previousInternalCode } : null,

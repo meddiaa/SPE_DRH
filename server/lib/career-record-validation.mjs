@@ -4,6 +4,7 @@ import { isValidCareerField } from "../../src/features/hr/career-field-validatio
 import { calculateCareerFields } from "../../src/features/hr/career-workbook-logic.js";
 import { resolveCivilStatusField, isSingleMaritalStatus } from "../../src/features/hr/civil-status-rules.js";
 import { resolveCareerReferenceField } from "../../src/features/hr/career-reference-fields.js";
+import { resolveFormReferenceField } from "../../src/features/hr/form-reference-fields.js";
 
 const formFields = Object.freeze({
   civil: civilStatusFields,
@@ -17,7 +18,6 @@ const adminDerivedFields = Object.freeze({
 });
 const calculatedPage = Object.freeze({ civil: "civilStatus", initial: "initial", current: "current" });
 const maxFields = 128;
-const unsafeFreeText = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]/u;
 
 function isPlainObject(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -30,8 +30,7 @@ function normalizedFieldValue(field, value, values, now, minDate) {
   if (typeof value !== "string") return undefined;
   const identifier = Boolean(field.validationRule);
   const normalized = identifier ? value : value.normalize("NFC").trim();
-  const boundedField = { ...field, maxLength: Math.min(field.maxLength ?? 1000, 1000) };
-  if (["text", "textarea", "tel"].includes(field.type) && unsafeFreeText.test(normalized)) return undefined;
+  const boundedField = { ...field, maxLength: Math.min(field.maxLength ?? 120, 1000) };
   return isValidCareerField(boundedField, normalized, values, { now, minDate }) ? normalized : undefined;
 }
 
@@ -86,7 +85,12 @@ export function validateCareerRecord(section, input, context = {}) {
       else if (value === "") result[field.name] = "";
       continue;
     }
-    const resolved = section === "civil" ? resolveCivilStatusField(field, result) : resolveCareerReferenceField(field, context.references);
+    const careerField = section === "civil" ? field : resolveCareerReferenceField(field, context.references,
+      { requireSnapshot: Object.hasOwn(context, "references") });
+    const resolved = section === "civil"
+      ? resolveCivilStatusField(careerField, result, context.formReferences, { requireCatalog: Object.hasOwn(context, "formReferences") })
+      : resolveFormReferenceField(careerField, context.formReferences, result,
+        { requireCatalog: Object.hasOwn(context, "formReferences") });
     const normalized = normalizedFieldValue(resolved, value, result, now,
       section === "civil" ? undefined : context.civilData?.birthDate);
     if (normalized === undefined) invalid.add(field.name);
@@ -95,6 +99,7 @@ export function validateCareerRecord(section, input, context = {}) {
 
   const derived = deriveCalculatedValues(section, result, context);
   for (const [name, error] of Object.entries(derived.errors)) {
+    if (name === "indexAllowance" && invalid.has("seniorPositionLevel")) continue;
     if (error && (name !== "internalCode" || !context.internalCode)) invalid.add(name);
   }
   Object.assign(result, derived.values);

@@ -4,7 +4,7 @@
 
 The Career Management parent only expands/collapses three translated sidebar sections. Each section opens its own workbook-shaped register, followed by a New button to open its form. Civil status has five steps (identity, birth, parents, family, contact) followed by review. Initial recruitment has three steps and current administrative status has five. Existing audited employee dossiers and career decisions remain accessible from register rows.
 
-Normal authenticated RH users can now save and modify all three sections in MySQL, linked by employee ID. Matricules are generated automatically. Encrypted payloads, version checks and audited revisions are described in [career-record-persistence.md](career-record-persistence.md). Presentation and inspection remain unsaved.
+Normal authenticated RH users can now save and modify all three sections in MySQL, linked by employee ID. Matricules are generated automatically. Encrypted payloads, version checks and audited revisions are described in [career-record-persistence.md](career-record-persistence.md). Presentation remains unsaved.
 
 ## Workbook mapping
 
@@ -37,7 +37,7 @@ Administrative-status metadata records the source sheet and cell for each input.
 - `src/features/hr/career-calculations.js`: shared calculation integration and targeted readonly-control updates without redrawing the active form.
 - `src/features/hr/career-registry-filters.js`: reusable guarded filter state; actual searches remain authorized, parameterized and audited on the server.
 - `src/features/hr/career-register-fields.js`, `career-register-views.js`: exact workbook table columns with translated labels, a shared filtered/paginated register, and separate directory name/matricule columns. Missing worksheet data remains blank. Private workbook rows are not bundled.
-- `src/features/hr/career-section-controller.js`: shared register/form transitions, draft cleanup, and inspection toggling for the normal portal and isolated presentation. Turning inspection off restarts required validation at step one. Inspection steps are never marked completed or allowed to persist an incomplete record.
+- `src/features/hr/career-section-controller.js`: shared register/form transitions and draft cleanup for the normal portal and isolated presentation.
 - `src/ui/navigation.js`: shared sidebar definition and expanded submenu.
 
 Drafts are kept only in JavaScript memory. They are cleared on page exit, session cleanup, presentation role switch and page hide. No browser storage, URL parameters or client logs receive civil-status values. In the normal authenticated portal, explicit reads/saves use the protected HR API; presentation never sends these drafts to an API. This reduces retention; it is not a guarantee against a compromised browser or device.
@@ -62,8 +62,7 @@ Next validates the current step against the full draft. Review validates every
 editable field and opens the first invalid step. Each offending field receives
 an accessible, translated generic message; the user is not shown the exact
 failed rule. Correcting a field clears its message without redrawing or losing
-focus. Inspection still permits direct step browsing; it cannot bypass Next or
-Review validation. Closing or changing session clears the error map with the draft.
+focus. Next and Review always enforce validation. Closing or changing session clears the error map with the draft.
 
 Verification: `npm.cmd run test:ui` includes the field controls regression suite;
 `node tests/ui/civil-status.browser.mjs` checks actual Next/review blocking and

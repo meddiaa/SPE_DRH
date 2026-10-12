@@ -42,7 +42,8 @@ export const state = {
   careerEmployees: [], careerLoading: false, careerError: "", careerSelectedEmployeeId: null,
   careerDetail: null, careerDetailLoading: false, careerOptions: null, careerOptionsLoading: false,
   careerFormOpen: false, careerFormPhase: "edit", careerBusy: false, careerDraft: null,
-  careerMenuOpen: false, careerSectionMode: "list", careerInspectionMode: false,
+  careerActionConfirmation: null, careerActionBaseline: null,
+  careerMenuOpen: false, careerSectionMode: "list",
   careerRecordMode: "list", careerRecordConfirm: false, careerRecordBusy: false, careerRecordReason: "",
   careerRecordError: "", careerRecordVersion: 0, careerRecordCivilVersion: 0, careerRecords: null,
   careerRecordChoosingEmployee: false, careerRecordSavingEmployeeId: null, careerRecordSaved: false, careerRecordSavedVersion: null,
@@ -51,12 +52,18 @@ export const state = {
   careerAdministrativeDraft: {}, careerAdministrativePhase: "edit", careerAdministrativeError: "", careerAdministrativeFieldErrors: {}, careerAdministrativeStep: 1,
   hrEmployees: [], employeeSearch: "", employeePage: 1, employeePageSize: 25, employeeTotal: 0,
   employeeLoading: false, employeeDetailLoading: false, employeeSelectedId: null, employeeDetail: null, employeeError: "",
-  payrollSearch: "", payrollPeriod: "2026-08", payrollSelectedRecordId: null,
+  employeeProfile: null, employeeProfileLoading: false, employeeProfileError: "",
+  payrollSearch: "", payrollPeriod: "", payrollSelectedRecordId: null,
+  payrollPeriods: [], payrollPeriodLoading: false, payrollRecords: [], payrollRecordsLoading: false,
+  payrollPage: 1, payrollPageSize: 25, payrollTotal: 0, payrollDetail: null,
+  payrollDetailLoading: false, payrollError: "",
+  activity: [], activityPage: 1, activityPageCount: 0, activityTotal: 0,
+  activityLoading: false, activityError: "",
   authEpoch: 0, registrationLoadVersion: 0
 };
 
 export const rolePages = {
   employee: new Set(["dashboard", "newRequest", "leaveRequest", "myLeaves", "leaveDetail", "myRequests", "myDocuments", "profile", "help", "detail"]),
   hr: new Set(["dashboard", "requests", "employees", "documents", "leave", "leaveDetail", "careers", "careerCivilStatus", "careerInitialSituation", "careerCurrentSituation", "payroll", "history", "help", "detail"]),
-  admin: new Set(["dashboard", "accountRequests", "accountRequestDetail", "users", "documentCatalog", "leaveTypes", "history", "help"])
+  admin: new Set(["dashboard", "accountRequests", "accountRequestDetail", "users", "documentCatalog", "leaveTypes", "careerReferences", "history", "help"])
 };

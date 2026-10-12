@@ -4,15 +4,20 @@ import { state as initialState } from "../../src/app/state.js";
 import { createCivilStatusController } from "../../src/features/hr/civil-status-controller.js";
 import { createAdministrativeStatusController } from "../../src/features/hr/administrative-status-controller.js";
 import { createCareerRecordController } from "../../src/features/hr/career-record-controller.js";
+import { civilStatus as renderCivilStatus } from "../../src/features/hr/civil-status-views.js";
 import { careerRecordLinks } from "../../src/features/hr/career-record-components.js";
 import { administrativeStatusForms } from "../../src/features/hr/administrative-status-fields.js";
 import { workbookCareerReferences } from "../../src/features/hr/career-workbook-logic.js";
+import { getInitialFormReferenceCatalog } from "../../server/db/form-references.mjs";
+
+const formCatalog = getInitialFormReferenceCatalog();
 
 const stateFor = (overrides = {}) => ({
   ...structuredClone(initialState), signedIn: true, role: "hr", page: "careerCivilStatus", authEpoch: 4,
   user: { permissions: ["employees.manage", "history.view"] }, csrfToken: "csrf-test", careerSectionMode: "form",
   careerRecordMode: "create", careerRecordVersion: 0, careerSelectedEmployeeId: null,
   careerRecordConfirm: false, careerRecordBusy: false,
+  careerWorkbookContext: { formReferences: formCatalog, formReferenceVersionId: formCatalog.versionId },
   ...overrides
 });
 
@@ -26,6 +31,10 @@ test("linked career sections remain available without version-history controls o
       careerRecordHistoryOpen: true, careerRecordHistoryLoading: false,
       careerRecordHistory: [{ section: "civil", version: 1, updatedBy: "PRIVATE_ACTOR", reason: "PRIVATE_REASON" }] }));
     assert.equal([...html.matchAll(/data-action="career-record-link"/gu)].length, 3);
+    assert.match(html, /<section class="civil-status-group career-record-panel" aria-labelledby="career-record-links-title">/u);
+    const linkedTitle = html.match(/<h2 class="section-title" id="career-record-links-title">([^<]+)<\/h2>/u)?.[1];
+    assert.ok(linkedTitle);
+    assert.ok(html.includes(`<nav class="career-record-links" aria-label="${linkedTitle}">`));
     assert.doesNotMatch(html, /career-record-history|Version history|Historique des versions|سجل الإصدارات|PRIVATE_ACTOR|PRIVATE_REASON|· v[123]/u);
   }
 });
@@ -67,12 +76,47 @@ function setup(overrides) {
   const civil = createCivilStatusController({ state, draw });
   const administrative = createAdministrativeStatusController({ state, draw });
   const controller = createCareerRecordController({ state, civilStatus: civil, administrativeStatus: administrative, draw });
-  return { state, controller };
+  return { state, controller, civil, administrative };
 }
+
+test("reopening initial recruitment and clicking Next retains every saved administrative status", async () => {
+  for (const option of formCatalog.options.administrativeStatus) {
+    const { state, controller, administrative } = setup({ page: "careerInitialSituation",
+      careerSectionMode: "list", careerEmployees: [{ id: 12 }] });
+    await withFetch(async () => response(200, {
+      employee: { id: 12 }, links: { internalCode: "000001901234", civilVersion: 1 },
+      references: { active: { id: 1, data: workbookCareerReferences }, snapshots: [] },
+      records: { civil: { version: 1, data: { birthDate: "1990-01-01" } },
+        initial: { version: 1, data: { administrativeStatus: option.value } }, current: null }
+    }), async () => {
+      await controller.open(12);
+      assert.equal(state.careerAdministrativeDraft.administrativeStatus, option.value);
+      administrative.next({ elements: {} });
+      assert.equal(state.careerAdministrativeStep, 2);
+      assert.equal(state.careerAdministrativeDraft.administrativeStatus, option.value);
+      const group = administrativeStatusForms.careerInitialSituation.groups[1];
+      const fields = administrativeStatusForms.careerInitialSituation.fields.filter(field => group.fields.includes(field.name));
+      const elements = Object.fromEntries(fields.map(field => [field.name, { value: field.name === "administrativeStatus"
+        ? option.value : field.options?.[0]?.value ?? (field.type === "date" ? "2020-01-01" : "Synthetic") }]));
+      administrative.next({ elements });
+      assert.equal(state.careerAdministrativeDraft.administrativeStatus, option.value);
+      assert.equal(state.careerAdministrativeFieldErrors.administrativeStatus, undefined);
+    });
+  }
+});
 
 async function withFetch(fetcher, run) {
   const original = globalThis.fetch;
-  globalThis.fetch = fetcher;
+  globalThis.fetch = async (url, options) => {
+    if (String(url) === "/api/hr/form-references") return response(200, { catalog: formCatalog });
+    const result = await fetcher(url, options);
+    if (result.ok && String(url).includes("/career-records") && String(url).includes("/employees/")) {
+      const body = await result.json();
+      body.formReferences ??= { active: formCatalog, snapshots: [formCatalog] };
+      return response(result.status, body);
+    }
+    return result;
+  };
   try { await run(); }
   finally { if (original === undefined) delete globalThis.fetch; else globalThis.fetch = original; }
 }
@@ -119,23 +163,86 @@ test("civil record confirmation posts once with CSRF, then reloads the saved sec
       assert.equal(state.careerSectionMode, "list");
       assert.equal(state.careerRecordSaved, true);
       assert.equal(state.careerEmployees[0].id, 81);
+      assert.equal(state.careerSearch, "");
+      assert.equal(state.careerNameFilter, "");
+      assert.equal(state.careerCodeFilter, "");
+      assert.equal(state.careerStatusFilter, "");
     } finally {
       if (original === undefined) delete globalThis.fetch; else globalThis.fetch = original;
     }
   });
 });
 
-test("starting a new civil record clears the previously selected employee identity and code", () => {
+test("saving any career section preserves filters entered by the user", async () => {
+  const filters = { careerSearch: "manual search", careerNameFilter: "Amina", careerCodeFilter: "000018", careerStatusFilter: "ACTIVE" };
+  for (const page of ["careerCivilStatus", "careerInitialSituation", "careerCurrentSituation"]) {
+    const { state, controller } = setup({ ...filters, page, careerRecordConfirm: true,
+      civilStatusPhase: "review", careerAdministrativePhase: "review", careerRecordVersion: 1,
+      careerSelectedEmployeeId: "18", careerRecordReason: "Verified correction" });
+    await withFetch(async (url, options = {}) => options.method === "POST" ? response(200, {
+      employee: { id: 18, firstName: "Changed", internalCode: "000099901234" },
+      record: { version: 2 }
+    }) : response(200, { employees: [{ id: 18 }], page: 1, pageSize: 25, total: 1 }), async () => {
+      await controller.confirmSave();
+      assert.equal(state.careerRecordSaved, true);
+      for (const [key, expected] of Object.entries(filters)) assert.equal(state[key], expected, `${page}: ${key}`);
+    });
+  }
+});
+
+test("opening and closing any career section keeps the user's filters unchanged", async () => {
+  const filters = { careerSearch: "manual search", careerNameFilter: "Amina", careerCodeFilter: "000018", careerStatusFilter: "ACTIVE" };
+  for (const page of ["careerCivilStatus", "careerInitialSituation", "careerCurrentSituation"]) {
+    const { state, controller } = setup({ ...filters, page, careerSectionMode: "list", careerEmployees: [{ id: 18 }] });
+    await withFetch(async url => String(url).includes("/employees/") ? response(200, {
+      employee: { id: 18, firstName: "Changed", internalCode: "000099901234" },
+      records: { civil: { version: 1, data: { firstNameLatin: "Changed", birthDate: "1990-01-01" } },
+        initial: { version: 1, data: {} }, current: { version: 1, data: {} } },
+      links: { civilVersion: 1, internalCode: "000099901234" },
+      references: { active: { id: 1, data: workbookCareerReferences } }
+    }) : response(200, { employees: [{ id: 18 }], page: 1, pageSize: 25, total: 1 }), async () => {
+      await controller.open(18);
+      assert.equal(state.careerRecordMode, "edit");
+      for (const [key, expected] of Object.entries(filters)) assert.equal(state[key], expected, `${page}: ${key}`);
+      controller.close();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(state.careerSectionMode, "list");
+      for (const [key, expected] of Object.entries(filters)) assert.equal(state[key], expected, `${page}: ${key}`);
+    });
+  }
+});
+
+test("starting a new civil record clears the previously selected employee identity and code", async () => {
   const { state, controller } = setup({
     careerSectionMode: "list",
     careerWorkbookContext: { employeeId: 18, internalCode: "000026901234", firstName: "Old", familyName: "Person" },
     civilStatusDraft: { firstNameLatin: "Old", internalCode: "000026901234" }
   });
-  controller.beginNew("careerCivilStatus");
+  await withFetch(async () => response(200, {}), async () => controller.beginNew("careerCivilStatus"));
   assert.equal(state.careerRecordMode, "create");
   assert.equal(state.careerWorkbookContext.employeeId, undefined);
   assert.equal(state.civilStatusDraft.firstNameLatin, "");
   assert.equal(state.civilStatusDraft.internalCode, "");
+});
+
+test("a late form catalog cannot open an editable form after authentication changes", async () => {
+  const pending = deferred();
+  const original = globalThis.fetch;
+  globalThis.fetch = () => pending.promise;
+  try {
+    const { state, controller } = setup({ careerSectionMode: "list" });
+    const opening = controller.beginNew();
+    controller.reset();
+    state.authEpoch += 1;
+    state.page = "careerCurrentSituation";
+    pending.resolve(response(200, { catalog: formCatalog }));
+    await opening;
+    assert.equal(state.careerRecordMode, "list");
+    assert.equal(state.careerActionBaseline, null);
+    assert.deepEqual(state.careerWorkbookContext, {});
+  } finally {
+    if (original === undefined) delete globalThis.fetch; else globalThis.fetch = original;
+  }
 });
 
 test("deferred lists and employee details cannot restore data after reset or navigation", async t => {
@@ -182,18 +289,46 @@ test("deferred lists and employee details cannot restore data after reset or nav
   });
 });
 
+test("opening an existing civil record hides the editor until load completes and stays closed on failure", async () => {
+  const pending = deferred();
+  await withFetch(() => pending.promise, async () => {
+    const { state, controller } = setup({ careerSectionMode: "list", careerEmployees: [{ id: 12 }],
+      civilStatusDraft: { nin: "OLD_PRIVATE" }, civilStatusPhase: "review" });
+    const opening = controller.open(12);
+
+    assert.equal(state.careerRecordBusy, true);
+    assert.equal(state.careerRecordMode, "loading");
+    assert.equal(Object.hasOwn(state.civilStatusDraft, "nin"), false);
+    assert.match(renderCivilStatus(state), /role="status"/u);
+    assert.doesNotMatch(renderCivilStatus(state), /id="civil-status-form"|civil-status-next|OLD_PRIVATE/u);
+
+    pending.resolve(response(503, { error: "unavailable" }));
+    await opening;
+
+    assert.equal(state.careerRecordBusy, false);
+    assert.equal(state.careerRecordMode, "unavailable");
+    assert.equal(state.careerRecordError, "careerRecordUnavailable");
+    assert.doesNotMatch(renderCivilStatus(state), /id="civil-status-form"|civil-status-next|OLD_PRIVATE/u);
+    assert.match(renderCivilStatus(state), /data-action="civil-status-close"/u);
+  });
+});
+
 test("career corrections still send version checks and require a reason without history UI", async () => {
   const posts = [];
   await withFetch(async (url, options = {}) => {
     posts.push({ url: String(url), options });
     return response(409, { error: "Career record conflict" });
   }, async () => {
-    const { state, controller } = setup({ page: "careerCurrentSituation", careerAdministrativePhase: "review",
+    const { state, controller, administrative } = setup({ page: "careerCurrentSituation", careerAdministrativePhase: "review",
       careerSelectedEmployeeId: "12", careerRecordMode: "edit", careerRecordVersion: 2, careerRecordCivilVersion: 3,
-      careerWorkbookContext: { references: structuredClone(workbookCareerReferences), referenceVersionId: 1 },
+      careerWorkbookContext: { references: structuredClone(workbookCareerReferences), referenceVersionId: 1,
+        formReferences: formCatalog, formReferenceVersionId: formCatalog.versionId },
       careerAdministrativeDraft: Object.fromEntries(administrativeStatusForms.careerCurrentSituation.fields
         .filter(field => !field.readonly).map(field => [field.name,
           field.options?.[0]?.value ?? (field.type === "date" ? "2020-01-01" : field.type === "number" ? "1" : "Verified change")])) });
+    let validations = 0;
+    const validate = administrative.validate;
+    administrative.validate = () => { validations += 1; return validate(); };
     controller.requestSave();
     await controller.confirmSave();
     assert.equal(posts.length, 0, "A correction without a reason must not be submitted");
@@ -204,9 +339,77 @@ test("career corrections still send version checks and require a reason without 
     assert.equal(payload.expectedVersion, 2);
     assert.equal(payload.expectedCivilVersion, 3);
     assert.equal(payload.reason, "Verified correction reason");
+    assert.equal(validations, 1, "Validation happens before opening confirmation, not again on confirm");
     assert.equal(state.careerRecordError, "careerRecordRefresh");
     assert.equal(state.careerRecordConfirm, false);
+    assert.equal(state.careerRecordReason, "Verified correction reason");
+    assert.equal(state.careerAdministrativeDraft.statusEffectiveDate, "2020-01-01");
     controller.requestSave();
     assert.equal(state.careerRecordConfirm, false, "A stale dossier cannot be resubmitted without refreshing");
+  });
+});
+
+test("server field validation clears only rejected editable values and returns to the affected step", async () => {
+  await withFetch(async () => response(400, { error: "INVALID_FIELDS", fields: ["statusDecisionNumber", "internalCode", "unknown"] }), async () => {
+    const { state, controller } = setup({ page: "careerCurrentSituation", careerAdministrativePhase: "review",
+      careerSelectedEmployeeId: "12", careerRecordMode: "edit", careerRecordVersion: 2, careerRecordCivilVersion: 3,
+      careerWorkbookContext: { references: structuredClone(workbookCareerReferences), referenceVersionId: 1,
+        formReferences: formCatalog, formReferenceVersionId: formCatalog.versionId },
+      careerAdministrativeDraft: Object.fromEntries(administrativeStatusForms.careerCurrentSituation.fields
+        .filter(field => !field.readonly).map(field => [field.name,
+          field.options?.[0]?.value ?? (field.type === "date" ? "2020-01-01" : field.type === "number" ? "1" : "Verified value")])) });
+    state.careerRecordReason = "Verified correction reason";
+
+    controller.requestSave();
+    await controller.confirmSave();
+
+    assert.equal(state.careerAdministrativeError, "civilStatusInvalid");
+    assert.equal(state.careerRecordError, "");
+    assert.equal(state.careerAdministrativePhase, "edit");
+    assert.equal(state.careerAdministrativeStep, 2);
+    assert.equal(state.careerAdministrativeDraft.statusDecisionNumber, "");
+    assert.equal(state.careerAdministrativeDraft.statusEffectiveDate, "2020-01-01");
+    assert.equal(state.careerAdministrativeFieldErrors.statusDecisionNumber, "careerFormCheckField");
+    assert.equal(Object.hasOwn(state.careerAdministrativeFieldErrors, "internalCode"), false);
+    assert.equal(state.careerRecordReason, "Verified correction reason");
+  });
+});
+
+
+test("new civil forms capture an independent editable baseline and clear it on reset", async () => {
+  const { state, controller } = setup({ careerSectionMode: "list" });
+  await withFetch(async () => response(200, {}), async () => controller.beginNew());
+  assert.equal(state.careerActionBaseline.page, "careerCivilStatus");
+  assert.equal(state.careerActionBaseline.employeeId, null);
+  assert.equal(state.careerActionBaseline.recordVersion, 0);
+  assert.equal(state.careerActionBaseline.data.firstNameLatin, "");
+  assert.equal(Object.hasOwn(state.careerActionBaseline.data, "internalCode"), false);
+  state.civilStatusDraft.firstNameLatin = "Edited";
+  assert.equal(state.careerActionBaseline.data.firstNameLatin, "");
+  controller.reset();
+  assert.equal(state.careerActionBaseline, null);
+});
+
+test("loaded civil and administrative forms capture the saved editable baseline", async () => {
+  await withFetch(async () => response(200, {
+    employee: { id: 18, internalCode: "000018901234" },
+    records: { civil: { version: 3, data: { firstNameLatin: "Amina", birthDate: "1990-01-01" } },
+      initial: { version: 2, data: { decisionNumber: "Saved decision" } } },
+    links: { civilVersion: 3, internalCode: "000018901234" }
+  }), async () => {
+    for (const page of ["careerCivilStatus", "careerInitialSituation"]) {
+      const { state, controller } = setup({ page, careerSectionMode: "list", careerEmployees: [{ id: 18 }] });
+      await controller.open(18);
+      const baseline = state.careerActionBaseline;
+      assert.equal(baseline.page, page);
+      assert.equal(baseline.employeeId, "18");
+      assert.equal(baseline.recordVersion, page === "careerCivilStatus" ? 3 : 2);
+      const key = page === "careerCivilStatus" ? "firstNameLatin" : "decisionNumber";
+      const draft = page === "careerCivilStatus" ? state.civilStatusDraft : state.careerAdministrativeDraft;
+      const saved = baseline.data[key];
+      draft[key] = "Changed";
+      assert.equal(baseline.data[key], saved);
+      assert.equal(Object.hasOwn(baseline.data, "internalCode"), false);
+    }
   });
 });

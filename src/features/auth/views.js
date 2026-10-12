@@ -14,7 +14,7 @@ export function login(s) {
     <h2 id="account-status-title">${t(s.lang, s.authError === "accountPendingLogin" ? "accountPendingTitle" : "accountRejectedTitle")}</h2>
     <p id="account-status-description">${t(s.lang, s.authError)}</p>
     ${s.authError === "accountRejectedLogin" && s.authDetail ? `<div class="message-box message-box--warning"><h3>${t(s.lang, "accountRejectionReason")}</h3><p>${h(s.authDetail)}</p></div>` : ""}
-    <div class="button-row button-row--end"><button type="button" class="button button--primary" data-action="dismiss-account-status">${t(s.lang, "close")}</button></div>
+    <div class="button-row button-row--end"><button type="button" class="button button--danger" data-action="dismiss-account-status">${t(s.lang, "close")}</button></div>
   </section></div>` : "";
   return `<div class="login-layout">${card(`
     <div class="login-heading"><h1>${t(s.lang, "signIn")}</h1><p>${t(s.lang, "loginIntro")}</p></div>
@@ -51,7 +51,7 @@ export function registrationForm(s) {
         <div class="field"><label for="reg-confirmPassword">${t(s.lang, "confirmPassword")} <span class="required-mark">*</span></label><div class="password-field"><input id="reg-confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>${passwordToggle(s, "reg-confirmPassword")}</div></div>
       </div>
       ${s.registrationError ? `<p class="form-error" role="alert">${t(s.lang, s.registrationError)}</p>` : ""}
-      <div class="button-row">${button(t(s.lang, "backToLogin"), "login", "secondary", s.registrationBusy ? "disabled" : "")}<button type="submit" class="button button--primary" ${s.registrationBusy ? "disabled" : ""}>${t(s.lang, "sendAccountRequest")}</button></div>
+      <div class="button-row">${button(t(s.lang, "backToLogin"), "login", "secondary", s.registrationBusy ? "disabled" : "")}<button type="submit" class="button button--success" ${s.registrationBusy ? "disabled" : ""}>${t(s.lang, "sendAccountRequest")}</button></div>
     </form></section></div>`;
 }
 

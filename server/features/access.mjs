@@ -33,11 +33,12 @@ export function createAccessHandler(auth) {
       sendJson(response, 401, { error: "Authentication required" });
       return true;
     }
-    if (!auth.hasPermission(current, "users.view")) {
+    if (current.session.user.role !== "admin" || !auth.hasPermission(current, "users.view")) {
       sendJson(response, 403, { error: "Forbidden" });
       return true;
     }
-    sendJson(response, 200, { users: await auth.listUsers() });
+    sendJson(response, 200, { users: await auth.listUsers({ userId: current.session.userId,
+      ip: request.socket.remoteAddress || null, entityType: "USER_LIST" }) });
     return true;
   };
 }

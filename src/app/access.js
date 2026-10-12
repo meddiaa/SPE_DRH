@@ -2,6 +2,7 @@ export const hasPermission = (state, code) => state.user?.permissions?.includes(
 export const assignableRoles = Object.freeze(["employee", "hr", "admin"]);
 
 export function canPage(state, page) {
+  if (page === "careerReferences") return state.signedIn && state.role === "admin" && hasPermission(state, "career_references.manage");
   if (["careerCivilStatus", "careerInitialSituation", "careerCurrentSituation"].includes(page)) {
     return state.signedIn && state.role === "hr" && hasPermission(state, "employees.manage");
   }

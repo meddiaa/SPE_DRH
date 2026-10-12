@@ -1,6 +1,6 @@
 # Career reference management
 
-Career workbook lookup tables are stored as immutable, versioned MySQL snapshots. Migration `009_career_reference_data.sql` creates the schema after migration `008_career_records.sql`; it does not declare any workbook values approved. `npm.cmd run db:migrate` calls `ensureInitialCareerReferenceSnapshot(pool)` after successful migrations. That helper seeds version 1 from the bundled workbook only when there is no active snapshot and labels it `source: supplied-workbook`, `status: PROVISIONAL`.
+Career workbook lookup tables are stored as immutable, versioned MySQL snapshots. Migration `009_career_reference_data.sql` creates the schema after migration `008_career_records.sql`; migration `010` grants the reference manager to authorized administrators; this does not declare any workbook values approved. `npm.cmd run db:migrate` calls `ensureInitialCareerReferenceSnapshot(pool)` after successful migrations. That helper seeds version 1 from the bundled workbook only when there is no active snapshot and labels it `source: supplied-workbook`, `status: PROVISIONAL`.
 
 ## Snapshot contract
 
@@ -28,17 +28,17 @@ Each list is stored in typed SQL columns. Grade category rows link rank mappings
 
 `createCareerReferencesFeature(auth, pool)` handles:
 
-- `GET /api/hr/career-references`: active snapshot plus version metadata.
-- `GET /api/hr/career-references/:id`: one historical snapshot.
-- `POST /api/hr/career-references`: publish a complete new snapshot.
+- `GET /api/admin/career-references`: active snapshot plus version metadata.
+- `GET /api/admin/career-references/:id`: one historical snapshot.
+- `POST /api/admin/career-references`: publish a complete new snapshot.
 
-Reads require `employees.view` or `employees.manage`. Publishing requires `employees.manage`, same-origin validation, and the session CSRF token before the body is read. The POST body has exactly `data`, `source`, `reason`, `expectedVersion`, and `effectiveFrom`. The expected active version is checked under a transaction lock; conflicts return HTTP 409. Snapshots are append-only and publication can set only `PROVISIONAL`. A successful publish writes the snapshot and audit event in the same transaction and moves the active pointer atomically.
+Reads require an authenticated administrator with `career_references.manage`. Publishing requires the same permission, same-origin validation, and the session CSRF token before the body is read. The POST body has exactly `data`, `source`, `reason`, `expectedVersion`, and `effectiveFrom`. The expected active version is checked under a transaction lock; conflicts return HTTP 409. Snapshots are append-only and publication can set only `PROVISIONAL`. A successful publish writes the snapshot and audit event in the same transaction and moves the active pointer atomically.
 
-Allowed source labels are `supplied-workbook`, `hr-correction`, and `official-document`. An official-document source label records provenance chosen by the operator; it does not constitute approval. The schema and API currently expose no approval action or approved status.
+Allowed source labels are `supplied-workbook`, `hr-correction` (shown as administrative correction in the manager), and `official-document`. An official-document source label records provenance chosen by the operator; it does not constitute approval. The schema and API currently expose no approval action or approved status.
 
-## RH interface and calculations
+## Admin interface and calculations
 
-The three career registers expose **Référentiels / Reference tables / الجداول المرجعية** to authorized RH in normal authenticated mode. The popup lets RH choose a reference table and an existing row, edit typed values, enter a source, effective date and reason, review the change, then explicitly confirm publication. It offers no deletion and no version-history screen. Concurrent publication requires reloading the active reference before submitting again. Presentation mode has no reference publication action.
+The admin panel exposes career reference management to authenticated administrators with `career_references.manage`. The manager lets an administrator choose a reference table and an existing row, edit typed values, enter a source, effective date and reason, review the change, then explicitly confirm publication. It offers no deletion and no version-history screen. Concurrent publication requires reloading the active reference before submitting again. Presentation mode shows the page in read-only mode with a disabled management control.
 
 New administrative records use the active database snapshot. Corrections retain the record's original snapshot; authenticated previews and the authoritative Node calculation both use that reference. Reads retain saved derived values rather than recalculating history using newer tables. Snapshot integrity is checked when loaded. The bundled JavaScript arrays remain the seed and the isolated presentation baseline.
 

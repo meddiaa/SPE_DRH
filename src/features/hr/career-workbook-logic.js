@@ -55,7 +55,7 @@ export function deriveCivilInternalCode(birthDate, sequenceMaximum, nin) {
 }
 
 export function normalizeWorkbookOption(value) {
-  return String(value).replace(/\u0640/gu, "").replace(/\s+/gu, " ").trim();
+  return String(value).normalize("NFC").replace(/\u0640/gu, "").replace(/\s+/gu, " ").trim();
 }
 
 export function calculateExactSeniorFunctionCategory(value, references = workbookCareerReferences) {
@@ -109,7 +109,8 @@ function lookupSeniorityIndex(categoryValue, seniorityValue, references) {
   if (!hasValue(categoryValue) || !hasValue(seniorityValue)) return { error: "MISSING_INPUT" };
   // AD/AE spells ه with tatweel; Tableau7 also spells ج/2 as ج2.
   // Keep source data intact and reconcile only these verified spelling differences.
-  const categoryKey = value => normalizeWorkbookOption(value).replace(/^ج2$/u, "ج/2");
+  const categoryKey = value => normalizeWorkbookOption(value).toLocaleLowerCase("ar").replace(/^ج2$/u, "ج/2");
+  // Category keys follow publication normalization without modifying source values.
   const category = categoryKey(categoryValue);
   const row = references.seniorityIndexTable.find(item => categoryKey(item.category) === category);
   const column = references.seniorityHeaders.indexOf(String(seniorityValue));

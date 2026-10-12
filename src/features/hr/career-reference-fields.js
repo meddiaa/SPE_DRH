@@ -1,21 +1,28 @@
 import { normalizeWorkbookOption } from "./career-workbook-logic.js";
+import { seniorPositionAllowanceTable } from "./career-workbook-data.js";
 
 const sourceFor = Object.freeze({
   currentGrade: { table: "rankCategoryTable", value: row => row.rank },
   recruitmentGrade: { table: "rankCategoryTable", value: row => row.rank },
   seniorFunction: { table: "seniorFunctionCategoryTable", value: row => row.function },
-  seniorFunctionSeniority: { table: "seniorityHeaders", value: value => value }
+  seniorFunctionSeniority: { table: "seniorityHeaders", value: value => value },
+  seniorPositionLevel: { table: "seniorPositionAllowanceTable", value: row => row.level,
+    fallback: seniorPositionAllowanceTable }
 });
 
 export function isCareerReferenceField(field) {
-  return Object.hasOwn(sourceFor, field?.name);
+  return field?.type === "select" && Object.hasOwn(sourceFor, field?.name);
 }
 
 export function resolveCareerReferenceField(field, references, { requireSnapshot = false } = {}) {
   const sourceConfig = Object.hasOwn(sourceFor, field?.name) ? sourceFor[field.name] : null;
   if (!sourceConfig) return field;
-  const table = references?.[sourceConfig.table];
-  if (!Array.isArray(table)) return requireSnapshot ? { ...field, options: [] } : field;
+  let table = references?.[sourceConfig.table];
+  if (!Array.isArray(table)) {
+    if (requireSnapshot) return { ...field, options: [] };
+    if (sourceConfig.fallback) table = sourceConfig.fallback;
+    else return field;
+  }
   const source = table.map(sourceConfig.value);
   return { ...field, options: source.map(sourceValue => {
     const value = normalizeWorkbookOption(sourceValue);

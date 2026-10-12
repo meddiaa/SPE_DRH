@@ -10,7 +10,7 @@ The normal authenticated portal stores the three sections in the configured MySQ
 
 All three sections use `employees.employee_id` as their stable link. Names and identifiers are unsuitable as foreign keys because corrections can change them. A successful save returns to the relevant section's register and refreshes its list. The presentation server remains an isolated, unsaved demonstration.
 
-The initial register maps its workbook employment, status, decision and visa columns to the saved recruitment fields. Initial administrative status is an explicit required RH choice; old records without one remain unassigned until corrected. All editable career dates must be real calendar dates no later than today in Africa/Algiers. Administrative dates cannot precede the linked civil birth date. These checks run on Next, Review and Save and on the server; inspection mode does not bypass saves. Field feedback remains generic.
+The initial register maps its workbook employment, status, decision and visa columns to the saved recruitment fields. Initial administrative status is an explicit required RH choice; old records without one remain unassigned until corrected. All editable career dates must be real calendar dates no later than today in Africa/Algiers. Administrative dates cannot precede the linked civil birth date. These checks run on Next, Review and Save and on the server. Inspection mode has been removed. Field feedback remains generic.
 
 ## Migration 008
 

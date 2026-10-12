@@ -5,6 +5,7 @@ import { t } from "../../shared/i18n.js";
 import { resolveCivilStatusField } from "./civil-status-rules.js";
 import { careerSelectOptions } from "./career-select-options.js";
 import { isCareerReferenceField, resolveCareerReferenceField } from "./career-reference-fields.js";
+import { resolveFormReferenceField } from "./form-reference-fields.js";
 
 const copy = {
   inheritedCode: ["Repris du dossier du personnel sélectionné.", "Taken from the selected personnel record.", "مأخوذ من ملف الموظف المحدد."],
@@ -43,8 +44,11 @@ export function refreshCareerComputedControls(state, root) {
   const errors = civil ? state.civilStatusFieldErrors : state.careerAdministrativeFieldErrors;
   const prefix = civil ? "civil-status" : "administrative-status";
   for (const baseField of fields) {
-    const field = civil ? resolveCivilStatusField(baseField, draft ?? {}) : resolveCareerReferenceField(baseField,
-      state.careerWorkbookContext?.references, { requireSnapshot: !state.presentationMode });
+    const formReferences = state.careerWorkbookContext?.formReferences;
+    const field = civil ? resolveCivilStatusField(baseField, draft ?? {}, formReferences,
+      { requireCatalog: !state.presentationMode }) : resolveFormReferenceField(resolveCareerReferenceField(baseField,
+      state.careerWorkbookContext?.references, { requireSnapshot: !state.presentationMode }), formReferences,
+      draft ?? {}, { requireCatalog: !state.presentationMode });
     const control = root.querySelector?.(`#${prefix}-${field.name}`);
     if (control && !civil && isCareerReferenceField(baseField)) {
       const optionsKey = JSON.stringify([state.lang, state.careerWorkbookContext?.referenceVersionId ?? null,
@@ -56,7 +60,8 @@ export function refreshCareerComputedControls(state, root) {
       control.value = draft?.[field.name] ?? "";
     }
     if (control && civil && ["birthDaira", "birthCommune"].includes(field.name)) {
-      const optionsKey = JSON.stringify([state.lang, draft?.birthWilaya, field.name === "birthCommune" ? draft?.birthDaira : ""]);
+      const optionsKey = JSON.stringify([state.lang, state.careerWorkbookContext?.formReferenceVersionId ?? null,
+        draft?.birthWilaya, field.name === "birthCommune" ? draft?.birthDaira : ""]);
       // Keep the mounted select and its focus while updating dependent choices.
       if (control.dataset?.optionsKey !== optionsKey) {
         control.innerHTML = careerSelectOptions(state, field, draft?.[field.name] ?? "");

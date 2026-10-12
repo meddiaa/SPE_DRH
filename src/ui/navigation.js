@@ -31,7 +31,7 @@ const groups = {
   admin: [
     { items: [["dashboard", "dashboard", "home"]] },
     { label: "manageAccess", items: [["accountRequests", "accountRequests", "users"], ["users", "users", "user"]] },
-    { label: "manageServices", items: [["documentCatalog", "documentCatalog", "document"], ["leaveTypes", "leaveTypes", "calendar"]] },
+    { label: "manageServices", items: [["documentCatalog", "documentCatalog", "document"], ["leaveTypes", "leaveTypes", "calendar"], ["careerReferences", "careerReferences", "career"]] },
     { items: [["history", "history", "history"], ["help", "help", "help"]] }
   ]
 };

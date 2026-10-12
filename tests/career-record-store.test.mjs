@@ -2,6 +2,28 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { saveCareerRecord, listCareerRecords } from "../server/db/career-records.mjs";
 import { civilStatusFields } from "../src/features/hr/civil-status-fields.js";
+import { algeriaGeographyData } from "../src/shared/algeria-geography-data.js";
+import { formReferenceFingerprint, getInitialFormReferenceCatalog } from "../server/db/form-references.mjs";
+
+const formCatalog = getInitialFormReferenceCatalog();
+const formCatalogFingerprint = formReferenceFingerprint(formCatalog);
+
+function formCatalogResult(sql) {
+  if (sql.includes("active_form_reference_version")) return [[{ id: 9, version: 1,
+    source: "approved-form-baseline", source_reference: formCatalog.sourceReference,
+    fingerprint: formCatalogFingerprint }], []];
+  if (sql.includes("FROM form_reference_options")) return [Object.entries(formCatalog.options).flatMap(([catalog_key, options]) =>
+    options.map(option => ({ catalog_key, value: option.value, label_fr: option.label.fr, label_en: option.label.en, label_ar: option.label.ar }))), []];
+  const wilayas = algeriaGeographyData.flatMap(([code, value, fr, en]) => [{ wilaya_code: code, value,
+    label_fr: `${code} — ${fr}`, label_en: `${code} — ${en}`, label_ar: `${code} — ${value}` }]);
+  if (sql.includes("FROM form_reference_wilayas")) return [wilayas, []];
+  if (sql.includes("FROM form_reference_dairas")) return [algeriaGeographyData.flatMap(([wilaya_code, , , , dairas]) =>
+    dairas.map(([value, fr], index) => ({ wilaya_code, position: index + 1, value, label_fr: fr, label_en: fr, label_ar: value }))), []];
+  if (sql.includes("FROM form_reference_communes")) return [algeriaGeographyData.flatMap(([wilaya_code, , , , dairas]) =>
+    dairas.flatMap(([, daira, communes], dairaIndex) => communes.map(([value, fr], index) => ({ wilaya_code,
+      daira_position: dairaIndex + 1, position: index + 1, value, label_fr: fr, label_en: fr, label_ar: value })))), []];
+  return null;
+}
 
 const civilData = () => Object.fromEntries(civilStatusFields.filter(field => !field.readonly).map(field => [field.name,
   field.options?.[0].value ?? (field.name.endsWith("Ar") ? "أمين" : field.name.endsWith("Latin") ? "Amine" :
@@ -23,6 +45,8 @@ test("career record creation rolls back employee, sequence, and payload when rev
     async beginTransaction() { operations.push("begin"); },
     async execute(sql, params = []) {
       operations.push(sql.split(/\s+/u).slice(0, 4).join(" "));
+      const catalog = formCatalogResult(sql);
+      if (catalog) return catalog;
       if (sql.startsWith("INSERT INTO employees")) inserts.push(params);
       if (sql.startsWith("SELECT GREATEST(last_counter")) return [[{ last_counter: 27 }], []];
       if (sql.startsWith("INSERT INTO employees")) return [{ insertId: 81 }, []];
@@ -57,6 +81,8 @@ test("attaching civil status to an imported employee checks identity before rese
       if (sql.startsWith("SELECT employee_id, employee_number")) return [[{ employee_id: 12, employee_number: "OFFICIAL-12",
         internal_code: "LEGACY-12", first_name: "Amine", last_name: "Amine", employment_status: "ACTIVE",
         date_of_birth: new Date("1975-01-02T00:00:00.000Z") }], []];
+      const catalog = formCatalogResult(sql);
+      if (catalog) return catalog;
       if (sql.startsWith("SELECT section, version")) return [[], []];
       throw new Error(`Unexpected query: ${sql}`);
     },

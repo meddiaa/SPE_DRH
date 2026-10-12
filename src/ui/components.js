@@ -12,14 +12,12 @@ export const personFor = (s, key) => {
     ...key.person,
     initials: key.person.name.split(/\s+/u).map(part => part[0]).slice(0, 2).join("").toUpperCase()
   };
-  if (key !== "self" || s.role !== "employee" || s.user?.username === "employee@example.com") return people[key];
-  const name = s.user?.displayName || s.user?.username || "—";
-  return {
-    name,
-    number: s.user?.employeeNumber || "—",
-    direction: "—",
-    initials: name.split(/\s+/).map(part => part[0]).slice(0, 2).join("").toUpperCase()
-  };
+  if (key !== "self" || s.role !== "employee") return people[key];
+  if (s.presentationMode) return people.self;
+  const profile = s.employeeProfile || {};
+  const name = profile.name || s.user?.displayName || "?";
+  return { name, number: profile.number || s.user?.employeeNumber || "?", direction: profile.direction || "?",
+    initials: name.split(/\s+/u).map(part => part[0]).slice(0, 2).join("").toUpperCase() };
 };
 export const button = (label, action, modifier = "primary", extra = "") =>
   `<button type="button" class="button button--${modifier}" data-action="${action}" ${extra}>${label}</button>`;

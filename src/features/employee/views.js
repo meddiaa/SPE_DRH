@@ -7,7 +7,8 @@ export function employeeDashboard(s) {
   const own = s.requests.filter(r => r.employee === "self").sort((a, b) => b.id - a.id);
   const actions = hasPermission(s, "requests.create") ? `<section aria-labelledby="employee-tasks-title"><h2 class="section-title" id="employee-tasks-title">${t(s.lang, "whatWouldYouLike")}</h2><div class="task-grid">${taskCard(s, "requestDocument", "documentTaskHelp", "document", "new-request")}${taskCard(s, "leaveRequest", "leaveTaskHelp", "calendar", "leave-request")}</div></section>` : "";
   const overview = hasPermission(s, "requests.view_own") ? recentActivity(s, own) : "";
-  return pageHeading(`${t(s.lang, "welcome")}, ${h(s.user?.displayName || people.self.name)}`, t(s.lang, "employeeHomeIntro")) + `<div class="layout-stack">${actions}${overview}</div>`;
+  const greeting = s.presentationMode ? people.self.name : personFor(s, "self").name;
+  return pageHeading(`${t(s.lang, "welcome")}, ${h(greeting)}`, t(s.lang, "employeeHomeIntro")) + `<div class="layout-stack">${actions}${overview}</div>`;
 }
 
 function recentActivity(s, own) {
@@ -52,7 +53,7 @@ export function requestForm(s) {
       [t(s.lang, "direction"), h(person.direction)],
       [t(s.lang, "catalogKind"), h(t(s.lang, s.formKind))],
       [t(s.lang, "documentType"), h(documentTypeLabel(s, selectedType?.id || s.formType))]
-    ])}<div class="button-row">${button(t(s.lang, "back"), "request-back", "secondary", s.documentSubmitBusy ? "disabled" : "")}${button(t(s.lang, s.documentSubmitBusy ? "sendingRequest" : "submit"), "request-submit", "primary", s.documentSubmitBusy ? "disabled" : "")}</div>`;
+    ])}<div class="button-row">${button(t(s.lang, "back"), "request-back", "secondary", s.documentSubmitBusy ? "disabled" : "")}${button(t(s.lang, s.documentSubmitBusy ? "sendingRequest" : "submit"), "request-submit", "success", s.documentSubmitBusy ? "disabled" : "")}</div>`;
   } else {
     const createdRequest = s.requests.find(request => request.id === s.createdId);
     content = `<h2 class="section-title confirmation-title">${t(s.lang, "requestSent")}</h2><p>${t(s.lang, "requestSentText")}</p>${statusGuidance(s, "submitted")}${detailGrid([
@@ -78,6 +79,12 @@ export function myDocuments(s) {
 }
 
 export function profile(s) {
+  if (!s.presentationMode && s.employeeProfileLoading) {
+    return pageHeading(t(s.lang, "profile")) + `<p role="status">${t(s.lang, "checkingSession")}</p>`;
+  }
+  if (!s.presentationMode && s.employeeProfileError) {
+    return pageHeading(t(s.lang, "profile")) + `<div class="request-feedback"><p class="form-error" role="alert">${t(s.lang, s.employeeProfileError)}</p>${button(t(s.lang, "reload"), "reload-employee-profile", "secondary")}</div>`;
+  }
   const person = personFor(s, "self");
   return pageHeading(t(s.lang, "profile")) + `<div class="layout-stack">${personCard(s, person)}${card(detailGrid([
     [t(s.lang, "name"), h(person.name)], [t(s.lang, "reference"), h(person.number)],
@@ -129,7 +136,7 @@ export function employeeLeaveRequest(s) {
     if (Number.isInteger(selected?.defaultDays) && selected.defaultDays > 0) {
       details.push([t(s.lang, "leaveDefaultDays"), `${selected.defaultDays} ${t(s.lang, "days")} · ${t(s.lang, "indicativeOnly")}`]);
     }
-    content = `<h2 class="section-title">${t(s.lang, "review")}</h2><p class="section-note">${t(s.lang, "reviewBeforeSending")}</p>${error}${detailGrid(details)}<div class="button-row">${button(t(s.lang, "back"), "leave-back", "secondary", s.employeeLeaveSubmitBusy ? "disabled" : "")}${button(t(s.lang, s.employeeLeaveSubmitBusy ? "sendingRequest" : "submitLeaveDemo"), "leave-submit", "primary", s.employeeLeaveSubmitBusy ? "disabled" : "")}</div>`;
+    content = `<h2 class="section-title">${t(s.lang, "review")}</h2><p class="section-note">${t(s.lang, "reviewBeforeSending")}</p>${error}${detailGrid(details)}<div class="button-row">${button(t(s.lang, "back"), "leave-back", "secondary", s.employeeLeaveSubmitBusy ? "disabled" : "")}${button(t(s.lang, s.employeeLeaveSubmitBusy ? "sendingRequest" : "submitLeaveDemo"), "leave-submit", "success", s.employeeLeaveSubmitBusy ? "disabled" : "")}</div>`;
   } else {
     const request = s.employeeLeaveRequests.find(item => item.reference === s.employeeLeaveCreatedId);
     if (!request) {

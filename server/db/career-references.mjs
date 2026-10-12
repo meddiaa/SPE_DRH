@@ -148,7 +148,7 @@ export async function publishCareerReferenceSnapshot(pool, input) {
       const id = await createSnapshot(db, { version, data: validation.data, source: input.source,
         effectiveFrom: input.effectiveFrom, actorUserId: input.actorUserId });
       await appendAudit(db, { userId: input.actorUserId, action: "CREATE", entityType: "CAREER_REFERENCE_SNAPSHOT",
-        entityId: id, ip: input.ip || null, description: "RH provisional career reference snapshot published",
+        entityId: id, ip: input.ip || null, description: "Admin provisional career reference snapshot published",
         oldValues: current ? { id: current.id, version: current.version } : null,
         newValues: { id, version, source: input.source, status: "PROVISIONAL", effectiveFrom: input.effectiveFrom,
           fingerprint: careerReferenceFingerprint(validation.data), reason: input.reason } });

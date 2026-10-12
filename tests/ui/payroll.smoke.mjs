@@ -4,6 +4,10 @@ const users = {
   hr: { id: "2", username: "hr", role: "hr", permissions: ["requests.view", "employees.view", "employees.manage", "payroll.view"], displayName: "Agent RH" },
   limitedHr: { id: "4", username: "limitedHr", role: "hr", permissions: ["requests.view", "employees.view", "employees.manage"], displayName: "Agent RH" }
 };
+const savedRecords = [
+  { id: "81", employeeNumber: "EMP-018", name: "Meriem Test", status: "PAID" },
+  { id: "82", employeeNumber: "EMP-019", name: "Nadir Test", status: "VALIDATED" }
+];
 let sessionUser = null;
 const calls = [];
 const response = (status, body = null) => ({
@@ -22,6 +26,32 @@ globalThis.fetch = async (path, options = {}) => {
   }
   if (path === "/api/auth/logout") { sessionUser = null; return response(204); }
   if (path === "/api/document-types") return response(200, { types: [] });
+  if (path === "/api/hr/payroll/periods") return response(200, { periods: [
+    { id: "2098-07", year: 2098, month: 7, status: "VALIDATED" },
+    { id: "2098-06", year: 2098, month: 6, status: "CLOSED" }
+  ] });
+  if (path.startsWith("/api/hr/payroll/periods/") && path.includes("/records?")) {
+    const url = new URL(path, "http://localhost");
+    const records = url.pathname.includes("2098-07") ? savedRecords : [
+      { id: "83", employeeNumber: "EMP-018", name: "Meriem Test", status: "PAID" }
+    ];
+    const query = url.searchParams.get("q")?.toLocaleLowerCase() || "";
+    return response(200, { records: records.filter(record => !query || `${record.name} ${record.employeeNumber}`.toLocaleLowerCase().includes(query)),
+      page: Number(url.searchParams.get("page")) || 1, pageSize: 25, total: records.length });
+  }
+  if (path === "/api/hr/payroll/records/81") return response(200, { record: {
+    id: "81", period: { id: "2098-07", year: 2098, month: 7, status: "VALIDATED" },
+    employee: { number: "EMP-018", name: "Meriem Test" }, status: "PAID",
+    amounts: { baseSalary: "72500.11", totalAllowances: "10500.00", totalDeductions: "4500.00", grossSalary: "83000.11", netSalary: "78500.11" },
+    elements: [{ name: "Persisted allowance", type: "ALLOWANCE", amount: "10500.00" }],
+    payslip: [{ reference: "PAY-DB-2098-07-81", generatedAt: "2098-08-02", version: 1 }]
+  } });
+  if (path === "/api/hr/payroll/records/82") return response(200, { record: {
+    id: "82", period: { id: "2098-07", year: 2098, month: 7, status: "VALIDATED" },
+    employee: { number: "EMP-019", name: "Nadir Test" }, status: "VALIDATED",
+    amounts: { baseSalary: "64500.00", totalAllowances: "8000.00", totalDeductions: "5500.00", grossSalary: "72500.00", netSalary: "67000.00" },
+    elements: [], payslip: []
+  } });
   throw new Error(`Unexpected request: ${path}`);
 };
 
@@ -42,8 +72,7 @@ globalThis.window = { scrollTo() {}, history: { replaceState() {} } };
 await import("../../src/main.js");
 assert.equal(document.documentElement.lang, "ar", "Arabic must be the initial language");
 assert.equal(document.documentElement.dir, "rtl");
-// Exercise an explicit language selection before the existing French workflows.
-listeners.click({ target: { closest() { return { dataset: { action: "language", lang: "fr" } }; } } });
+listeners.click({ target: { closest() { return { dataset: { action: "language", lang: "en" } }; } } });
 await new Promise(setImmediate);
 const { state } = await import("../../src/app/state.js");
 
@@ -64,86 +93,45 @@ async function signOut() {
 }
 
 await signIn("hr");
-contains('data-page="payroll"');
 click("navigate", { page: "payroll" });
-contains("Données de démonstration fictives");
-contains("Période de paie");
-contains("En cours");
-contains("Agent exemple 01");
-contains("Voir l’aperçu");
-assert.ok(app.innerHTML.includes('<label for="payroll-search">'));
-assert.ok(app.innerHTML.includes('<label for="payroll-period">'));
+await new Promise(setImmediate);
+contains("Payroll period");
+contains("Meriem Test");
 assert.ok(app.innerHTML.includes('data-action="payroll-open"'));
-assert.ok(!app.innerHTML.includes("72 500"), "Amounts stay hidden in the employee list");
-change({ id: "payroll-period", value: "1900-01" });
-assert.equal(state.payrollPeriod, "2026-08");
-contains("Agent exemple 01");
-contains("Agent exemple 02");
-change({ id: "payroll-period", value: "2026-07" });
-assert.equal(state.payrollPeriod, "2026-07");
-contains("Juillet 2026");
-change({ id: "payroll-period", value: "2026-08" });
-contains("Août 2026");
-
-input({ id: "payroll-search", value: "EMP-DEMO-002" });
-assert.ok(payrollResults.innerHTML.includes("Agent exemple 02"));
-assert.ok(!payrollResults.innerHTML.includes("Agent exemple 01"));
-click("payroll-open", { recordId: "payroll-2026-08-02" });
-contains("Traitement de base");
-contains("Primes et indemnités");
-contains("Retenues");
-contains("Brut");
-contains("Net");
-contains("Bulletin de paie");
-contains("Aucun bulletin n'a été généré pour cet exemple.");
-assert.ok(!app.innerHTML.includes("PAY-DEMO-2026-08-02"));
-assert.ok(!app.innerHTML.includes("Téléchargement indisponible"));
-click("payroll-back");
+assert.ok(!app.innerHTML.includes("Sample data only"), "normal mode uses persisted API data");
+assert.ok(!app.innerHTML.includes("72500.11"), "amounts stay hidden in the employee list");
+assert.ok(calls.some(call => call.path === "/api/hr/payroll/periods"));
+assert.ok(calls.some(call => call.path.startsWith("/api/hr/payroll/periods/2098-07/records")));
+change({ id: "payroll-period", value: "2098-06" });
+await new Promise(setImmediate);
+assert.equal(state.payrollPeriod, "2098-06");
+contains("2098-06");
+change({ id: "payroll-period", value: "2098-07" });
+await new Promise(setImmediate);
+input({ id: "payroll-search", value: "EMP-019" });
+await new Promise(resolve => setTimeout(resolve, 350));
+assert.ok(app.innerHTML.includes("Nadir Test"));
+assert.ok(!app.innerHTML.includes("Meriem Test"));
 input({ id: "payroll-search", value: "" });
-click("payroll-open", { recordId: "payroll-2026-08-01" });
-contains("PAY-DEMO-2026-08-01");
-assert.ok(app.innerHTML.includes("Téléchargement indisponible"));
-assert.ok(app.innerHTML.includes("<button type=\"button\" class=\"button button--secondary\" disabled"));
-const formatDzd = amount => new Intl.NumberFormat("fr-DZ", { style: "currency", currency: "DZD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
-assert.ok(app.innerHTML.includes(formatDzd(72500)), "Base amount appears in the selected fictional record");
-assert.ok(app.innerHTML.includes(formatDzd(83000)), "Gross total appears in the selected fictional record");
-assert.ok(app.innerHTML.includes(formatDzd(78500)), "Net total appears in the selected fictional record");
+await new Promise(resolve => setTimeout(resolve, 350));
+click("payroll-open", { recordId: "81" });
+await new Promise(setImmediate);
+contains("Base salary");
+contains("Gross");
+contains("Net");
+contains("PAY-DB-2098-07-81");
 assert.ok(!app.innerHTML.includes("file_path"));
 assert.ok(!app.innerHTML.includes('data-action="download"'));
-assert.ok(!calls.some(call => call.path.includes("payroll")));
-
-click("language", { lang: "en" });
-contains("Sample data only");
-contains("Base salary");
-contains("Payslip");
-click("language", { lang: "ar" });
-assert.equal(document.documentElement.dir, "rtl");
-contains("بيانات تجريبية وهمية");
-contains("المبلغ الصافي");
-
+assert.ok(calls.some(call => call.path === "/api/hr/payroll/records/81"));
 click("payroll-back");
-change({ id: "payroll-period", value: "2026-07" });
-input({ id: "payroll-search", value: "EMP-DEMO-002" });
-click("payroll-open", { recordId: "payroll-2026-07-02" });
-assert.equal(state.payrollSelectedRecordId, "payroll-2026-07-02");
+await new Promise(setImmediate);
 await signOut();
-assert.equal(state.payrollSearch, "");
-assert.equal(state.payrollPeriod, "2026-08");
-assert.equal(state.payrollSelectedRecordId, null);
-await signIn("hr");
-assert.equal(state.payrollSearch, "");
-assert.equal(state.payrollPeriod, "2026-08");
-assert.equal(state.payrollSelectedRecordId, null);
-click("language", { lang: "fr" });
-click("navigate", { page: "payroll" });
-contains("Agent exemple 01");
-contains("Agent exemple 02");
-await signOut();
+assert.deepEqual(state.payrollRecords, []);
+assert.equal(state.payrollDetail, null);
+const payrollCallsBeforeUnauthorized = calls.filter(call => call.path.includes("/api/hr/payroll/")).length;
 await signIn("limitedHr");
-assert.ok(!app.innerHTML.includes('data-page="payroll"'));
 click("navigate", { page: "payroll" });
-assert.ok(!app.innerHTML.includes("Agent exemple 01"));
-assert.ok(!app.innerHTML.includes("PAY-DEMO-2026-08-02"));
-
-assert.equal(calls.filter(call => call.path.includes("payroll")).length, 0);
-console.log("Payroll UI smoke test passed: permission gate, fictional search and detail, read-only payslip metadata, and FR/EN/AR RTL.");
+assert.ok(!app.innerHTML.includes('data-page="payroll"'), "limited HR cannot open payroll without payroll.view");
+assert.equal(calls.filter(call => call.path.includes("/api/hr/payroll/")).length, payrollCallsBeforeUnauthorized,
+  "unauthorized staff never call payroll endpoints");
+console.log("Payroll persisted-data smoke passed.");

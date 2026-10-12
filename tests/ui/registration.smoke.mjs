@@ -32,6 +32,10 @@ globalThis.fetch = async (url, options = {}) => {
     return makeResponse(200, { requests });
   }
   if (url === "/api/admin/users") return makeResponse(200, { users: [...accounts.values()].map(item => item.user) });
+  if (url === "/api/employee/profile") {
+    assert.equal(sessionUser?.role, "employee");
+    return makeResponse(200, { profile: { name: sessionUser.displayName, number: sessionUser.employeeNumber, direction: "Test direction" } });
+  }
   if (url === "/api/document-types") return makeResponse(200, { types: [
     { id: "workCertificate", kind: "attestation", names: { fr: "Attestation de travail", en: "Employment certificate", ar: "شهادة عمل" } },
     { id: "salaryCertificate", kind: "attestation", names: { fr: "Attestation de salaire", en: "Salary certificate", ar: "شهادة راتب" } },
@@ -286,6 +290,7 @@ assert.ok(app.innerHTML.includes('data-action="new-request"'));
 click("my-requests");
 assert.ok(!app.innerHTML.includes("DEM-001043"));
 click("navigate", { page: "profile" });
+await flush();
 contains("Nadia Test");
 contains("EMP-00888");
 assert.ok(!app.innerHTML.includes("Samira Benali"));

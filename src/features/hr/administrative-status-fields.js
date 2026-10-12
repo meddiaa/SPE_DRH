@@ -3,7 +3,7 @@ import { normalizeWorkbookOption } from "./career-workbook-logic.js";
 
 const label = (fr, en, ar) => Object.freeze({ fr, en, ar });
 const field = (name, fr, en, ar, sourceCell, sourceSheet, type = "text", extra = {}) => Object.freeze({
-  name, label: label(fr, en, ar), type, required: true,
+  name, label: label(fr, en, ar), type, required: true, maxLength: 120,
   sourceCell, sourceSheet, ...extra,
   ...(["category", "gradeCategory", "gradeIndex", "indexAllowance", "seniorFunctionCategory", "seniorFunctionIndex"].includes(name)
     ? { required: false, readonly: true, calculated: true,
@@ -285,7 +285,8 @@ const text = (name, fr, en, ar, cell, sheet, extra = {}) => field(name, fr, en, 
 const date = (name, fr, en, ar, cell, sheet) => field(name, fr, en, ar, cell, sheet, "date");
 const number = (name, fr, en, ar, cell, sheet, extra = {}) => field(name, fr, en, ar, cell, sheet, "number", extra);
 const select = (name, fr, en, ar, cell, sheet, options) => field(name, fr, en, ar, cell, sheet, "select", {
-  options, sourceRange: options === relationshipOptions ? "AG2:AG8" : options === statusOptions ? "AK2:AK17" : options === rankOptions ? "AB2:AB93" : options === higherFunctionOptions ? "AD2:AD64" : "Tableau2[[#Headers],[0]:[12]]"
+  options, sourceRange: options === relationshipOptions ? "AG2:AG8" : options === statusOptions ? "AK2:AK17" : options === rankOptions ? "AB2:AB93" : options === higherFunctionOptions ? "AD2:AD64" : "Tableau2[[#Headers],[0]:[12]]",
+  ...(["recruitmentGrade", "currentGrade", "seniorFunction"].includes(name) ? { maxLength: 180 } : {})
 });
 
 const initialFields = [

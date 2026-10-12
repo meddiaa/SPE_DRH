@@ -88,6 +88,10 @@ try {
       assert.equal(await evaluate('parseFloat(getComputedStyle(document.querySelector(".brand__title")).fontSize)'), 36);
       assert.equal(await evaluate('document.querySelector("header").getBoundingClientRect().height >= 200'), true);
       assert.equal(await evaluate('document.querySelector(".brand__flag").getBoundingClientRect().width'), 108);
+      await evaluate('document.querySelector(".brand__logo").decode()');
+      assert.equal(await evaluate('document.querySelector(".brand__logo").naturalWidth > 0'), true, "The supplied ministry logo loads");
+      assert.equal(await evaluate('document.querySelector(".brand__logo").getBoundingClientRect().width'), 120);
+      assert.equal(await evaluate('(() => { const flag=document.querySelector(".brand__flag").getBoundingClientRect(); const logo=document.querySelector(".brand__logo").getBoundingClientRect(); return document.documentElement.dir === "rtl" ? logo.right < flag.left : flag.right < logo.left; })()'), true, "Logo and flag occupy opposite sides in each language");
       assert.equal(await evaluate('Math.abs((document.querySelector(".brand__copy").getBoundingClientRect().left + document.querySelector(".brand__copy").getBoundingClientRect().right) / 2 - document.documentElement.clientWidth / 2) < 2'), true,
         "The ministry title stays centered independently of language/account controls");
       assert.equal(await evaluate('getComputedStyle(document.body).fontFamily.startsWith("Arial")'), lang !== "ar");
@@ -99,6 +103,8 @@ try {
         await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: true });
         assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `${role}/${lang} header and content must fit ${width}px`);
         assert.equal(await evaluate('parseFloat(getComputedStyle(document.querySelector(".brand__title")).fontSize)'), 24);
+        assert.equal(await evaluate('document.querySelector(".brand__logo").getBoundingClientRect().width'), 68);
+        assert.equal(await evaluate('(() => { const flag=document.querySelector(".brand__flag").getBoundingClientRect(); const logo=document.querySelector(".brand__logo").getBoundingClientRect(); const text=document.querySelector(".brand__copy").getBoundingClientRect(); return (document.documentElement.dir === "rtl" ? logo.right < flag.left : flag.right < logo.left) && text.top >= Math.max(flag.bottom,logo.bottom); })()'), true, "On phones, opposite images sit above readable identity text");
       }
       await send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
     }
@@ -208,7 +214,7 @@ try {
     for (const width of [1366, 768, 390, 320]) {
       await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 640 });
       assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `${lang} linked sections fit ${width}px`);
-      assert.equal(await evaluate('getComputedStyle(document.querySelector(".career-record-links")).display'), "flex");
+      assert.equal(await evaluate('getComputedStyle(document.querySelector(".career-record-links")).display'), "grid");
       assert.equal(await evaluate('Array.from(document.querySelectorAll(".career-record-link__title")).every(title => title.scrollWidth <= title.clientWidth)'), true,
         "Full section titles fit without clipping");
       assert.deepEqual(await evaluate(`{
@@ -216,16 +222,16 @@ try {
         const style = getComputedStyle(active);
         [active.disabled, style.opacity, style.backgroundColor, style.borderRadius, style.borderBottomWidth,
           style.borderBottomColor, !!active.querySelector(".career-record-link__current")];
-      }`), [true, "1", "rgba(0, 0, 0, 0)", "0px", "3px", "rgb(17, 94, 89)", true],
-      "The current reference has a distinct teal marker without a card background or rounded border");
+      }`), [true, "1", "rgb(220, 252, 231)", "0px", "3px", "rgb(22, 101, 52)", true],
+      "The current reference has a distinct green marker inside the framed linked-record panel");
       assert.deepEqual(await evaluate(`{
         const reference = document.querySelector('.career-record-link:not([aria-current="page"])');
         const title = getComputedStyle(reference.querySelector('.career-record-link__title'));
         const style = getComputedStyle(reference);
         [title.color, title.fontSize, title.fontWeight, title.textDecorationLine,
-          innerWidth > 900 ? style.borderInlineStartWidth : style.borderTopWidth];
-      }`), ["rgb(15, 118, 110)", "16px", "700", "underline", "1px"],
-      "Linked references have readable teal titles and separators in desktop and mobile layouts");
+          innerWidth > 680 ? style.borderInlineStartWidth : style.borderTopWidth];
+      }`), ["rgb(21, 128, 61)", "16px", "700", "underline", "1px"],
+      "Linked references have readable green titles and separators in desktop and mobile layouts");
     }
     await evaluate('document.querySelector("#career-links-layout-probe").remove()');
   }
@@ -248,6 +254,12 @@ try {
     await evaluate('document.querySelector("#civil-status-form").requestSubmit()');
     assert.equal(await evaluate('document.querySelectorAll("#civil-status-form [aria-invalid=true]").length'), 3,
       "Wrong-script names and a nonnumeric NIN must identify each invalid field");
+    assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("#civil-status-form [aria-invalid=true]")).map(field => field.value)'), ["", "", ""],
+      "Only the invalid fields are cleared");
+    assert.equal(await evaluate('document.querySelector("#civil-status-familyNameLatin").value'), "Synthetic example",
+      "The valid name remains populated");
+    assert.notEqual(await evaluate('getComputedStyle(document.querySelector("#civil-status-nin")).boxShadow'), "none",
+      "A rejected field has a visible error outline");
     assert.equal(await evaluate('!!document.querySelector("#civil-status-firstNameAr")'), true, "Invalid identity must block Next");
     const message = { fr: "Vérifiez ce champ.", en: "Please verify this field.", ar: "يرجى التحقق من هذا الحقل." }[lang];
     assert.equal(await evaluate(`document.querySelector("#civil-status-nin-error").textContent`), message);
@@ -350,7 +362,16 @@ try {
   assert.equal(await evaluate('!!document.querySelector("[data-action=civil-status-edit]")'), true);
   assert.equal(await evaluate('document.querySelectorAll(".detail-grid .detail-item").length'), 25);
   assert.equal(await evaluate('document.querySelector("main").textContent.includes("000004909123")'), true, "New code preview uses NIN digits 11–14 and the synthetic six/two/four digit rule");
+  assert.equal(await evaluate('Array.from(document.querySelectorAll(".civil-status-group--review .section-title")).every(title => getComputedStyle(title).color === "rgb(21, 128, 61)")'), true, "All review section headings use HR green");
   await click('[data-action="civil-status-edit"]');
+  assert.equal(await evaluate('document.activeElement.dataset.action'), "career-action-confirm");
+  assert.deepEqual(await evaluate(`['career-action-confirm', 'career-action-cancel'].map(action =>
+    getComputedStyle(document.querySelector('[data-action="' + action + '"]')).backgroundColor)`),
+    ["rgb(33, 124, 61)", "rgb(180, 35, 24)"], "Edit confirmation is green and Cancel is red");
+  await click('[data-action="career-action-cancel"]');
+  assert.equal(await evaluate('!!document.querySelector("[data-action=civil-status-edit]")'), true, "Cancel keeps the complete review");
+  await click('[data-action="civil-status-edit"]');
+  await click('[data-action="career-action-confirm"]');
   await click('[data-action="language"][data-lang="ar"]');
   progress("Review and language checks complete");
   assert.equal(await evaluate('document.documentElement.dir'), "rtl");
@@ -360,7 +381,13 @@ try {
   await writeFile(screenshotPath, Buffer.from(screenshot.data, "base64"));
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, "Mobile form must not overflow horizontally");
+  const preservedNin = await evaluate('document.querySelector("#civil-status-nin").value');
   await click('[data-action="civil-status-close"]');
+  assert.equal(await evaluate('!!document.querySelector("#career-action-confirmation-title")'), true, "Closing a changed draft requires confirmation");
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
+  assert.equal(await evaluate('document.querySelector("#civil-status-nin").value'), preservedNin, "Escape preserves entered data");
+  await click('[data-action="civil-status-close"]');
+  await click('[data-action="career-action-confirm"]');
   await click('[data-action="menu"]');
   await click('[data-page="careerCivilStatus"]');
   await click('[data-action="career-new-record"]');
@@ -449,12 +476,15 @@ try {
     assert.equal(await evaluate('!!document.querySelector("[data-action=administrative-status-edit][data-step]")'), true);
     assert.equal(await evaluate('document.querySelectorAll(".detail-grid .detail-item").length'), formCase.totalFields,
       "Review includes every workbook field group");
+    assert.equal(await evaluate('Array.from(document.querySelectorAll(".civil-status-group--review .section-title")).every(title => getComputedStyle(title).color === "rgb(21, 128, 61)")'), true);
     await click('[data-action="administrative-status-edit"][data-step="1"]');
+    await click('[data-action="career-action-confirm"]');
     assert.equal(await evaluate('Array.from(document.querySelectorAll("#administrative-status-form [required]")).every(field => field.value !== "")'), true,
       "Review can return to a selected step with the draft intact");
     await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, "Administrative forms must fit mobile width");
     await click('[data-action="administrative-status-close"]');
+    await click('[data-action="career-action-confirm"]');
     await send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
   }
   await evaluate('const switcher = document.querySelector("#presentation-role"); switcher.value = "employee"; switcher.dispatchEvent(new Event("change", { bubbles: true }))');
@@ -465,30 +495,16 @@ try {
   await click('[data-action="career-new-record"]');
   assert.equal(await evaluate('Array.from(document.querySelectorAll("#administrative-status-form [required]")).every(field => field.value === "")'), true, "Role switches erase administrative drafts");
   await click('[data-action="administrative-status-close"]');
-  for (const [page, count, prefix] of [["careerCivilStatus", 5, "civil-status"], ["careerInitialSituation", 3, "administrative-status"], ["careerCurrentSituation", 5, "administrative-status"]]) {
+  for (const [page, prefix] of [["careerCivilStatus", "civil-status"], ["careerInitialSituation", "administrative-status"], ["careerCurrentSituation", "administrative-status"]]) {
     await click(`[data-page="${page}"]`);
     await click('[data-action="career-new-record"]');
-    await click('[data-action="career-toggle-inspection"]');
-    for (let step = count; step >= 1; step -= 1) {
-      await click(`[data-action="career-inspect-step"][data-step="${step}"]`);
-      assert.equal(await evaluate('!!document.querySelector(".form-error")'), false);
-      assert.equal(await evaluate('document.querySelectorAll(".stepper .is-complete").length'), 0);
-    }
+    assert.equal(await evaluate('!!document.querySelector("[data-action=career-toggle-inspection], [data-action=career-inspect-step], .career-inspection-notice")'), false, "Inspection mode has been removed");
+    await evaluate(`document.querySelector("#${prefix}-form").requestSubmit()`);
+    if (prefix === "administrative-status") await evaluate('document.querySelector("#administrative-status-form").requestSubmit()');
+    assert.equal(await evaluate('!!document.querySelector(".form-error")'), true, "Incomplete ordinary steps cannot bypass validation");
     await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, "Inspection progress fits mobile width");
+    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, "Standard progress fits mobile width");
     await send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
-    await click(`[data-action="career-inspect-step"][data-step="${count}"]`);
-    await evaluate(`document.querySelector("#${prefix}-form").requestSubmit()`);
-    assert.equal(await evaluate('!!document.querySelector("[data-action=career-inspect-step]")'), true, "An invalid form keeps inspection navigation available");
-    assert.equal(await evaluate('!!document.querySelector(".form-error")'), true, "Inspection cannot bypass Next or review validation");
-    await click('[data-action="career-toggle-inspection"]');
-    await evaluate(`document.querySelector("#${prefix}-form").requestSubmit()`);
-    if (prefix === "administrative-status") {
-      assert.equal(await evaluate('document.querySelectorAll("#administrative-status-form [required]").length > 0'), true,
-        "Read-only identity advances to the first editable group after inspection ends");
-      await evaluate('document.querySelector("#administrative-status-form").requestSubmit()');
-    }
-    assert.equal(await evaluate('!!document.querySelector(".form-error")'), true, "Disabling inspection restores required validation");
     await click(`[data-action="${prefix}-close"]`);
   }
   assert.deepEqual(exceptions, []);

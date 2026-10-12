@@ -17,7 +17,7 @@ export function createCatalogFeature(auth, db) {
     const current = await auth.getSession(request);
     if (!current) { sendJson(response, 401, { error: "Authentication required" }); return true; }
     if (isList) { sendJson(response, 200, { types: await listDocumentTypes(db) }); return true; }
-    if (!auth.hasPermission(current, "catalog.manage")) { sendJson(response, 403, { error: "Forbidden" }); return true; }
+    if (current.session.user.role !== "admin" || !auth.hasPermission(current, "catalog.manage")) { sendJson(response, 403, { error: "Forbidden" }); return true; }
     if (!hasSameOrigin(request) || !safeTokenMatch(current.session.csrfToken, request.headers["x-csrf-token"])) {
       sendJson(response, 403, { error: "Request verification failed" }); return true;
     }

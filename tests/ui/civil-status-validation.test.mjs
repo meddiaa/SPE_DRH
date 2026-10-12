@@ -4,8 +4,10 @@ import { state as initialState } from "../../src/app/state.js";
 import { civilStatusFields, civilStatusGroups } from "../../src/features/hr/civil-status-fields.js";
 import { createCivilStatusController } from "../../src/features/hr/civil-status-controller.js";
 import { civilStatus } from "../../src/features/hr/civil-status-views.js";
+import { getInitialFormReferenceCatalog } from "../../server/db/form-references.mjs";
 
 const steps = civilStatusGroups.filter(group => group.id !== "code");
+const formCatalog = getInitialFormReferenceCatalog();
 const validDraft = () => Object.fromEntries(civilStatusFields.filter(field => !field.readonly).map(field => [field.name,
   field.options?.[0].value ?? (field.name.endsWith("Ar") ? "أمين" : field.name.endsWith("Latin") ? "Amine" :
     field.name === "nin" ? "000000000091230000" : field.name === "socialSecurityNumber" ? "75000000000001" :
@@ -14,7 +16,8 @@ const form = values => ({ elements: Object.fromEntries(Object.entries(values).ma
 function setup(step = 1, overrides = {}) {
   const state = { ...structuredClone(initialState), signedIn: true, role: "hr", page: "careerCivilStatus",
     careerSectionMode: "form", user: { permissions: ["employees.manage"] }, civilStatusStep: step,
-    civilStatusDraft: validDraft(), ...overrides };
+    civilStatusDraft: validDraft(), careerWorkbookContext: { formReferences: formCatalog,
+      formReferenceVersionId: formCatalog.versionId }, ...overrides };
   return { state, controller: createCivilStatusController({ state, draw() {}, now: () => new Date("2024-12-31T12:00:00.000Z") }) };
 }
 
@@ -116,6 +119,19 @@ test("review rechecks previous steps and sends the user to the first invalid fie
   assert.equal(changedBirth.state.civilStatusFieldErrors?.socialSecurityNumber, "careerFormCheckField");
 });
 
+test("invalid birth wilaya clears dependent selections and keeps other valid birth fields", () => {
+  const draft = validDraft();
+  const { state, controller } = setup(2);
+  controller.next(form({ ...draft, birthWilaya: "invalid-wilaya" }));
+  assert.equal(state.civilStatusDraft.birthDate, draft.birthDate);
+  assert.equal(state.civilStatusDraft.birthWilaya, "");
+  assert.equal(state.civilStatusDraft.birthDaira, "");
+  assert.equal(state.civilStatusDraft.birthCommune, "");
+  assert.equal(state.civilStatusFieldErrors?.birthWilaya, "careerFormCheckField");
+  assert.equal(state.civilStatusFieldErrors?.birthDaira, "careerFormCheckField");
+  assert.equal(state.civilStatusFieldErrors?.birthCommune, "careerFormCheckField");
+});
+
 test("invalid fields have generic accessible feedback in all three languages", () => {
   for (const [lang, message] of [["fr", "Vérifiez ce champ."], ["en", "Please verify this field."], ["ar", "يرجى التحقق من هذا الحقل."]]) {
     const { state, controller } = setup(1, { lang });
@@ -142,13 +158,10 @@ test("birth-act extraction explanation is absent from edit and review in all lan
   }
 });
 
-test("inspection permits step browsing but cannot validate an invalid form", () => {
-  const { state, controller } = setup(1, { careerInspectionMode: true });
+test("Next keeps the civil form on its current step until required values are valid", () => {
+  const { state, controller } = setup(1);
   controller.next(form({ ...validDraft(), nin: "invalid" }));
   assert.equal(state.civilStatusStep, 1);
   assert.equal(state.civilStatusFieldErrors?.nin, "careerFormCheckField");
-  controller.inspectStep(5);
-  controller.next(form(validDraft()));
-  assert.equal(state.civilStatusPhase, "edit");
-  assert.equal(state.civilStatusStep, 1);
+  assert.equal(controller.inspectStep, undefined);
 });

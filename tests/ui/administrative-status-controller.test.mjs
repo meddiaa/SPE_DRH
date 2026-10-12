@@ -10,7 +10,8 @@ const authorized = page => ({ ...structuredClone(initialState), signedIn: true, 
   careerSectionMode: "form",
   user: { permissions: ["employees.manage"] } });
 const controlsFor = fields => Object.fromEntries(fields.filter(field => !field.readonly && !field.disabled).map(field =>
-  [field.name, { value: field.options?.[0]?.value ?? (field.type === "date" ? "2020-01-01" : field.type === "number" ? "0" : "Synthetic example") }]));
+  [field.name, { value: field.name === "seniorPositionLevel" ? "1" :
+    field.options?.[0]?.value ?? (field.type === "date" ? "2020-01-01" : field.type === "number" ? "0" : "Synthetic example") }]));
 
 const submitAllSteps = (controller, form) => {
   for (const group of form.groups) {
@@ -85,6 +86,31 @@ test("initial recruitment cannot advance without its administrative status choic
   controller.next({ elements });
   assert.equal(state.careerAdministrativeStep, 3);
   assert.ok(state.careerAdministrativeDraft.administrativeStatus);
+});
+
+test("administrative wrapper exposes form capture and server field errors", () => {
+  const page = "careerInitialSituation";
+  const form = administrativeStatusForms[page];
+  const state = authorized(page);
+  const controller = createAdministrativeStatusController({ state, draw() {} });
+
+  controller.next({ elements: {} });
+  assert.equal(state.careerAdministrativeStep, 2);
+  const employment = new Set(form.groups[1].fields);
+  const entered = controlsFor(form.fields.filter(field => employment.has(field.name)));
+  controller.back({ elements: entered });
+  assert.equal(state.careerAdministrativeStep, 1);
+  assert.equal(state.careerAdministrativeDraft.recruitmentDecisionNumber, entered.recruitmentDecisionNumber.value);
+  assert.equal(state.careerAdministrativeDraft.recruitmentStartDate, entered.recruitmentStartDate.value);
+
+  state.careerAdministrativeDraft.recruitmentDecisionNumber = "invalid server value";
+  state.careerAdministrativeDraft.recruitmentGrade = "Retained value";
+  controller.applyFieldErrors(["recruitmentDecisionNumber", "firstName", "unknown"]);
+  assert.equal(state.careerAdministrativeDraft.recruitmentDecisionNumber, "");
+  assert.equal(state.careerAdministrativeDraft.recruitmentGrade, "Retained value");
+  assert.deepEqual(state.careerAdministrativeFieldErrors, { recruitmentDecisionNumber: "careerFormCheckField" });
+  assert.equal(state.careerAdministrativePhase, "edit");
+  assert.equal(state.careerAdministrativeStep, 2);
 });
 
 test("unauthorized users cannot mutate or review administrative drafts", () => {

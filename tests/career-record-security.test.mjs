@@ -5,6 +5,8 @@ import { createPersonnelProtection } from "../server/lib/personnel-protection.mj
 import { validateCareerRecord } from "../server/lib/career-record-validation.mjs";
 import { civilStatusFields } from "../src/features/hr/civil-status-fields.js";
 import { administrativeStatusForms } from "../src/features/hr/administrative-status-fields.js";
+import { workbookCareerReferences } from "../src/features/hr/career-workbook-logic.js";
+import { validateCareerReferenceData } from "../server/lib/career-reference-validation.mjs";
 
 const keyEnvironment = () => ({ PERSONNEL_ENCRYPTION_KEY: randomBytes(32).toString("base64") });
 const context = { employeeId: 19, section: "civil", version: 3 };
@@ -111,4 +113,92 @@ test("server rejects future administrative dates and dates before the linked emp
       }
     }
   }
+});
+
+test("current records report unmatched senior-position levels as editable field errors", () => {
+  const fields = administrativeStatusForms.careerCurrentSituation.fields;
+  const references = { ...workbookCareerReferences,
+    seniorPositionAllowanceTable: [{ level: 2, allowance: 125 }, { level: 6, allowance: 195 }] };
+  const context = { employeeId: 19, internalCode: "000001900123", references,
+    civilData: { firstNameLatin: "Amine", familyNameLatin: "Bensaid", birthDate: "1975-01-01" } };
+  const submitted = validData(fields);
+
+  for (const level of ["0", "1", "7", "14"]) {
+    const result = validateCareerRecord("current", { ...submitted, seniorPositionLevel: level }, context);
+    assert.equal(result.data, null);
+    assert.deepEqual(result.fields, ["seniorPositionLevel"], `${level} is rejected on its editable field`);
+  }
+  for (const level of ["2", "6"]) {
+    const result = validateCareerRecord("current", { ...submitted, seniorPositionLevel: level }, context);
+    assert.deepEqual(result.fields, [], `${level} is present in the pinned allowance table`);
+    assert.equal(result.data.indexAllowance, level === "2" ? 125 : 195);
+  }
+});
+
+test("initial and current administrative text accepts 120 characters and rejects 121", () => {
+  const context = { employeeId: 19, internalCode: "000001900123",
+    civilData: { firstNameLatin: "Amine", familyNameLatin: "Bensaid", birthDate: "1975-01-01" } };
+  for (const [section, page, fieldName] of [
+    ["initial", "careerInitialSituation", "recruitmentDecisionNumber"],
+    ["current", "careerCurrentSituation", "statusDecisionNumber"]
+  ]) {
+    const fields = administrativeStatusForms[page].fields;
+    const data = { ...validData(fields), ...(page === "careerCurrentSituation" ? { seniorPositionLevel: "1" } : {}) };
+    const valid = validateCareerRecord(section, { ...data, [fieldName]: "x".repeat(120) }, context);
+    assert.deepEqual(valid.fields, [], `${section} accepts 120 characters`);
+    assert.equal(valid.data[fieldName], "x".repeat(120));
+
+    const invalid = validateCareerRecord(section, { ...data, [fieldName]: "x".repeat(121) }, context);
+    assert.deepEqual(invalid.fields, [fieldName], `${section} rejects 121 characters`);
+  }
+});
+
+test("administrative records preserve pinned grade and function labels up to 180 characters", () => {
+  const rank = `Te\u0301st-${"R".repeat(174)}`;
+  const seniorFunction = `Fami\u0301ly-${"F".repeat(172)}`;
+  const references = structuredClone(workbookCareerReferences);
+  references.rankCategoryTable[0].rank = rank;
+  references.seniorFunctionCategoryTable[0].function = seniorFunction;
+  assert.equal(rank.length, 180);
+  assert.equal(seniorFunction.length, 180);
+  assert.deepEqual(validateCareerReferenceData(references).fields, []);
+  const fields = administrativeStatusForms.careerCurrentSituation.fields;
+  const data = { ...validData(fields), currentGrade: rank, seniorFunction, seniorPositionLevel: "1" };
+  const context = { employeeId: 19, internalCode: "000001900123", references,
+    civilData: { firstNameLatin: "Amine", familyNameLatin: "Bensaid", birthDate: "1975-01-01" } };
+  const result = validateCareerRecord("current", data, context);
+
+  assert.deepEqual(result.fields, []);
+  assert.equal(result.data.currentGrade, rank.normalize("NFC"));
+  assert.equal(result.data.seniorFunction, seniorFunction.normalize("NFC"));
+  assert.equal(references.rankCategoryTable[0].rank, rank);
+  assert.equal(references.seniorFunctionCategoryTable[0].function, seniorFunction);
+});
+
+test("server accepts published mixed-case NFC seniority categories for initial and current records", () => {
+  const references = structuredClone(workbookCareerReferences);
+  const storedCategory = "Te\u0301st-CATEGORY";
+  const linkedCategory = "TÉST-category";
+  const functionRow = references.seniorFunctionCategoryTable[0];
+  const matchingIndexes = references.seniorityIndexTable.find(row => row.category === functionRow.category);
+  assert.ok(matchingIndexes);
+  references.seniorityIndexTable.push({ ...matchingIndexes, category: storedCategory });
+  functionRow.category = linkedCategory;
+  const context = { employeeId: 19, internalCode: "000001900123", references,
+    civilData: { firstNameLatin: "Amine", familyNameLatin: "Bensaid", birthDate: "1975-01-01" } };
+
+  for (const [section, page, categoryField] of [
+    ["initial", "careerInitialSituation", "category"],
+    ["current", "careerCurrentSituation", "seniorFunctionCategory"]
+  ]) {
+    const fields = administrativeStatusForms[page].fields;
+    const submitted = { ...validData(fields), seniorFunction: functionRow.function,
+      seniorFunctionSeniority: "0", ...(section === "current" ? { seniorPositionLevel: "1" } : {}) };
+    const result = validateCareerRecord(section, submitted, context);
+    assert.deepEqual(result.fields, [], `${section} accepts the publication-valid category link`);
+    assert.equal(result.data[categoryField], linkedCategory);
+    assert.equal(result.data.seniorFunctionIndex, matchingIndexes.values[0]);
+  }
+  assert.equal(references.seniorityIndexTable.at(-1).category, storedCategory);
+  assert.equal(functionRow.category, linkedCategory);
 });

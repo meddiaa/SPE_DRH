@@ -8,17 +8,33 @@ import { leaveList } from "../../src/features/leaves/request-views.js";
 import { accountRequestResults } from "../../src/features/admin/views.js";
 import { createAuthController } from "../../src/features/auth/controller.js";
 import { pageLocation, restorePageLocation } from "../../src/app/location.js";
+import { canPage } from "../../src/app/access.js";
 
 const permissions = {
   employee: ["requests.create", "requests.view_own", "documents.view_own"],
   hr: ["requests.view", "requests.process", "documents.issue", "employees.view", "employees.manage", "payroll.view", "history.view"],
-  admin: ["accounts.review", "users.view", "audit.view", "catalog.manage", "leave_types.manage"]
+  admin: ["accounts.review", "users.view", "audit.view", "catalog.manage", "leave_types.manage", "career_references.manage"]
 };
 function pageState(role = "employee", overrides = {}) {
   return { ...structuredClone(initialState), lang: "fr", signedIn: true, loading: false, role, page: "dashboard",
     user: { displayName: "Agent <test>", username: "agent@example.test", employeeNumber: "EMP-20", permissions: permissions[role] },
     ...overrides };
 }
+
+test("reference tables have an admin-only sidebar page, even with forged HR permissions", () => {
+  const admin = pageState("admin", { page: "careerReferences" });
+  assert.equal(canPage(admin, "careerReferences"), true);
+  assert.match(navigation(admin), /data-page="careerReferences"/u);
+  assert.match(render(admin), /data-action="career-reference-open"/u);
+  for (const role of ["hr", "employee"]) {
+    const other = pageState(role, { page: "careerReferences",
+      user: { permissions: [...permissions[role], "career_references.manage"] } });
+    assert.equal(canPage(other, "careerReferences"), false);
+    assert.doesNotMatch(navigation(other), /data-page="careerReferences"/u);
+    assert.doesNotMatch(render(other), /data-action="career-reference-open"/u);
+  }
+  assert.equal(canPage(pageState("admin", { user: { permissions: [] } }), "careerReferences"), false);
+});
 
 test("refresh restores the requested section only after session role and permissions are verified", async () => {
   const originalFetch = globalThis.fetch;
@@ -29,6 +45,9 @@ test("refresh restores the requested section only after session role and permiss
       ["hr", "#careerCurrentSituation", false, "careerCurrentSituation"],
       ["hr", "#employees", false, "employees"],
       ["admin", "#users", false, "users"],
+      ["admin", "#careerReferences", false, "careerReferences"],
+      ["admin", "#careerReferences", true, "dashboard"],
+      ["hr", "#careerReferences", false, "dashboard"],
       ["employee", "#myRequests", false, "myRequests"],
       ["hr", "#careerCivilStatus", true, "dashboard"],
       ["employee", "#careerCivilStatus", false, "dashboard"],

@@ -1,9 +1,9 @@
 import { hasPermission } from "../../app/access.js";
 import { apiRequest } from "../../api/request.js";
 import { algeriaToday, isValidCareerDate } from "../../shared/career-dates.js";
-import { dialogCloseButton, h } from "../../ui/components.js";
+import { button, card, dialogCloseButton, h, pageHeading } from "../../ui/components.js";
 
-const endpoint = "/api/hr/career-references";
+const endpoint = "/api/admin/career-references";
 const editableTables = Object.freeze([
   "gradeIndexTable", "seniorityIndexTable", "seniorPositionAllowanceTable", "rankCategoryTable", "seniorFunctionCategoryTable"
 ]);
@@ -28,7 +28,7 @@ const schemas = Object.freeze({
 const labels = {
   fr: {
     title: "Référentiels de carrière", intro: "Consultez les valeurs actives et préparez une nouvelle version provisoire.",
-    active: "Version active", status: "Statut", effective: "Date d’effet", source: "Source", sourceCorrection: "Correction RH",
+    active: "Version active", status: "Statut", effective: "Date d’effet", source: "Source", sourceCorrection: "Correction administrative",
     sourceDocument: "Document officiel", reason: "Motif", reasonHint: "Indiquez le motif de cette modification.",
     effectiveLabel: "Date d’effet de la version", chooseTable: "Table de référence", chooseRow: "Ligne à modifier",
     readonly: "Consultation seule", saveReview: "Vérifier la publication", confirm: "Créer cette version provisoire",
@@ -39,17 +39,17 @@ const labels = {
     noActive: "Aucune version active n’est disponible.", noChanges: "Aucune modification n’a été apportée.",
     reviewTitle: "Vérifier la nouvelle version", nextVersion: "Nouvelle version", changed: "Lignes modifiées",
     row: "Ligne", step: "Échelon", provisional: "Provisoire", published: "La nouvelle version provisoire est active.",
-    suppliedWorkbook: "Classeur fourni", hrCorrection: "Correction RH", officialDocument: "Document officiel",
+    suppliedWorkbook: "Classeur fourni", hrCorrection: "Correction administrative", officialDocument: "Document officiel",
     tables: {
       gradeIndexTable: "Indices par grade", seniorityIndexTable: "Indices d’ancienneté", seniorPositionAllowanceTable: "Majoration du poste supérieur",
       rankCategoryTable: "Correspondance grade et catégorie", seniorFunctionCategoryTable: "Correspondance fonction et catégorie",
       seniorityHeaders: "En-têtes d’ancienneté"
     }, fields: { group: "Groupe", category: "Catégorie", minimumIndex: "Indice minimal", steps: "Indices par échelon", values: "Indices par durée", level: "Niveau", allowance: "Majoration", rank: "Grade", function: "Fonction" },
-    rowLabel: "Ligne {row}", permission: "Accès réservé aux RH autorisées."
+    rowLabel: "Ligne {row}", permission: "Accès réservé aux administrateurs autorisés."
   },
   en: {
     title: "Career references", intro: "Review active values and prepare a new provisional version.",
-    active: "Active version", status: "Status", effective: "Effective date", source: "Source", sourceCorrection: "HR correction",
+    active: "Active version", status: "Status", effective: "Effective date", source: "Source", sourceCorrection: "Administrative correction",
     sourceDocument: "Official document", reason: "Reason", reasonHint: "Enter the reason for this change.",
     effectiveLabel: "Version effective date", chooseTable: "Reference table", chooseRow: "Row to edit",
     readonly: "Read only", saveReview: "Review publication", confirm: "Create this provisional version",
@@ -60,17 +60,17 @@ const labels = {
     noActive: "No active version is available.", noChanges: "No changes have been made.",
     reviewTitle: "Review the new version", nextVersion: "New version", changed: "Changed rows",
     row: "Row", step: "Step", provisional: "Provisional", published: "The new provisional version is active.",
-    suppliedWorkbook: "Supplied workbook", hrCorrection: "HR correction", officialDocument: "Official document",
+    suppliedWorkbook: "Supplied workbook", hrCorrection: "Administrative correction", officialDocument: "Official document",
     tables: {
       gradeIndexTable: "Grade indices", seniorityIndexTable: "Seniority indices", seniorPositionAllowanceTable: "Senior position allowance",
       rankCategoryTable: "Rank to category mapping", seniorFunctionCategoryTable: "Function to category mapping",
       seniorityHeaders: "Seniority headers"
     }, fields: { group: "Group", category: "Category", minimumIndex: "Minimum index", steps: "Step indices", values: "Duration indices", level: "Level", allowance: "Allowance", rank: "Rank", function: "Function" },
-    rowLabel: "Row {row}", permission: "Access is limited to authorized HR staff."
+    rowLabel: "Row {row}", permission: "Access is limited to authorized administrators."
   },
   ar: {
     title: "مراجع المسار المهني", intro: "راجع القيم النشطة وأعد نسخة مؤقتة جديدة.",
-    active: "النسخة النشطة", status: "الحالة", effective: "تاريخ السريان", source: "المصدر", sourceCorrection: "تصحيح الموارد البشرية",
+    active: "النسخة النشطة", status: "الحالة", effective: "تاريخ السريان", source: "المصدر", sourceCorrection: "تصحيح إداري",
     sourceDocument: "وثيقة رسمية", reason: "السبب", reasonHint: "أدخل سبب هذا التعديل.",
     effectiveLabel: "تاريخ سريان النسخة", chooseTable: "جدول المرجع", chooseRow: "السطر المراد تعديله",
     readonly: "للقراءة فقط", saveReview: "مراجعة النشر", confirm: "إنشاء هذه النسخة المؤقتة",
@@ -81,21 +81,20 @@ const labels = {
     noActive: "لا توجد نسخة نشطة.", noChanges: "لم يتم إجراء أي تعديل.",
     reviewTitle: "مراجعة النسخة الجديدة", nextVersion: "النسخة الجديدة", changed: "الأسطر المعدلة",
     row: "السطر", step: "الدرجة", provisional: "مؤقتة", published: "أصبحت النسخة المؤقتة الجديدة نشطة.",
-    suppliedWorkbook: "المصنف المقدم", hrCorrection: "تصحيح الموارد البشرية", officialDocument: "وثيقة رسمية",
+    suppliedWorkbook: "المصنف المقدم", hrCorrection: "تصحيح إداري", officialDocument: "وثيقة رسمية",
     tables: {
       gradeIndexTable: "مؤشرات الرتب", seniorityIndexTable: "مؤشرات الأقدمية", seniorPositionAllowanceTable: "زيادة المنصب العالي",
       rankCategoryTable: "مطابقة الرتبة والصنف", seniorFunctionCategoryTable: "مطابقة الوظيفة والصنف",
       seniorityHeaders: "عناوين الأقدمية"
     }, fields: { group: "المجموعة", category: "الصنف", minimumIndex: "المؤشر الأدنى", steps: "مؤشرات الدرجات", values: "مؤشرات المدة", level: "المستوى", allowance: "الزيادة", rank: "الرتبة", function: "الوظيفة" },
-    rowLabel: "السطر {row}", permission: "الوصول مخصص لموظفي الموارد البشرية المخولين."
+    rowLabel: "السطر {row}", permission: "الوصول مخصص للمسؤولين المخولين."
   }
 };
 
 const tables = Object.freeze([...editableTables, "seniorityHeaders"]);
 const translationsFor = state => labels[["fr", "en", "ar"].includes(state.lang) ? state.lang : "fr"];
-const authorized = state => state.signedIn === true && state.role === "hr" && hasPermission(state, "employees.manage") &&
-  state.presentationMode !== true && ["careerCivilStatus", "careerInitialSituation", "careerCurrentSituation"].includes(state.page) &&
-  state.careerSectionMode === "list";
+const authorized = state => state.signedIn === true && state.role === "admin" && hasPermission(state, "career_references.manage") &&
+  state.presentationMode !== true && state.page === "careerReferences";
 const clone = value => structuredClone(value);
 const safeObject = value => value && typeof value === "object" && !Array.isArray(value);
 const textIsSafe = value => typeof value === "string" && value.trim().length > 0 && value.length <= 180 &&
@@ -196,6 +195,21 @@ export function careerReferenceDialog(state) {
     content = `${activeSummary}${error}${state.careerReferencePublished ? `<p role="status">${h(copy.published)}</p>` : state.careerReferencePhase === "review" ? renderReview(state, copy) : renderEditor(state, copy)}`;
   }
   return `<div class="modal-backdrop"><section class="confirm-dialog confirm-dialog--registration career-reference-dialog" role="dialog" aria-modal="true" aria-labelledby="career-reference-title">${header}${content}</section></div>`;
+}
+
+export function careerReferencesPage(state) {
+  const copy = translationsFor(state);
+  if (!state.signedIn || state.role !== "admin" || !hasPermission(state, "career_references.manage") || state.page !== "careerReferences") {
+    return `${pageHeading(h(copy.title))}${card(`<p class="notice" role="alert">${h(copy.permission)}</p>`)}`;
+  }
+  const actionLabel = state.lang === "en" ? "Manage references" : state.lang === "ar" ? "إدارة المراجع" : "Gérer les référentiels";
+  const note = state.presentationMode
+    ? `<p class="help-text" role="note">${state.lang === "en" ? "Reference management is disabled in presentation mode." : state.lang === "ar" ? "إدارة المراجع معطلة في وضع العرض." : "La gestion des référentiels est désactivée en mode présentation."}</p>`
+    : "";
+  const action = state.presentationMode
+    ? `<button type="button" class="button button--secondary" disabled>${h(actionLabel)}</button>`
+    : button(h(actionLabel), "career-reference-open", "primary");
+  return `${pageHeading(h(copy.title), h(copy.intro))}${card(`${note}<div class="button-row">${action}</div>`)}`;
 }
 
 export function createCareerReferenceManagement({ state, draw }) {

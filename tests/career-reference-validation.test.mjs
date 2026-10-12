@@ -40,6 +40,19 @@ test("reference validation rejects duplicate labels and broken category links", 
   assert.ok(validateCareerReferenceData(brokenLink).fields.includes("seniorFunctionCategoryTable"));
 });
 
+test("reference rank and function labels accept the full 180-character limit", () => {
+  const labels = workbookData();
+  labels.rankCategoryTable[0].rank = "R".repeat(180);
+  labels.seniorFunctionCategoryTable[0].function = "F".repeat(180);
+  assert.deepEqual(validateCareerReferenceData(labels).fields, []);
+
+  labels.rankCategoryTable[0].rank = "R".repeat(181);
+  assert.ok(validateCareerReferenceData(labels).fields.includes("rankCategoryTable"));
+  labels.rankCategoryTable[0].rank = "R".repeat(180);
+  labels.seniorFunctionCategoryTable[0].function = "F".repeat(181);
+  assert.ok(validateCareerReferenceData(labels).fields.includes("seniorFunctionCategoryTable"));
+});
+
 test("fingerprints are stable for normalized validated data and change with numeric inputs", () => {
   const first = validateCareerReferenceData(workbookData()).data;
   const second = validateCareerReferenceData(workbookData()).data;
@@ -57,8 +70,8 @@ test("career reference publish rejects cross-origin requests before consuming th
   let consumed = false;
   let status = null;
   const auth = {
-    async getSession() { return { session: { userId: 7, csrfToken: "valid", user: { role: "hr" } } }; },
-    hasPermission(_current, permission) { return permission === "employees.manage"; }
+    async getSession() { return { session: { userId: 7, csrfToken: "valid", user: { role: "admin" } } }; },
+    hasPermission(_current, permission) { return permission === "career_references.manage"; }
   };
   const feature = createCareerReferencesFeature(auth, {});
   const request = {
@@ -67,7 +80,40 @@ test("career reference publish rejects cross-origin requests before consuming th
     async *[Symbol.asyncIterator]() { consumed = true; yield Buffer.from("{}"); }
   };
   const response = { setHeader() {}, writeHead(code) { status = code; }, end() {} };
-  assert.equal(await feature.handle(request, response, "/api/hr/career-references"), true);
+  assert.equal(await feature.handle(request, response, "/api/admin/career-references"), true);
   assert.equal(status, 403);
   assert.equal(consumed, false);
+});
+
+
+test("career reference management is admin-only, including forged HR permissions and historical snapshots", async () => {
+  for (const role of ["employee", "hr", "admin", null]) for (const method of ["GET", "POST"]) {
+    for (const historical of [false, true]) {
+      if (historical && method === "POST") continue;
+      let status, consumed=false;
+      const auth={ getSession:async()=>role ? {session:{userId:7,user:{role},csrfToken:"valid"}} : null,
+        hasPermission:()=>role!=="admin" };
+      const db={getConnection(){throw new Error("Unauthorized database access");}};
+      const feature=createCareerReferencesFeature(auth,db);
+      const request={method,headers:{origin:"http://portal.test",host:"portal.test","x-csrf-token":"valid"},socket:{remoteAddress:"127.0.0.1"},
+        async *[Symbol.asyncIterator](){consumed=true;yield Buffer.from("{}");}};
+      const response={setHeader(){},writeHead(code){status=code;},end(){}};
+      assert.equal(await feature.handle(request,response,"/api/admin/career-references"+(historical?"/1":"")),true);
+      assert.equal(status,role?403:401);
+      assert.equal(consumed,false);
+    }
+  }
+});
+
+test("authorized admin publication requires CSRF and validates its body before touching the database", async () => {
+ const validToken = "a".repeat(43);
+ for(const token of ["invalid", validToken]){
+  let status, consumed=false;
+  const feature=createCareerReferencesFeature({getSession:async()=>({session:{userId:7,user:{role:"admin"},csrfToken:validToken}}),hasPermission:(_session,p)=>p==="career_references.manage"},{});
+  const request={method:"POST",headers:{origin:"http://portal.test",host:"portal.test","content-type":"application/json","x-csrf-token":token},socket:{remoteAddress:"127.0.0.1"},async *[Symbol.asyncIterator](){consumed=true;yield Buffer.from("{}");}};
+  const response={setHeader(){},writeHead(code){status=code;},end(){}};
+  assert.equal(await feature.handle(request,response,"/api/admin/career-references"),true);
+  assert.equal(status,token===validToken?400:403);
+  assert.equal(consumed,token===validToken);
+ }
 });

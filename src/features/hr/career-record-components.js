@@ -17,7 +17,7 @@ export function careerRecordError(state) {
 }
 
 export function careerRecordActions(state) {
-  if (state.presentationMode || state.careerInspectionMode || state.careerRecordChoosingEmployee) return "";
+  if (state.presentationMode || state.careerRecordChoosingEmployee) return "";
   const save = state.careerRecordConfirm ? "" : `<button type="button" class="button button--primary" data-action="career-record-save"${state.careerRecordBusy || state.careerRecordError === "careerRecordRefresh" ? " disabled" : ""}>${h(careerRecordText(state, "save"))}</button>`;
   const pageIsCivil = state.page === "careerCivilStatus";
   const draft = pageIsCivil ? state.civilStatusDraft : state.careerAdministrativeDraft;
@@ -34,7 +34,7 @@ export function careerCivilEmployeeChoices(state) {
   const rows = (state.careerEmployees || []).map(employee => `<tr><td>${h(`${employee.firstName || ""} ${employee.lastName || ""}`.trim())}</td><td><bdi dir="ltr">${h(employee.internalCode || "—")}</bdi></td><td><button type="button" class="text-button" data-action="career-record-choose-employee" data-employee-id="${h(employee.id)}"${state.careerRecordBusy ? " disabled" : ""}>${h(careerRecordText(state, "open"))}</button></td></tr>`).join("");
   const page = Number(state.careerChoosePage) || 1;
   const last = Math.ceil((Number(state.careerChooseTotal) || 0) / (Number(state.careerChoosePageSize) || 25));
-  const pager = last > 1 ? `<div class="button-row">${page > 1 ? `<button type="button" class="button button--secondary" data-action="career-record-choice-page" data-page="${page - 1}">${h(careerRecordText(state, "previous"))}</button>` : ""}<span>${page} / ${last}</span>${page < last ? `<button type="button" class="button button--secondary" data-action="career-record-choice-page" data-page="${page + 1}">${h(careerRecordText(state, "next"))}</button>` : ""}</div>` : "";
+  const pager = last > 1 ? `<div class="button-row">${page > 1 ? `<button type="button" class="button button--secondary" data-action="career-record-choice-page" data-page="${page - 1}">${h(careerRecordText(state, "previous"))}</button>` : ""}<span>${page} / ${last}</span>${page < last ? `<button type="button" class="button button--primary" data-action="career-record-choice-page" data-page="${page + 1}">${h(careerRecordText(state, "next"))}</button>` : ""}</div>` : "";
   return `<h2>${h(careerRecordText(state, "choose"))}</h2><form class="filters" id="career-civil-choice-search"><div class="field field--search"><label for="career-civil-choice-q">${h(careerRecordText(state, "search"))}</label><input id="career-civil-choice-q" type="search" maxlength="100" value="${h(state.careerChooseSearch || "")}"></div><button type="submit" class="button button--secondary">${h(careerRecordText(state, "search"))}</button></form>${careerRecordError(state)}${state.careerLoading ? `<p role="status">${h(careerRecordText(state, "saving"))}</p>` : rows ? `<div class="table-wrap"><table><thead><tr><th>${h(state.lang === "ar" ? "الموظف" : state.lang === "en" ? "Employee" : "Agent")}</th><th>${h(careerRecordText(state, "code"))}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>${pager}` : `<p class="empty-state">${h(careerRecordText(state, "noEmployees"))}</p>`}<div class="button-row"><button type="button" class="button button--secondary" data-action="administrative-status-close"${state.careerRecordBusy ? " disabled" : ""}>${h(state.lang === "ar" ? "إغلاق" : state.lang === "en" ? "Close" : "Fermer")}</button></div>`;
 }
 
@@ -56,5 +56,5 @@ export function careerRecordLinks(state) {
     return `<button type="button" class="career-record-link" data-action="career-record-link" data-page="${h(page)}" data-employee-id="${h(state.careerSelectedEmployeeId)}"${active ? ' aria-current="page"' : ""}${active || state.careerRecordBusy ? " disabled" : ""}><span class="career-record-link__title">${h(t(language(state), page))}</span><span class="career-record-link__meta"><span class="career-record-link__status career-record-link__status--${saved ? "saved" : "empty"}">${h(status)}</span>${active ? `<span class="career-record-link__current">${h(labels.current)}</span>` : ""}</span></button>`;
   }).join("");
   const title = state.lang === "ar" ? "السجلات المرتبطة" : state.lang === "en" ? "Linked records" : "Enregistrements liés";
-  return `<section class="civil-status-group"><h2 class="section-title">${h(title)}</h2><nav class="career-record-links" aria-label="${h(title)}">${links}</nav></section>`;
+  return `<section class="civil-status-group career-record-panel" aria-labelledby="career-record-links-title"><h2 class="section-title" id="career-record-links-title">${h(title)}</h2><nav class="career-record-links" aria-label="${h(title)}">${links}</nav></section>`;
 }

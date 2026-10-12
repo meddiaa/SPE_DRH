@@ -46,6 +46,11 @@ globalThis.fetch = async (path, options = {}) => {
   }
   if (path === "/api/admin/registration-requests") return response(200, { requests: [] });
   if (path === "/api/admin/users") return response(200, { users: [] });
+  if (path === "/api/employee/profile") {
+    assert.equal(sessionUser?.role, "employee");
+    return response(200, { profile: { name: sessionUser.displayName, number: sessionUser.employeeNumber,
+      direction: "Direction des Ressources Humaines" } });
+  }
   if (path === "/api/document-types") {
     if (catalogMode === "error") return response(503, { error: "catalog_unavailable" });
     return response(200, { types: catalogMode === "empty" ? [] : catalogTypes });

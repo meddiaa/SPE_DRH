@@ -3,7 +3,6 @@ import { t } from "../../shared/i18n.js";
 import { card, h, pageHeading } from "../../ui/components.js";
 import {
   careerFormField,
-  careerInspectionNotice,
   careerFormProgress,
   careerReviewGroups
 } from "./career-form-components.js";
@@ -49,13 +48,13 @@ function form(state) {
     : "";
   const nextLabel = step === steps.length ? localized(state, "review") : localized(state, "next");
   const notice = state.presentationMode ? localized(state, "notice") : careerRecordText(state, "save");
-  return `${pageHeading(t(state.lang, "careerCivilStatus"), localized(state, "intro"))}${card(`${careerInspectionNotice(state)}${careerFormProgress(state, steps, step)}<p class="notice" role="note">${h(notice)}</p>${careerRecordLinks(state)}${error}${careerRecordError(state)}<form id="civil-status-form" novalidate><section class="civil-status-group" aria-labelledby="civil-status-active-group"><h2 class="section-title" id="civil-status-active-group">${h(group.title[language(state)])}</h2><div class="form-grid">${fields}</div></section><div class="button-row">${back}<button type="submit" class="button button--primary" data-action="civil-status-next">${h(nextLabel)}</button><button type="button" class="button button--secondary" data-action="civil-status-close">${h(localized(state, "close"))}</button></div></form>`, "civil-status-card")}`;
+  return `${pageHeading(t(state.lang, "careerCivilStatus"), localized(state, "intro"))}${card(`${careerFormProgress(state, steps, step)}<p class="notice" role="note">${h(notice)}</p>${careerRecordLinks(state)}${error}${careerRecordError(state)}<form id="civil-status-form" novalidate><section class="civil-status-group" aria-labelledby="civil-status-active-group"><h2 class="section-title" id="civil-status-active-group">${h(group.title[language(state)])}</h2><div class="form-grid">${fields}</div></section><div class="button-row">${back}<button type="submit" class="button button--primary" data-action="civil-status-next">${h(nextLabel)}</button><button type="button" class="button button--secondary" data-action="civil-status-close">${h(localized(state, "close"))}</button></div></form>`, "civil-status-card")}`;
 }
 
 function review(state) {
   const editActions = steps.map((group, index) => `<button type="button" class="text-button" data-action="civil-status-edit" data-step="${index + 1}" aria-label="${h(`${localized(state, "edit")} ${group.title[language(state)]}`)}">${h(localized(state, "edit"))}: ${h(group.title[language(state)])}</button>`).join("");
   const notice = state.presentationMode ? localized(state, "notice") : careerRecordText(state, "save");
-  return `${pageHeading(t(state.lang, "careerCivilStatus"), localized(state, "intro"))}${card(`${careerInspectionNotice(state)}${careerFormProgress(state, steps, steps.length, true)}<p class="notice" role="note">${h(notice)}</p>${careerRecordLinks(state)}${careerRecordError(state)}${careerReviewGroups(state, civilStatusFields, civilStatusGroups, state.civilStatusDraft)}<div class="button-row">${editActions}<button type="button" class="button button--secondary" data-action="civil-status-back">${h(localized(state, "back"))}</button><button type="button" class="button button--secondary" data-action="civil-status-close">${h(localized(state, "close"))}</button>${careerRecordActions(state)}</div>`, "civil-status-card")}`;
+  return `${pageHeading(t(state.lang, "careerCivilStatus"), localized(state, "intro"))}${card(`${careerFormProgress(state, steps, steps.length, true)}<p class="notice" role="note">${h(notice)}</p>${careerRecordLinks(state)}${careerRecordError(state)}${careerReviewGroups(state, civilStatusFields, civilStatusGroups, state.civilStatusDraft)}<div class="button-row">${editActions}<button type="button" class="button button--secondary" data-action="civil-status-back">${h(localized(state, "back"))}</button><button type="button" class="button button--secondary" data-action="civil-status-close">${h(localized(state, "close"))}</button>${careerRecordActions(state)}</div>`, "civil-status-card")}`;
 }
 
 export function civilStatus(state) {
@@ -63,6 +62,12 @@ export function civilStatus(state) {
     (state.careerSectionMode !== undefined && state.careerSectionMode !== "form") ||
     !hasPermission(state, "employees.manage")) {
     return `${pageHeading(t(state.lang, "careerCivilStatus"))}${card(`<p class="notice" role="alert">${h(localized(state, "accessDenied"))}</p>`)}`;
+  }
+  if (!state.presentationMode && state.careerRecordMode === "loading") {
+    return `${pageHeading(t(state.lang, "careerCivilStatus"), localized(state, "intro"))}${card(`<p role="status">${h(t(state.lang, "employeeDossierLoading"))}</p>`, "civil-status-card")}`;
+  }
+  if (!state.presentationMode && state.careerRecordMode === "unavailable") {
+    return `${pageHeading(t(state.lang, "careerCivilStatus"), localized(state, "intro"))}${card(`${careerRecordError(state)}<div class="button-row"><button type="button" class="button button--secondary" data-action="civil-status-close">${h(localized(state, "close"))}</button></div>`, "civil-status-card")}`;
   }
   return state.civilStatusPhase === "review" ? review(state) : form(state);
 }

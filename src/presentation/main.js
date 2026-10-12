@@ -9,6 +9,7 @@ import { loadPresentationPersonnel } from "./career-registry.js";
 import { updateCareerFilter, readCareerFilters, resetCareerFilters } from "../features/hr/career-registry-filters.js";
 import { refreshCareerComputedControls } from "../features/hr/career-calculations.js";
 import { createCareerSectionController, isCareerList } from "../features/hr/career-section-controller.js";
+import { createCareerActionConfirmation, careerFormHasUnsavedChanges } from "../features/hr/career-action-confirmation.js";
 import { restorePageLocation, rememberPageLocation } from "../app/location.js";
 import { focusFormStep } from "../ui/navigation.js";
 
@@ -21,6 +22,8 @@ if (isCareerList(state)) loadPresentationPersonnel(state);
 let civilStatus = createCivilStatusController({ state, draw });
 let administrativeStatus = createAdministrativeStatusController({ state, draw });
 let careerSections = createCareerSectionController({ state, civilStatus, administrativeStatus, draw });
+let careerActionConfirmation;
+let careerActionReturnFocus = null;
 let noticeTimer;
 
 function draw(focusHeading = false) {
@@ -29,7 +32,9 @@ function draw(focusHeading = false) {
   document.title = `${t(state.lang, "portal")} · ${t(state.lang, "ministry")}`;
   app.innerHTML = render(state);
   rememberPageLocation(state, true);
-  if (focusHeading) {
+  if (state.careerActionConfirmation) {
+    app.querySelector('[data-action="career-action-confirm"]')?.focus({ preventScroll: true });
+  } else if (focusHeading) {
     if (focusFormStep(app)) return;
     const heading = app.querySelector("main h1");
     if (heading) {
@@ -41,6 +46,7 @@ function draw(focusHeading = false) {
 }
 
 function go(page) {
+  careerActionConfirmation?.invalidate();
   if (!rolePages[state.role].has(page) || !canPage(state, page)) return;
   careerSections.reset();
   if (careerSectionPages.has(page) || page === "careers") state.careerMenuOpen = true;
@@ -60,19 +66,84 @@ function readOnlyNotice() {
   noticeTimer = setTimeout(() => { state.toast = ""; draw(); }, 3000);
 }
 
+function performConfirmedCareerAction({ action, page, step }) {
+  if (action === "civil-status-edit") civilStatus.edit(step ? Number(step) : 1);
+  else if (action === "administrative-status-edit") administrativeStatus.edit(step ? Number(step) : 1);
+  else if (action === "civil-status-close") { civilStatus.clear(); go(state.page); }
+  else if (action === "administrative-status-close") { administrativeStatus.clear(); go(state.page); }
+  else if (action === "navigate" || action === "page-return") go(page);
+  else if (action === "presentation-role") switchPresentationRole(page);
+}
+
+function createCareerConfirmationController() {
+  return createCareerActionConfirmation({
+    state, draw,
+    canConfirm: () => state.presentationMode && state.role === "hr" && careerSectionPages.has(state.page) &&
+      state.careerSectionMode === "form" && canPage(state, state.page) && !state.careerRecordBusy &&
+      !state.careerRecordChoosingEmployee,
+    captureDraft: () => careerSections.capture(app.querySelector("#civil-status-form, #administrative-status-form")),
+    isDirty: () => careerFormHasUnsavedChanges(state),
+    getContext: () => ({ role: state.role, userId: state.user?.id ?? null, page: state.page, employeeId: state.careerSelectedEmployeeId ?? null,
+      authEpoch: state.authEpoch, permission: canPage(state, state.page), sectionMode: state.careerSectionMode }),
+    execute: (_kind, payload) => { careerActionReturnFocus = null; performConfirmedCareerAction(payload); },
+    restoreFocus: restoreCareerActionFocus
+  });
+}
+
+function restoreCareerActionFocus() {
+  const previous = careerActionReturnFocus;
+  careerActionReturnFocus = null;
+  if (!previous) return;
+  const focusTarget = previous.id ? app.querySelector(`#${previous.id}`) :
+    [...(app.querySelectorAll?.("[data-action]") || [])].find(element => element.dataset.action === previous.action &&
+      Object.entries(previous.data).every(([key, value]) => element.dataset[key] === value));
+  focusTarget?.focus({ preventScroll: true });
+}
+
+careerActionConfirmation = createCareerConfirmationController();
+
+function requestCareerActionConfirmation(action, target) {
+  const isEdit = action === "civil-status-edit" || action === "administrative-status-edit";
+  const isDiscard = ["civil-status-close", "administrative-status-close", "navigate", "career-record-link", "page-return"].includes(action);
+  if (!careerSectionPages.has(state.page) || state.careerSectionMode !== "form" || (!isEdit && !isDiscard)) return false;
+  if (isEdit && ((action === "civil-status-edit" && state.civilStatusPhase !== "review") ||
+      (action === "administrative-status-edit" && state.careerAdministrativePhase !== "review"))) return false;
+  careerActionReturnFocus = { id: target.id || "", action, data: { ...target.dataset } };
+  const opened = careerActionConfirmation.request(isEdit ? "edit" : "discard", { action, page: target.dataset.page,
+    employeeId: target.dataset.employeeId, step: target.dataset.step });
+  if (!state.careerActionConfirmation) careerActionReturnFocus = null;
+  return opened;
+}
+
+function switchPresentationRole(role) {
+  if (!presentationRoles.includes(role)) return;
+  clearTimeout(noticeTimer);
+  careerActionConfirmation?.invalidate();
+  civilStatus.clear();
+  administrativeStatus.clear();
+  state = presentationState(role, state.lang);
+  civilStatus = createCivilStatusController({ state, draw });
+  administrativeStatus = createAdministrativeStatusController({ state, draw });
+  careerSections = createCareerSectionController({ state, civilStatus, administrativeStatus, draw });
+  careerActionConfirmation = createCareerConfirmationController();
+  history.replaceState(null, "", `#${state.role}`);
+  draw();
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
 app.addEventListener("change", event => {
+  if (state.careerActionConfirmation) return;
   if (updateCareerFilter(state, event.target)) return;
   if (event.target.id === "presentation-role" && presentationRoles.includes(event.target.value)) {
-    clearTimeout(noticeTimer);
-    civilStatus.clear();
-    administrativeStatus.clear();
-    state = presentationState(event.target.value, state.lang);
-    civilStatus = createCivilStatusController({ state, draw });
-    administrativeStatus = createAdministrativeStatusController({ state, draw });
-    careerSections = createCareerSectionController({ state, civilStatus, administrativeStatus, draw });
-    history.replaceState(null, "", `#${state.role}`);
-    draw();
-    window.scrollTo({ top: 0, behavior: "instant" });
+    if (careerSectionPages.has(state.page) && state.careerSectionMode === "form") {
+      careerActionReturnFocus = { id: event.target.id, action: "", data: {} };
+      if (careerActionConfirmation.request("discard", { action: "presentation-role", page: event.target.value })) {
+        if (!state.careerActionConfirmation) careerActionReturnFocus = null;
+        return;
+      }
+      careerActionReturnFocus = null;
+    }
+    switchPresentationRole(event.target.value);
   } else if (event.target.id === "request-category") {
     state.formKind = event.target.value;
     state.formType = "";
@@ -89,6 +160,7 @@ app.addEventListener("change", event => {
 });
 
 app.addEventListener("input", event => {
+  if (state.careerActionConfirmation) return;
   if (updateCareerFilter(state, event.target)) return;
   if (event.target.id?.startsWith("civil-")) civilStatus.updateField(event.target.name, event.target.value);
   else if (event.target.id?.startsWith("administrative-status-")) administrativeStatus.updateField(event.target.name, event.target.value);
@@ -99,7 +171,17 @@ app.addEventListener("click", event => {
   const target = event.target.closest("[data-action]");
   if (!target) return;
   const { action } = target.dataset;
-  if (action === "language" && ["fr", "en", "ar"].includes(target.dataset.lang)) {
+  if (state.careerActionConfirmation && !["career-action-cancel", "career-action-confirm"].includes(action)) return;
+  if (["language", "menu", "toggle-career-menu"].includes(action)) {
+    careerSections.capture(app.querySelector("#civil-status-form, #administrative-status-form"));
+  }
+  if (action === "career-action-cancel") {
+    careerActionConfirmation.cancel();
+  } else if (action === "career-action-confirm") {
+    careerActionConfirmation.confirm();
+  } else if (requestCareerActionConfirmation(action, target)) {
+    return;
+  } else if (action === "language" && ["fr", "en", "ar"].includes(target.dataset.lang)) {
     state.lang = target.dataset.lang;
     draw();
   } else if (action === "menu") {
@@ -112,18 +194,14 @@ app.addEventListener("click", event => {
     app.querySelector('[data-action="toggle-career-menu"]')?.focus({ preventScroll: true });
   } else if (action === "career-new-record") {
     careerSections.begin(target.dataset.section);
-  } else if (action === "career-toggle-inspection") {
-    careerSections.toggleInspection();
-  } else if (action === "career-inspect-step") {
-    careerSections.inspectStep(target.dataset.step);
   } else if (action === "civil-status-edit") {
     civilStatus.edit(target.dataset.step ? Number(target.dataset.step) : 1);
   } else if (action === "civil-status-back") {
-    civilStatus.back();
+    civilStatus.back(app.querySelector("#civil-status-form"));
   } else if (action === "administrative-status-edit") {
     administrativeStatus.edit(target.dataset.step ? Number(target.dataset.step) : 1);
   } else if (action === "administrative-status-back") {
-    administrativeStatus.back();
+    administrativeStatus.back(app.querySelector("#administrative-status-form"));
   } else if (action === "career-reset-filters") {
     if (!isCareerList(state)) return;
     resetCareerFilters(state);
@@ -194,6 +272,7 @@ app.addEventListener("click", event => {
 
 app.addEventListener("submit", event => {
   event.preventDefault();
+  if (state.careerActionConfirmation) return;
   if (event.target?.id === "career-search-form") {
     if (!isCareerList(state)) return;
     readCareerFilters(state, event.target);
@@ -212,5 +291,22 @@ app.addEventListener("submit", event => {
   readOnlyNotice();
 });
 
-window.addEventListener?.("pagehide", () => { civilStatus.clear(); administrativeStatus.clear(); state.careerWorkbookContext = {}; draw(); });
+window.addEventListener?.("pagehide", () => {
+  careerActionConfirmation.invalidate();
+  careerSections.reset();
+  draw();
+});
+app.addEventListener("keydown", event => {
+  if (!state.careerActionConfirmation) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    careerActionConfirmation.cancel();
+  } else if (event.key === "Tab") {
+    const controls = [...(app.querySelectorAll?.(".confirm-dialog button:not(:disabled)") || [])];
+    if (!controls.length) return;
+    if (!controls.includes(document.activeElement)) { event.preventDefault(); controls[0].focus(); }
+    else if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls.at(-1).focus(); }
+    else if (!event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0].focus(); }
+  }
+});
 draw();

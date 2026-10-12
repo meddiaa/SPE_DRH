@@ -58,9 +58,9 @@ test("date inputs expose an Algiers-local maximum, including newly configured da
   assert.match(html, /type="date"[^>]*max="2025-01-02"/u);
 });
 
-test("Next and Review reject future dates in inspection mode with generic field feedback", () => {
+test("Next and Review reject future dates with generic field feedback", () => {
   const state = { signedIn: true, role: "hr", page: "career", user: { permissions: ["employees.manage"] },
-    careerInspectionMode: true, draft: {}, phase: "edit", error: "", step: 1 };
+    draft: {}, phase: "edit", error: "", step: 1 };
   const now = () => at("2025-01-01T22:59:59.999Z");
   const controller = createCareerFormController({ state, draw() {}, page: "career", fields: [dateField],
     steps: [{ fields: ["sampleDate"] }], draftKey: "draft", phaseKey: "phase", errorKey: "error", stepKey: "step", now });
@@ -75,7 +75,7 @@ test("Next and Review reject future dates in inspection mode with generic field 
   assert.deepEqual(state.errorFields, {});
 });
 
-test("save-time validation rechecks all fields, returns to the invalid step, and preserves the draft", () => {
+test("save-time validation rechecks all fields, returns to the invalid step, and clears the invalid value", () => {
   const state = { signedIn: true, role: "hr", page: "career", user: { permissions: ["employees.manage"] },
     draft: { sampleDate: "2025-01-02" }, phase: "review", error: "", step: 2 };
   const controller = createCareerFormController({ state, draw() {}, page: "career", fields: [dateField],
@@ -85,5 +85,5 @@ test("save-time validation rechecks all fields, returns to the invalid step, and
   assert.equal(state.phase, "edit");
   assert.equal(state.step, 1);
   assert.equal(state.errorFields.sampleDate, "careerFormCheckField");
-  assert.deepEqual(state.draft, { sampleDate: "2025-01-02" });
+  assert.deepEqual(state.draft, { sampleDate: "" });
 });

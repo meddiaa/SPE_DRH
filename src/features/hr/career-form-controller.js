@@ -33,22 +33,47 @@ export function createCareerFormController({ state, draw, page, fields, steps, d
     ? state[stepKey]
     : 1;
 
-  function setError(fieldsForStep, values) {
+  function setError(fieldsForStep, values, preserve = []) {
     const missing = fieldsForStep.some(name => resolveField(fieldsByName.get(name), values).required && !values[name]);
     const invalidFields = fieldsForStep.filter(name => {
       const field = resolveField(fieldsByName.get(name), values);
       return (!values[name] && field.required) || (values[name] && !isValidCareerField(field, values[name], values,
         { now: now(), minDate: minDate() }));
     });
-    state[fieldErrorsKey] = Object.fromEntries(invalidFields.map(name => [name, "careerFormCheckField"]));
-    state[errorKey] = missing ? "civilStatusRequired" : invalidFields.length ? "civilStatusInvalid" : "";
-    return !state[errorKey];
+    const fieldErrors = { ...(state[fieldErrorsKey] ?? {}) };
+    for (const name of fieldsForStep) delete fieldErrors[name];
+    Object.assign(fieldErrors, Object.fromEntries(invalidFields.map(name => [name, "careerFormCheckField"])));
+    for (const name of preserve) {
+      if (fieldsForStep.includes(name)) fieldErrors[name] = "careerFormCheckField";
+    }
+    state[fieldErrorsKey] = fieldErrors;
+    state[errorKey] = missing ? "civilStatusRequired" : invalidFields.length ? "civilStatusInvalid" :
+      Object.keys(fieldErrors).length ? state[errorKey] || "civilStatusInvalid" : "";
+    return !missing && !invalidFields.length && !preserve.some(name => fieldsForStep.includes(name));
   }
 
-  function validate() {
+  function clearInvalidValues(draft) {
+    let cleaned = { ...draft };
+    for (const name of Object.keys(state[fieldErrorsKey] ?? {})) {
+      if (!fieldsByName.has(name)) continue;
+      const previousValue = cleaned[name];
+      cleaned[name] = "";
+      cleaned = normalizeDraft(cleaned, { name, previousValue });
+    }
+    return calculate(cleaned);
+  }
+
+  function validate(form) {
     if (!canUse()) return false;
+    if (state[phaseKey] === "edit") capture(form);
     const values = Object.fromEntries(editableFields.map(field => [field.name, String(state[draftKey]?.[field.name] ?? "")]));
-    const valid = setError(editableFields.map(field => field.name), values);
+    setError(editableFields.map(field => field.name), values);
+    const errorsToPreserve = editableFields.map(field => field.name).filter(name => state[fieldErrorsKey]?.[name]);
+    const errorBeforeClear = state[errorKey];
+    state[draftKey] = clearInvalidValues(state[draftKey] ?? {});
+    const cleanedValues = Object.fromEntries(editableFields.map(field => [field.name, String(state[draftKey]?.[field.name] ?? "")]));
+    const valid = setError(editableFields.map(field => field.name), cleanedValues, errorsToPreserve);
+    if (!valid && errorBeforeClear === "civilStatusInvalid") state[errorKey] = errorBeforeClear;
     if (!valid) {
       const invalidStep = configuredSteps.findIndex(names => names.some(name => Object.hasOwn(state[fieldErrorsKey], name)));
       if (invalidStep >= 0) state[stepKey] = invalidStep + 1;
@@ -69,22 +94,30 @@ export function createCareerFormController({ state, draw, page, fields, steps, d
       submitted[name] = value === undefined ? String(draft[name] ?? "") :
         fieldsByName.get(name).validationRule ? value : value.trim();
     }
-    const stepIsValid = setError(stepFields, normalizeDraft({ ...draft, ...submitted }));
+    setError(stepFields, normalizeDraft({ ...draft, ...submitted }));
+    const errorsToPreserve = stepFields.filter(name => state[fieldErrorsKey]?.[name]);
+    const errorBeforeClear = state[errorKey];
     state[draftKey] = Object.fromEntries(editableFields
       .filter(field => Object.hasOwn(draft, field.name) || stepFields.includes(field.name))
       .map(field => {
         const value = submitted[field.name] ?? String(draft[field.name] ?? "");
         return [field.name, value.slice(0, (field.maxLength ?? 120) + 1)];
       }));
-    state[draftKey] = calculate(state[draftKey]);
+    state[draftKey] = clearInvalidValues(state[draftKey]);
+    const stepIsValid = setError(stepFields, state[draftKey], errorsToPreserve);
+    if (!stepIsValid && errorBeforeClear === "civilStatusInvalid") state[errorKey] = errorBeforeClear;
     if (stepIsValid) {
       if (step === configuredSteps.length) {
         const allValues = Object.fromEntries(editableFields.map(field => [field.name, String(state[draftKey][field.name] ?? "")]));
-        if (setError(editableFields.map(field => field.name), allValues)) state[phaseKey] = "review";
-        else {
+        if (!setError(editableFields.map(field => field.name), allValues)) {
+          const errorsToPreserve = editableFields.map(field => field.name).filter(name => state[fieldErrorsKey]?.[name]);
+          const errorBeforeClear = state[errorKey];
+          state[draftKey] = clearInvalidValues(state[draftKey]);
+          const validAfterClear = setError(editableFields.map(field => field.name), state[draftKey], errorsToPreserve);
+          if (!validAfterClear && errorBeforeClear === "civilStatusInvalid") state[errorKey] = errorBeforeClear;
           const invalidStep = configuredSteps.findIndex(names => names.some(name => Object.hasOwn(state[fieldErrorsKey], name)));
           if (invalidStep >= 0) state[stepKey] = invalidStep + 1;
-        }
+        } else state[phaseKey] = "review";
       } else {
         state[stepKey] = step + 1;
       }
@@ -96,10 +129,11 @@ export function createCareerFormController({ state, draw, page, fields, steps, d
     if (!canUse() || state[phaseKey] !== "edit") return;
     if (!configuredSteps[currentStep() - 1].includes(name)) return;
     const field = fieldsByName.get(name);
-    if (!field || typeof value !== "string" || value.length > (field.maxLength ?? 120) + 1) return;
+    if (!field || typeof value !== "string") return;
     if (resolveField(field, state[draftKey]).disabled) return;
-    state[draftKey] = calculate({ ...(state[draftKey] ?? {}), [name]: value }, { name, previousValue: state[draftKey]?.[name] });
-    if (state[fieldErrorsKey]?.[name] && value && isValidCareerField(resolveField(field, state[draftKey]), value, state[draftKey],
+    const boundedValue = value.slice(0, (field.maxLength ?? 120) + 1);
+    state[draftKey] = calculate({ ...(state[draftKey] ?? {}), [name]: boundedValue }, { name, previousValue: state[draftKey]?.[name] });
+    if (state[fieldErrorsKey]?.[name] && boundedValue && isValidCareerField(resolveField(field, state[draftKey]), boundedValue, state[draftKey],
       { now: now(), minDate: minDate() })) {
       delete state[fieldErrorsKey][name];
     }
@@ -111,19 +145,55 @@ export function createCareerFormController({ state, draw, page, fields, steps, d
     if (!Object.keys(state[fieldErrorsKey] ?? {}).length) state[errorKey] = "";
   }
 
-  function back() {
+  function capture(form) {
+    if (!canUse() || state[phaseKey] !== "edit") return;
+    if (!form?.elements) return;
+    for (const name of configuredSteps[currentStep() - 1]) {
+      const value = readValue(form, name);
+      if (value === undefined) {
+        if (form !== undefined) updateField(name, "");
+        continue;
+      }
+      const field = fieldsByName.get(name);
+      const normalized = field.validationRule ? value : value.trim();
+      updateField(name, normalized.length > (field.maxLength ?? 120) + 1
+        ? normalized.slice(0, (field.maxLength ?? 120) + 1)
+        : normalized);
+    }
+  }
+
+  function applyFieldErrors(names) {
+    if (!canUse() || !Array.isArray(names)) return false;
+    const invalidNames = [...new Set(names)].filter(name => fieldsByName.has(name));
+    if (!invalidNames.length) return false;
+    state[fieldErrorsKey] = Object.fromEntries(invalidNames.map(name => [name, "careerFormCheckField"]));
+    state[errorKey] = "civilStatusInvalid";
+    const previousDraft = { ...(state[draftKey] ?? {}) };
+    state[draftKey] = clearInvalidValues(previousDraft);
+    for (const field of editableFields) {
+      if (previousDraft[field.name] && !state[draftKey][field.name] && !invalidNames.includes(field.name) &&
+        resolveField(field, state[draftKey]).required) {
+        state[fieldErrorsKey][field.name] = "careerFormCheckField";
+      }
+    }
+    const invalidStep = configuredSteps.findIndex(step => step.some(name => Object.hasOwn(state[fieldErrorsKey], name)));
+    if (invalidStep >= 0) state[stepKey] = invalidStep + 1;
+    state[phaseKey] = "edit";
+    return true;
+  }
+
+  function back(form) {
     if (!canUse()) return;
+    capture(form);
     if (state[phaseKey] === "review") {
       state[phaseKey] = "edit";
       state[stepKey] = configuredSteps.length;
-      clearErrors();
       draw(true);
       return;
     }
     const step = currentStep();
     if (step > 1) {
       state[stepKey] = step - 1;
-      clearErrors();
       draw(true);
     }
   }
@@ -132,24 +202,7 @@ export function createCareerFormController({ state, draw, page, fields, steps, d
     if (!canUse() || state[phaseKey] !== "review" || !Number.isInteger(step) || step < 1 || step > configuredSteps.length) return;
     state[phaseKey] = "edit";
     state[stepKey] = step;
-    clearErrors();
     draw(true);
-  }
-
-  function inspectStep(step) {
-    if (!canUse() || state.careerInspectionMode !== true || !Number.isInteger(step) || step < 1 || step > configuredSteps.length) return;
-    state[phaseKey] = "edit";
-    state[stepKey] = step;
-    clearErrors();
-    draw(true);
-  }
-
-  function resetInspection() {
-    if (!canUse()) return;
-    state[phaseKey] = "edit";
-    state[stepKey] = 1;
-    clearErrors();
-    state[draftKey] = calculate(state[draftKey] ?? {});
   }
 
   function clear() {
@@ -163,5 +216,5 @@ export function createCareerFormController({ state, draw, page, fields, steps, d
     if (canUse()) state[draftKey] = calculate(state[draftKey] ?? {});
   }
 
-  return { updateField, next, review: next, validate, back, edit, inspectStep, resetInspection, clear, refreshComputed };
+  return { updateField, capture, next, review: next, validate, applyFieldErrors, back, edit, clear, refreshComputed };
 }

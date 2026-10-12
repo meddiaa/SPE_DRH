@@ -20,7 +20,7 @@ export function employeeResults(state) {
     <td class="table-actions" data-label="${h(t(state.lang, "action"))}"><button type="button" class="text-button" data-action="employee-open" data-employee-id="${h(employee.id)}">${t(state.lang, "openEmployeeDossier")}</button></td>
   </tr>`).join("");
   const previous = state.employeePage > 1 ? button(t(state.lang, "previousPage"), "employee-page", "secondary", `data-page="${state.employeePage - 1}"`) : "";
-  const next = end < state.employeeTotal ? button(t(state.lang, "nextPage"), "employee-page", "secondary", `data-page="${state.employeePage + 1}"`) : "";
+  const next = end < state.employeeTotal ? button(t(state.lang, "nextPage"), "employee-page", "primary", `data-page="${state.employeePage + 1}"`) : "";
   return `<p class="filter-count" role="status">${t(state.lang, "employeeResultRange").replace("{start}", start).replace("{end}", end).replace("{total}", state.employeeTotal)}</p>
     <div class="table-wrap"><table><thead><tr>${["name", "employeeNumber", "direction", "currentPosition", "currentGrade", "employmentStatus", "action"].map(key => `<th scope="col">${t(state.lang, key)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
     <div class="pagination" aria-label="${h(t(state.lang, "employeePagination"))}">${previous}<span>${t(state.lang, "employeePageNumber").replace("{page}", state.employeePage)}</span>${next}</div>`;

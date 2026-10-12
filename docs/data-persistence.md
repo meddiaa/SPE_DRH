@@ -1,0 +1,26 @@
+# Database persistence map
+
+The authenticated portal uses the configured MySQL database for saved business records. The separate presentation server uses fictional fixtures and has no database or writable APIs. Save/Confirm makes fields durable; unsaved drafts remain temporary and are not stored in browser storage.
+
+| Data | Tables |
+| --- | --- |
+| Employee identities and organization | `employees`, `directions`, `positions`, `grades` |
+| Every civil/initial/current form field and correction | Encrypted `employee_career_records` and `employee_career_record_revisions` |
+| Automatic employee identifier counter | `employee_internal_code_sequence` and unique employee/record indexes |
+| Ranks, functions, categories and formula inputs | Typed `career_reference_*` tables and active snapshot pointer |
+| Form choices and translated birthplace hierarchy | `form_reference_versions`, `form_reference_options`, `form_reference_wilayas`, `form_reference_dairas`, `form_reference_communes`, active catalog pointer |
+| Accounts, roles, permissions and applications | `users`, `user_profiles`, `roles`, `permissions`, mapping tables, `account_applications` |
+| Sessions and login/signup quotas | `portal_sessions`, `security_rate_limits` |
+| Document catalog, requests, issuance and PDF bytes | `document_catalog_types`, `document_requests`, `documents`, `document_files`, `attestations` |
+| Leave types, requests, balances and yearly charges | `leave_types`, `leave_type_catalog`, `leave_requests`, `leave_balances`, `leave_request_charges` |
+| Career decisions and personnel imports | `career_events`, `personnel_import_batches`, import source columns |
+| Payroll periods, amounts, elements and payslip metadata | Existing `payroll_periods`, `payroll_records`, `payroll_elements`, `payslips` |
+| Workflow and audit history | `workflow_actions`, `audit_logs` |
+
+Migration 011 imports the current form/geography baseline into typed, versioned references. Records/revisions retain their catalog version. Normal forms load MySQL choices and fail closed when unavailable; bundled source data serves only as a seed/presentation baseline. This preserves the current geography source and does not assert new legal approval of it.
+
+Migration 013 adds durable security quotas. Historical migrations are not rewritten. Run `npm.cmd run db:migrate` before starting updated code. Existing records are preserved.
+
+Passwords remain salted scrypt hashes, session tokens remain hashed, and sensitive career payloads/reasons remain encrypted. Profile identity comes exclusively from the verified session. Payroll needs the HR role and permission; salary amounts load only on detail. Sensitive reads commit a minimized audit entry before delivery.
+
+Payroll currently reads saved records. Salary calculations, payroll-entry workflows and payslip-file downloads still need implementation/approved rules. Notifications, official signing/templates and institutional SSO remain separate work. UI translations, form definitions, validation code and fixed security policy belong in code; credentials and encryption keys belong in protected configuration.

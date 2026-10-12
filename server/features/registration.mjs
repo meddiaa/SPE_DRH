@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import { encodePasswordHash, parseCookies, safeTokenMatch, sessionCookieValue } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { listApplications, submitApplication, reviewApplication } from "../db/accounts.mjs";
+import { consumeRateLimit } from "../db/rate-limits.mjs";
+import { auditedRead } from "../db/read-audit.mjs";
 
 const REGISTRATION_WINDOW_MS = 15 * 60 * 1000;
 const REGISTRATION_REQUEST_LIMIT = 8;
@@ -57,16 +59,6 @@ function validateRegistration(value) {
 }
 
 export function createRegistrationFeature(auth, access, db) {
-  const registrationAttempts = new Map();
-
-  const registrationRateLimitFor = ip => {
-    const record = registrationAttempts.get(ip);
-    if (!record || record.startedAt + REGISTRATION_WINDOW_MS <= Date.now()) {
-      registrationAttempts.delete(ip);
-      return null;
-    }
-    return record;
-  };
 
   async function handle(request, response, pathname) {
     if (pathname === "/api/registration-requests") {
@@ -88,16 +80,14 @@ export function createRegistrationFeature(auth, access, db) {
       }
 
       const ip = request.socket.remoteAddress || "unknown";
-      const limit = registrationRateLimitFor(ip);
-      if (limit?.attempts >= REGISTRATION_REQUEST_LIMIT) {
+      const limit = await consumeRateLimit(db, "REGISTRATION", ip, REGISTRATION_WINDOW_MS, REGISTRATION_REQUEST_LIMIT);
+      if (!limit.allowed) {
         auth.logAuthEvent("registration_request_throttled", request);
         sendJson(response, 429, { error: "Too many registration requests" }, {
-          "Retry-After": String(Math.max(1, Math.ceil((limit.startedAt + REGISTRATION_WINDOW_MS - Date.now()) / 1000)))
+          "Retry-After": String(limit.retryAfter)
         });
         return true;
       }
-      const now = Date.now();
-      registrationAttempts.set(ip, limit ? { ...limit, attempts: limit.attempts + 1 } : { startedAt: now, attempts: 1 });
 
       const parsed = await readJsonBody(request);
       if (parsed.error) {
@@ -147,13 +137,14 @@ export function createRegistrationFeature(auth, access, db) {
       sendJson(response, 401, { error: "Authentication required" });
       return true;
     }
-    if (!auth.hasPermission(current, "accounts.review")) {
+    if (current.session.user.role !== "admin" || !auth.hasPermission(current, "accounts.review")) {
       sendJson(response, 403, { error: "Forbidden" });
       return true;
     }
 
     if (registrationAdminList) {
-      const requests = (await listApplications(db)).map(safeRegistrationRequest);
+      const requests = await auditedRead(db, { userId: current.session.userId, ip: request.socket.remoteAddress || null,
+        entityType: "ACCOUNT_APPLICATION_LIST" }, async connection => (await listApplications(connection)).map(safeRegistrationRequest));
       sendJson(response, 200, { requests });
       return true;
     }
@@ -203,16 +194,8 @@ export function createRegistrationFeature(auth, access, db) {
     return true;
   }
 
-  const cleanup = setInterval(() => {
-    const now = Date.now();
-    for (const [ip, record] of registrationAttempts) {
-      if (record.startedAt + REGISTRATION_WINDOW_MS <= now) registrationAttempts.delete(ip);
-    }
-  }, 60 * 1000);
-  cleanup.unref();
-
   return {
     handle,
-    dispose: () => clearInterval(cleanup)
+    dispose: () => {}
   };
 }

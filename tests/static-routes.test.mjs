@@ -43,6 +43,10 @@ test("refreshed role URLs canonicalize safely and retain role checks", async () 
       assert.equal(result.status, 200, `The browser must be able to load the ${module} module`);
       assert.match(result.headers.get("content-type"), /javascript/u);
     }
+    const logo = await fetch(`${base}/assets/img-20260423-wa0000_69ea021f576a0.jpg`);
+    assert.equal(logo.status, 200);
+    assert.equal(logo.headers.get("content-type"), "image/jpeg");
+    assert.deepEqual(Array.from(new Uint8Array(await logo.arrayBuffer()).slice(0, 3)), [255, 216, 255], "Serve the supplied logo as a JPEG image");
     for (const weight of ["Regular", "Bold"]) {
       const font = await fetch(`${base}/assets/fonts/NotoSansArabic-${weight}.ttf`);
       assert.equal(font.status, 200, "Arabic fonts must be available from the portal itself");
@@ -50,12 +54,12 @@ test("refreshed role URLs canonicalize safely and retain role checks", async () 
       const bytes = new Uint8Array(await font.arrayBuffer());
       assert.deepEqual(Array.from(bytes.slice(0, 4)), [0, 1, 0, 0], "Serve a TrueType font, not an error page");
     }
-    for (const file of ["career-form-components", "career-form-controller", "career-field-validation", "career-calculations", "career-registry-filters", "career-section-controller", "career-register-fields", "career-register-views", "career-workbook-data", "career-workbook-logic", "administrative-status-fields", "administrative-status-views", "administrative-status-controller"]) {
+    for (const file of ["career-form-components", "career-form-controller", "career-action-confirmation", "career-field-validation", "career-calculations", "career-registry-filters", "career-section-controller", "career-register-fields", "career-register-views", "career-workbook-data", "career-workbook-logic", "administrative-status-fields", "administrative-status-views", "administrative-status-controller"]) {
       const result = await fetch(`${base}/src/features/hr/${file}.js`);
       assert.equal(result.status, 200);
       assert.match(result.headers.get("content-type"), /javascript/u);
     }
-    for (const module of ["src/app/location.js", "src/shared/algeria-geography.js", "src/shared/algeria-geography-data.js", "src/shared/career-dates.js", "src/features/hr/civil-status-rules.js", "src/features/hr/career-select-options.js", "src/features/hr/career-filter-views.js", "src/features/hr/career-reference-fields.js", "src/features/hr/career-reference-management.js", "src/features/hr/career-reference.css"]) {
+    for (const module of ["src/app/location.js", "src/shared/algeria-geography.js", "src/shared/algeria-geography-data.js", "src/shared/career-dates.js", "src/features/hr/civil-status-rules.js", "src/features/hr/career-select-options.js", "src/features/hr/career-filter-views.js", "src/features/hr/career-reference-fields.js", "src/features/admin/career-reference-management.js", "src/features/admin/career-reference.css"]) {
       assert.equal((await fetch(`${base}/${module}`)).status, 200, "New shared form modules must be available");
     }
     for (const path of ["/.env", "/docs/careers-civil-status.md", "/assets/personnel.xlsm", "/database/reference/geography/communes-source.json", "/scripts/build-geography.mjs"]) {

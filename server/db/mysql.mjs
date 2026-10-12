@@ -1,4 +1,13 @@
 import mysql from "mysql2/promise";
+import { readFileSync } from "node:fs";
+import { isLoopbackAddress } from "../lib/http.mjs";
+
+function verifyDatabaseTransport(config) {
+  const local = config.host?.toLowerCase() === "localhost" || isLoopbackAddress(config.host || "127.0.0.1");
+  if (!local && (!config.ssl || config.ssl.rejectUnauthorized !== true || config.ssl.verifyIdentity !== true)) {
+    throw new Error("Remote database connections require verified TLS; set DB_TLS_CA_FILE");
+  }
+}
 
 export function databaseConfig(env = process.env) {
   const database = env.DB_NAME;
@@ -8,12 +17,17 @@ export function databaseConfig(env = process.env) {
   }
   const port = Number(env.DB_PORT || 3306);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("DB_PORT is invalid");
-  return { host: env.DB_HOST || "127.0.0.1", port, user, password: env.DB_PASSWORD,
-    database, timezone: "Z", dateStrings: false, connectionLimit: 10, waitForConnections: true };
+  const config = { host: env.DB_HOST || "127.0.0.1", port, user, password: env.DB_PASSWORD,
+    database, timezone: "Z", dateStrings: false, connectionLimit: 10, waitForConnections: true,
+    enableCleartextPlugin: false, compress: false,
+    ...(env.DB_TLS_CA_FILE ? { ssl: { ca: readFileSync(env.DB_TLS_CA_FILE, "utf8"), rejectUnauthorized: true, verifyIdentity: true } } : {}) };
+  verifyDatabaseTransport(config);
+  return config;
 }
 
 export async function openDatabase(config = databaseConfig()) {
-  const pool = mysql.createPool(config);
+  verifyDatabaseTransport(config);
+  const pool = mysql.createPool({ ...config, enableCleartextPlugin: false, compress: false });
   pool.on("connection", connection => {
     connection.query("SET time_zone = '+00:00'");
   });

@@ -76,6 +76,10 @@ try {
     throw new Error(`Browser did not reach: ${description}; ${await evaluate('document.body.innerText.slice(-1500)')}`);
   }
   const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const assertEmptyCareerFilters = async () => assert.deepEqual(await evaluate(`
+    ["career-search", "career-name-filter", "career-code-filter", "career-status-filter"]
+      .map(id => document.getElementById(id)?.value)
+  `), ["", "", "", ""], "Record navigation and saving must not fill the register filters");
   const fillStep = (formId, data) => evaluate(`(() => {
     const form = document.querySelector(${JSON.stringify(formId)});
     const data = ${JSON.stringify(data)};
@@ -91,19 +95,39 @@ try {
   assert.equal(await evaluate('document.documentElement.lang'), "ar");
   assert.equal(await evaluate('document.documentElement.dir'), "rtl");
   await click('[data-action="language"][data-lang="fr"]');
-  await evaluate('document.querySelector("#username").value="rh@example.com"; document.querySelector("#password").value="rhrh"; document.querySelector("#login-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}))');
-  await waitFor('!!document.querySelector("[data-action=toggle-career-menu]")', "authenticated RH");
+  await evaluate('document.querySelector("#username").value="admin"; document.querySelector("#password").value="admin"; document.querySelector("#login-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}))');
+  await waitFor('!!document.querySelector("[data-page=careerReferences]")', "authenticated admin");
   assert.equal(await evaluate('!!document.querySelector("[data-action=career-reference-open]")'), false,
-    "reference manager is not available outside a career register");
-  await click('[data-action="toggle-career-menu"]');
-  await click('[data-page="careerCivilStatus"]');
-  await waitFor('!!document.querySelector("[data-action=career-new-record]")', "civil register");
+    "reference manager is not available outside its admin page");
+  await click('[data-page="careerReferences"]');
   assert.equal(await evaluate('!!document.querySelector("[data-action=career-reference-open]")'), true,
-    "authorized HR can open reference management from a career register toolbar");
+    "authorized admin can open reference management from the dedicated page");
 
   await click('[data-action="career-reference-open"]');
   await waitFor('!!document.querySelector(".career-reference-dialog")', "career reference manager");
   await waitFor('!!document.querySelector("#career-reference-effective-from")', "loaded reference editor");
+  const background = selector => evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).backgroundColor`);
+  assert.equal(await background('.career-reference-heading [data-action="career-reference-close"]'), "rgb(180, 35, 24)", "close icon is red");
+  assert.equal(await background('#career-reference-form [data-action="career-reference-close"]'), "rgb(180, 35, 24)", "cancel is red");
+  assert.equal(await background('[data-action="career-reference-review"]'), "rgb(11, 112, 217)", "forward review is blue");
+  const sharedColors = await evaluate(`(() => {
+    const probe = document.createElement('div'); probe.hidden = true; document.body.append(probe);
+    try {
+      return ['cancel-confirm', 'cancel-catalog-confirm', 'confirm-reject', 'request-next'].map(action => {
+        const button = document.createElement('button'); button.className = 'button button--primary';
+        button.dataset.action = action; probe.append(button);
+        const color = getComputedStyle(button).backgroundColor;
+        button.disabled = true;
+        return [color, getComputedStyle(button).backgroundColor];
+      });
+    } finally { probe.remove(); }
+  })()`);
+  assert.deepEqual(sharedColors, [
+    ["rgb(180, 35, 24)", "rgb(252, 232, 230)"],
+    ["rgb(180, 35, 24)", "rgb(252, 232, 230)"],
+    ["rgb(33, 124, 61)", "rgb(229, 243, 233)"],
+    ["rgb(11, 112, 217)", "rgb(229, 239, 248)"]
+  ], "Cancellation stays red even when its action name contains confirm; disabled actions retain their color family");
   const effectiveMax = await evaluate('document.querySelector("#career-reference-effective-from").max');
   assert.equal(effectiveMax, algeriaToday(), "reference effective date is bounded by the Algiers current date");
   const reasonValue = "Verified against browser directive";
@@ -177,7 +201,7 @@ try {
   await click('[data-action="language"][data-lang="fr"]');
   await click('[data-action="career-reference-open"]');
   await waitFor('!!document.querySelector(".career-reference-dialog")', "reference manager reopened");
-  const initialReferences = await evaluate('fetch("/api/hr/career-references",{cache:"no-store"}).then(r=>r.json())');
+  const initialReferences = await evaluate('fetch("/api/admin/career-references",{cache:"no-store"}).then(r=>r.json())');
   const originalAllowance = Number(initialReferences.active.data.seniorPositionAllowanceTable[0].allowance);
   const nextAllowance = originalAllowance + 5;
   await click('[data-action="career-reference-table"][data-table="seniorPositionAllowanceTable"]');
@@ -195,15 +219,16 @@ try {
   })()`);
   await evaluate('document.querySelector("#career-reference-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}))');
   await waitFor('!!document.querySelector("[data-action=career-reference-confirm]")', "reference publication review");
+  assert.equal(await background('[data-action="career-reference-confirm"]'), "rgb(33, 124, 61)", "publication confirmation is green");
   const reviewVersion = await evaluate('Number(document.querySelector(".career-reference-review .detail-item dd")?.textContent)');
-  const beforeConfirm = await evaluate('fetch("/api/hr/career-references",{cache:"no-store"}).then(r=>r.json()).then(body=>body.active.version)');
+  const beforeConfirm = await evaluate('fetch("/api/admin/career-references",{cache:"no-store"}).then(r=>r.json()).then(body=>body.active.version)');
   assert.equal(beforeConfirm, reviewVersion, "review does not publish before confirmation");
   assert.equal(await evaluate('!!document.querySelector(".career-reference-versions")'), false,
     "the review does not expose version history");
   await click('[data-action="career-reference-confirm"]');
   await waitFor(`document.querySelector(".career-reference-active h3")?.textContent.includes(${JSON.stringify(`v${reviewVersion + 1}`)}) && document.querySelector(".career-reference-dialog [role=status]")?.textContent.includes("active")`,
     "provisional reference publication");
-  const publishedReferences = await evaluate('fetch("/api/hr/career-references",{cache:"no-store"}).then(r=>r.json())');
+  const publishedReferences = await evaluate('fetch("/api/admin/career-references",{cache:"no-store"}).then(r=>r.json())');
   assert.equal(publishedReferences.active.version, reviewVersion + 1);
   assert.equal(publishedReferences.active.status, "PROVISIONAL");
   assert.equal(publishedReferences.active.data.seniorPositionAllowanceTable[0].allowance, nextAllowance);
@@ -212,11 +237,23 @@ try {
   await click('[data-action="career-reference-open"]');
   await waitFor(`document.querySelector(".career-reference-dialog") && document.querySelector(".career-reference-active h3")?.textContent.includes(${JSON.stringify(`v${reviewVersion + 1}`)})`,
     "published references persisted after reopen");
-  const reopened = await evaluate('fetch("/api/hr/career-references",{cache:"no-store"}).then(r=>r.json())');
+  const reopened = await evaluate('fetch("/api/admin/career-references",{cache:"no-store"}).then(r=>r.json())');
   assert.equal(reopened.active.data.seniorPositionAllowanceTable[0].allowance, nextAllowance);
   await click('.career-reference-heading [data-action="career-reference-close"]');
   await waitFor('!document.querySelector(".career-reference-dialog")', "reference manager closed after persistence check");
+  await click('[data-action="sign-out"]');
+  await waitFor('!!document.querySelector("#login-form")', "admin signed out");
+  await evaluate('document.querySelector("#username").value="rh@example.com"; document.querySelector("#password").value="rhrh"; document.querySelector("#login-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}))');
+  await waitFor('!!document.querySelector("[data-action=toggle-career-menu]")', "authenticated RH");
+  assert.equal(await evaluate('!!document.querySelector("[data-page=careerReferences]")'), false, "HR has no reference management navigation");
+  await click('[data-action="toggle-career-menu"]');
+  await click('[data-page="careerCivilStatus"]');
+  await waitFor('!!document.querySelector("[data-action=career-new-record]")', "civil register");
+  assert.equal(await evaluate('!!document.querySelector("[data-action=career-reference-open]")'), false, "HR register has no reference management action");
+  await evaluate('(() => { const button=document.createElement("button"); button.dataset.action="career-reference-open"; document.querySelector("#app").append(button); button.click(); button.remove(); })()');
+  assert.equal(await evaluate('!!document.querySelector(".career-reference-dialog")'), false, "forged HR action cannot open the manager");
   await click('[data-action="career-new-record"]');
+  await waitFor('!!document.querySelector("#civil-status-form")', "database-backed civil form references loaded");
   const civil = Object.fromEntries(civilStatusFields.filter(field => !field.readonly).map(field => [field.name,
     field.name === "nin" ? "000000000012340000" : field.name === "socialSecurityNumber" ? "75000000000001" :
     field.name === "phone" ? "0500000001" : field.options?.[0].value ?? (field.name.endsWith("Ar") ? "أمين" :
@@ -230,6 +267,15 @@ try {
   assert.equal(await evaluate('document.querySelector("[aria-current=step] .stepper__label").textContent'), "Naissance",
     "future birth date keeps the civil form on the birth step");
   assert.equal(await evaluate('document.querySelector("#civil-status-birthDate").getAttribute("aria-invalid")'), "true");
+  assert.equal(await evaluate('document.querySelector("#civil-status-birthDate").value'), "",
+    "a rejected date is cleared while valid birth data remains");
+  assert.equal(await evaluate('document.querySelector("#civil-status-birthPlace").value'), civil.birthPlace);
+  civil.birthPlace = "Birth captured on Back";
+  await evaluate(`document.querySelector("#civil-status-birthPlace").value=${JSON.stringify(civil.birthPlace)}`);
+  await click('[data-action="civil-status-back"]');
+  await fillStep("#civil-status-form", civil);
+  assert.equal(await evaluate('document.querySelector("#civil-status-birthPlace").value'), civil.birthPlace,
+    "Back captures mounted changes even without input events");
   civil.birthDate = "1975-01-01";
   await fillStep("#civil-status-form", civil);
   for (let step = 2; step < 5; step += 1) await fillStep("#civil-status-form", civil);
@@ -243,6 +289,14 @@ try {
     assert.equal(await evaluate(`document.querySelector("#career-results").textContent.includes(${JSON.stringify(value)})`), true,
       "The authorized RH list must display the complete identifier");
   }
+  await click('[data-action="career-open"]');
+  await waitFor('!!document.querySelector("#civil-status-form") && document.querySelectorAll("[data-action=career-record-link]").length===3', "reopened civil form");
+  await fillStep("#civil-status-form", {});
+  assert.equal(await evaluate('document.querySelector("#civil-status-birthPlace").value'), civil.birthPlace,
+    "the value captured on Back survives saving and reopening");
+  await click('[data-action="page-return"]');
+  await waitFor('!!document.querySelector("[data-action=career-new-record]")', "returned civil register");
+  await assertEmptyCareerFilters();
   for (const page of ["careerInitialSituation", "careerCurrentSituation"]) {
     await click(`[data-page="${page}"]`);
     await waitFor('!!document.querySelector("[data-action=career-new-record]")', `${page} register`);
@@ -253,24 +307,62 @@ try {
     const draft = Object.fromEntries(administrativeStatusForms[page].fields.filter(field => !field.readonly).map(field =>
       [field.name, field.name === "seniorPositionLevel" ? "1" : field.options?.[0].value ??
         (field.type === "date" ? "2020-01-01" : field.type === "number" ? "0" : "Synthetic administrative example")]));
+    const statusOptions = administrativeStatusForms[page].fields.find(field => field.name === "administrativeStatus").options;
+    draft.administrativeStatus = statusOptions[2].value;
     const count = administrativeStatusForms[page].groups.length;
-    if (page === "careerInitialSituation") {
-      await fillStep("#administrative-status-form", draft);
-      assert.equal(await evaluate('document.querySelector("#administrative-status-recruitmentStartDate").max'), algeriaToday(),
-        "initial recruitment date max uses the Algiers current day");
-      draft.recruitmentStartDate = await evaluate(`(() => { const date = new Date(document.querySelector("#administrative-status-recruitmentStartDate").max + "T00:00:00Z"); date.setUTCDate(date.getUTCDate() + 1); return date.toISOString().slice(0,10); })()`);
-      await fillStep("#administrative-status-form", draft);
-      assert.equal(await evaluate('document.querySelector("[aria-current=step] .stepper__label").textContent'), "Situation au recrutement",
-        "future initial recruitment date keeps the form on recruitment details");
-      draft.recruitmentStartDate = "2020-01-01";
-      await fillStep("#administrative-status-form", draft);
-      for (let step = 2; step < count; step += 1) await fillStep("#administrative-status-form", draft);
-    } else {
-      for (let step = 0; step < count; step += 1) await fillStep("#administrative-status-form", draft);
-    }
+    const dateName = page === "careerInitialSituation" ? "recruitmentStartDate" : "statusEffectiveDate";
+    const decisionName = page === "careerInitialSituation" ? "recruitmentDecisionNumber" : "statusDecisionNumber";
+    await fillStep("#administrative-status-form", draft);
+    assert.equal(await evaluate(`document.querySelector("#administrative-status-${dateName}").max`), algeriaToday());
+    draft[dateName] = futureBirthDate;
+    await fillStep("#administrative-status-form", draft);
+    assert.equal(await evaluate(`document.querySelector("#administrative-status-${dateName}").value`), "",
+      `${page} clears only the invalid future date`);
+    assert.equal(await evaluate(`document.querySelector("#administrative-status-${dateName}").getAttribute("aria-invalid")`), "true");
+    assert.equal(await evaluate(`document.querySelector("#administrative-status-${decisionName}").value`), draft[decisionName],
+      `${page} retains valid sibling fields`);
+    draft[decisionName] = `Captured decision for ${page}`;
+    await evaluate(`document.querySelector("#administrative-status-${decisionName}").value=${JSON.stringify(draft[decisionName])}`);
+    await click('[data-action="administrative-status-back"]');
+    await fillStep("#administrative-status-form", {});
+    assert.equal(await evaluate(`document.querySelector("#administrative-status-${decisionName}").value`), draft[decisionName],
+      `${page} Back captures eventless mounted changes`);
+    draft[dateName] = "2020-01-01";
+    for (let step = 1; step < count; step += 1) await fillStep("#administrative-status-form", draft);
     await click('[data-action="career-record-save"]');
     await click('[data-action="career-record-confirm-save"]');
     await waitFor('!!document.querySelector("[data-action=career-open]")', "saved administrative register row");
+    await assertEmptyCareerFilters();
+    await click('[data-action="career-open"]');
+    await waitFor('!!document.querySelector("#administrative-status-form")', "reopened administrative form");
+    await fillStep("#administrative-status-form", {});
+    assert.equal(await evaluate('document.querySelector("#administrative-status-administrativeStatus").value'), draft.administrativeStatus,
+      `${page} reopens with the saved non-default administrative status`);
+    assert.equal(await evaluate(`document.querySelector("#administrative-status-${decisionName}").value`), draft[decisionName],
+      `${page} persists the value captured on Back`);
+    if (page === "careerInitialSituation") {
+      draft.administrativeStatus = statusOptions[3].value;
+      await evaluate(`(() => {
+        const field = document.querySelector("#administrative-status-administrativeStatus");
+        field.value = ${JSON.stringify(draft.administrativeStatus)};
+        field.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`);
+      await fillStep("#administrative-status-form", {});
+      await fillStep("#administrative-status-form", {});
+      await click('[data-action="career-record-save"]');
+      await evaluate('document.querySelector("#career-record-reason").value="Verified initial recruitment status correction"; document.querySelector("#career-record-reason").dispatchEvent(new Event("input",{bubbles:true}))');
+      await click('[data-action="career-record-confirm-save"]');
+      await waitFor('!!document.querySelector("[data-action=career-open]")', "corrected initial register");
+      await assertEmptyCareerFilters();
+      await click('[data-action="career-open"]');
+      await waitFor('!!document.querySelector("#administrative-status-form")', "corrected initial form");
+      await fillStep("#administrative-status-form", {});
+      assert.equal(await evaluate('document.querySelector("#administrative-status-administrativeStatus").value'), draft.administrativeStatus,
+        "initial administrative status correction survives closing and reopening");
+    }
+    await click('[data-action="page-return"]');
+    await waitFor('!!document.querySelector("[data-action=career-open]")', "returned administrative register");
+    await assertEmptyCareerFilters();
   }
   await click('[data-action="career-open"]');
   await waitFor('!!document.querySelector("#administrative-status-form") && document.querySelectorAll("[data-action=career-record-link]").length===3', "open saved linked form");
@@ -286,6 +378,16 @@ try {
     [field.name, field.name === "seniorPositionLevel" ? "1" : field.name === "seniorPosition" ? "Corrected browser position" :
       field.options?.[0].value ?? (field.type === "date" ? "2020-01-01" : field.type === "number" ? "0" : "Synthetic administrative example")]));
   for (let step = 0; step < 5; step += 1) await fillStep("#administrative-status-form", edited);
+  await click('[data-action="administrative-status-edit"][data-step="1"]');
+  assert.equal(await evaluate('!!document.querySelector("#career-action-confirmation-title")'), true);
+  await click('[data-action="career-action-cancel"]');
+  assert.equal(await evaluate('!!document.querySelector("[data-action=administrative-status-edit]")'), true, "Cancel keeps the review");
+  await click('[data-action="administrative-status-edit"][data-step="1"]');
+  await click('[data-action="career-action-confirm"]');
+  for (let step = 0; step < 5; step += 1) await fillStep("#administrative-status-form", {});
+  await click('[data-action="career-record-save"]');
+  await click('[data-action="career-record-cancel-save"]');
+  assert.equal(await evaluate('!!document.querySelector("[data-action=administrative-status-edit]")'), true, "Cancelling Save keeps the review");
   await click('[data-action="career-record-save"]');
   await waitFor('!!document.querySelector("#career-record-reason")', "audited correction reason");
   await evaluate('document.querySelector("#career-record-reason").value="Verified browser correction"; document.querySelector("#career-record-reason").dispatchEvent(new Event("input",{bubbles:true}))');
@@ -293,11 +395,22 @@ try {
   await waitFor('!!document.querySelector("[data-action=career-open]")', "updated parent register");
   await click('[data-action="career-open"]');
   await waitFor('!!document.querySelector("#administrative-status-form")', "updated dossier");
+  for (let step = 0; step < 3; step += 1) await fillStep("#administrative-status-form", {});
+  assert.equal(await evaluate('document.querySelector("#administrative-status-seniorPosition").value'), edited.seniorPosition,
+    "the audited correction is present after reopening the dossier");
   assert.equal(await evaluate('!!document.querySelector("[data-action=career-record-history]")'), false);
+  await evaluate('document.querySelector("#administrative-status-seniorPosition").value="Unsaved browser edit"');
+  await click('[data-action="administrative-status-close"]');
+  assert.equal(await evaluate('!!document.querySelector("#career-action-confirmation-title")'), true, "Close captures un-fired DOM edits and requests confirmation");
+  await click('[data-page="dashboard"]');
+  assert.equal(await evaluate('!!document.querySelector("#career-action-confirmation-title")'), true, "Background navigation is blocked");
+  await click('[data-action="career-action-cancel"]');
+  assert.equal(await evaluate('document.querySelector("#administrative-status-seniorPosition").value'), "Unsaved browser edit", "Cancel preserves captured edits");
+  await evaluate(`{ const input=document.querySelector("#administrative-status-seniorPosition"); input.value=${JSON.stringify(edited.seniorPosition)}; input.dispatchEvent(new Event("input", {bubbles:true})); }`);
   const [rows] = await pool.query("SELECT COUNT(*) AS count FROM employee_career_records");
   assert.equal(rows[0].count, 3);
   const [revisions] = await pool.query("SELECT COUNT(*) AS count FROM employee_career_record_revisions");
-  assert.equal(revisions[0].count, 4);
+  assert.equal(revisions[0].count, 5);
   await click('[data-action="sign-out"]');
   await waitFor('!!document.querySelector("#login-form")', "signed out before employee access check");
   await evaluate('document.querySelector("#username").value="employee@example.com"; document.querySelector("#password").value="employee"; document.querySelector("#login-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}))');

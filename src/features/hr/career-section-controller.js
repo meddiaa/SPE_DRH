@@ -22,7 +22,6 @@ export function createCareerSectionController({ state, civilStatus, administrati
     civilStatus.clear();
     administrativeStatus.clear();
     state.careerSectionMode = "list";
-    state.careerInspectionMode = false;
     state.careerWorkbookContext = {};
     state.careerCalculationErrors = {};
     state.careerSelectedEmployeeId = null;
@@ -53,18 +52,10 @@ export function createCareerSectionController({ state, civilStatus, administrati
     draw(true);
   }
 
-  function toggleInspection() {
-    if (!canUseCareer(state) || !careerSectionPages.has(state.page) || state.careerSectionMode !== "form") return;
-    state.careerInspectionMode = !state.careerInspectionMode;
-    // Returning to normal mode starts validation from the first step again.
-    currentForm().resetInspection();
-    draw(true);
-  }
-
-  function inspectStep(step) {
+  function capture(form) {
     if (!canUseCareer(state) || state.careerSectionMode !== "form") return;
-    currentForm().inspectStep(Number(step));
+    currentForm().capture(form);
   }
 
-  return { reset, begin, toggleInspection, inspectStep };
+  return { reset, begin, capture };
 }

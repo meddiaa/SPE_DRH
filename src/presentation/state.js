@@ -5,7 +5,7 @@ import { demoRequests, people } from "../demo/data.js";
 const users = {
   employee: { id: "presentation-employee", username: "employee@example.com", displayName: "Samira Benali", employeeNumber: "EMP-00128", role: "employee", permissions: ["requests.create", "requests.view_own", "documents.view_own"] },
   hr: { id: "presentation-hr", username: "rh@example.com", displayName: "Agent RH", employeeNumber: "EMP-00002", role: "hr", permissions: ["requests.view", "requests.process", "documents.issue", "employees.view", "employees.manage", "payroll.view", "history.view"] },
-  admin: { id: "presentation-admin", username: "admin", displayName: "Administrateur", employeeNumber: "EMP-00001", role: "admin", permissions: ["accounts.review", "users.view", "audit.view", "catalog.manage", "leave_types.manage"] }
+  admin: { id: "presentation-admin", username: "admin", displayName: "Administrateur", employeeNumber: "EMP-00001", role: "admin", permissions: ["accounts.review", "users.view", "audit.view", "catalog.manage", "leave_types.manage", "career_references.manage"] }
 };
 
 const catalog = [

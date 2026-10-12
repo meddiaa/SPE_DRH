@@ -588,7 +588,8 @@ test("document journey is authorized, audited, durable, and private across emplo
   const [workflow] = await database.execute("SELECT action FROM workflow_actions WHERE entity_type = 'DOCUMENT_REQUEST' AND entity_id = ? ORDER BY workflow_action_id", [created.id]);
   assert.deepEqual(workflow.map(row => row.action), ["SUBMITTED", "IN_REVIEW", "APPROVED", "ISSUED"]);
   const [audits] = await database.execute("SELECT action_type FROM audit_logs WHERE entity_type = 'DOCUMENT_REQUEST' AND entity_id = ?", [created.id]);
-  assert.deepEqual(audits.map(row => row.action_type), ["CREATE", "UPDATE", "APPROVE", "GENERATE_DOCUMENT"]);
+  assert.deepEqual(audits.filter(row => row.action_type !== "READ").map(row => row.action_type), ["CREATE", "UPDATE", "APPROVE", "GENERATE_DOCUMENT"]);
+  assert.ok(audits.some(row => row.action_type === "READ"));
   const [downloadAudit] = await database.execute("SELECT COUNT(*) AS total FROM audit_logs WHERE entity_type = 'DOCUMENT'");
   assert.ok(downloadAudit[0].total >= 2);
 });
@@ -684,7 +685,8 @@ test("leave submission, RH approval, balances, history and ownership survive res
   baseUrl = `http://127.0.0.1:${server.address().port}`;
   assert.equal((await fetch(`${baseUrl}/api/leave-requests/${created.id}`, { headers: { Cookie: employee.cookie } })).status, 200);
   const [audits] = await database.execute("SELECT action_type FROM audit_logs WHERE entity_type = 'LEAVE_REQUEST' AND entity_id = ? ORDER BY audit_id", [created.id]);
-  assert.deepEqual(audits.map(row => row.action_type), ["CREATE", "APPROVE"]);
+  assert.deepEqual(audits.filter(row => row.action_type !== "READ").map(row => row.action_type), ["CREATE", "APPROVE"]);
+  assert.ok(audits.some(row => row.action_type === "READ"));
 });
 
 test("cross-year calendar charges and an RH balance exception are recorded", async () => {
@@ -755,7 +757,8 @@ test("RH rejection is visible to its owner; nonbalance leave needs no allocation
   assert.equal(rejectedOwn.history.at(-1).reason, "Dates incompatibles");
   const [rejectionAudits] = await database.execute(`SELECT action_type FROM audit_logs
     WHERE entity_type = 'LEAVE_REQUEST' AND entity_id = ? ORDER BY audit_id`, [rejected.id]);
-  assert.deepEqual(rejectionAudits.map(row => row.action_type), ["CREATE", "REJECT"]);
+  assert.deepEqual(rejectionAudits.filter(row => row.action_type !== "READ").map(row => row.action_type), ["CREATE", "REJECT"]);
+  assert.ok(rejectionAudits.some(row => row.action_type === "READ"));
 
   const first = (await (await submit("2028-03-10", "2028-03-12")).json()).request;
   assert.equal((await post(`/api/leave-requests/${first.id}/approve`, hr, {})).status, 200);
@@ -1015,4 +1018,81 @@ test("authentication events are structured and omit passwords, tokens, and cooki
     assert.equal(typeof event.remoteAddress, "string");
     assert.ok(!Object.keys(event).some(key => /password|token|cookie/i.test(key)));
   }
+});
+
+test("another valid login cannot reset a targeted account's throttle, including after restart", async () => {
+  for (let attempt = 0; attempt < 7; attempt++) {
+    const result = await login("missing@example.com", "wrong");
+    assert.equal(result.response.status, 401);
+  }
+  assert.equal((await login("admin", "admin")).response.status, 200);
+  assert.equal((await login("missing@example.com", "wrong")).response.status, 401);
+  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  server = await createPortalServer({ database, seedDemo: false, logger() {} });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+  assert.equal((await login("missing@example.com", "wrong")).response.status, 429);
+  assert.equal((await login("employee@example.com", "employee")).response.status, 200);
+});
+
+test("database-equivalent username spellings share the same account throttle", async () => {
+  const spellings = ["admin", "ádmin", "àdmin", "âdmin", "ädmin", "admiń", "admiñ", "ādmīn"];
+  const [[target]] = await database.execute("SELECT user_id FROM users WHERE username = ?", ["admin"]);
+  for (const username of spellings) {
+    const [[matched]] = await database.execute("SELECT user_id FROM users WHERE username = ?", [username]);
+    assert.equal(matched?.user_id, target.user_id, "Fixture must resolve to the same database account");
+    assert.equal((await login(username, "incorrect")).response.status, 401);
+  }
+  assert.equal((await login("rh@example.com", "rhrh")).response.status, 200);
+  assert.equal((await login("ADMIN", "admin")).response.status, 429);
+});
+
+test("saved form references, own employee profile and minimized history survive server restart", async () => {
+  const hrLogin = await login("rh@example.com", "rhrh");
+  const employeeLogin = await login("employee@example.com", "employee");
+  const hrCookie = `portal_session=${cookieValue(hrLogin.response, "portal_session")}`;
+  const employeeCookie = `portal_session=${cookieValue(employeeLogin.response, "portal_session")}`;
+  const get = (path, cookie) => fetch(`${baseUrl}${path}`, { headers: { Cookie: cookie } });
+  const profileResponse = await get("/api/employee/profile", employeeCookie);
+  assert.equal(profileResponse.status, 200);
+  const profile = (await profileResponse.json()).profile;
+  assert.deepEqual(Object.keys(profile).sort(), ["direction", "name", "number"]);
+  assert.equal(profile.number, employeeLogin.body.user.employeeNumber);
+  assert.notEqual(profile.name, "Samira");
+  assert.equal((await get("/api/employee/profile?employeeId=1", employeeCookie)).status, 400);
+  assert.equal((await get("/api/employee/profile", hrCookie)).status, 403);
+  const references = await get("/api/hr/form-references", hrCookie);
+  assert.equal(references.status, 200);
+  const catalog = (await references.json()).catalog;
+  assert.equal(catalog.geography.wilayas.length, 69);
+  const [[communes]] = await database.query("SELECT COUNT(*) AS n FROM form_reference_communes");
+  assert.equal(communes.n, 1541);
+  assert.equal((await get("/api/hr/form-references", employeeCookie)).status, 403);
+  const admin = await adminSession();
+  await get("/api/document-requests", employeeCookie);
+  await get("/api/leave-requests", employeeCookie);
+  await get("/api/admin/users", admin.cookie);
+  const [readAudits] = await database.query(`SELECT DISTINCT entity_type FROM audit_logs WHERE action_type = 'READ'`);
+  for (const entity of ["EMPLOYEE_PROFILE", "FORM_REFERENCE_CATALOG", "DOCUMENT_REQUEST_LIST", "LEAVE_REQUEST_LIST", "USER_LIST"]) {
+    assert.ok(readAudits.some(row => row.entity_type === entity));
+  }
+  const feed = await get("/api/activity", hrCookie);
+  assert.equal(feed.status, 200);
+  const history = (await feed.json()).activity;
+  assert.ok(history.length > 0);
+  for (const item of history) {
+    assert.deepEqual(Object.keys(item).sort(), ["action", "actor", "entityId", "entityType", "timestamp"]);
+    assert.ok(!["USER_LIST", "ACCOUNT_APPLICATION", "ACCOUNT_APPLICATION_LIST", "USER"].includes(item.entityType));
+  }
+  assert.equal((await get("/api/activity", employeeCookie)).status, 403);
+  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  await database.end();
+  database = await openDatabase({ host: process.env.TEST_DB_HOST || "localhost", port: Number(process.env.TEST_DB_PORT || 3306),
+    user: process.env.TEST_DB_USER, password: process.env.TEST_DB_PASSWORD, database: schemaName, timezone: "Z", connectionLimit: 5 });
+  server = await createPortalServer({ database, seedDemo: false, logger() {} });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+  assert.deepEqual((await (await get("/api/employee/profile", employeeCookie)).json()).profile, profile);
+  assert.deepEqual((await (await get("/api/hr/form-references", hrCookie)).json()).catalog, catalog);
+  assert.equal((await get("/api/activity", hrCookie)).status, 200);
 });

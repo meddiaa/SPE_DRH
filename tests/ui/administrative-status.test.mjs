@@ -9,6 +9,18 @@ const stateFor = (page, overrides = {}) => ({
   careerAdministrativePhase: "edit", careerAdministrativeError: "", ...overrides
 });
 
+test("older initial records explain an unsaved status without inventing a value", () => {
+  const state = stateFor("careerInitialSituation", { presentationMode: false,
+    careerRecordVersion: 1, careerAdministrativeStep: 2 });
+  assert.match(administrativeStatus(state), /data-notice="initial-status-missing"/u);
+  state.careerAdministrativeDraft.administrativeStatus = administrativeStatusForms.careerInitialSituation.fields
+    .find(field => field.name === "administrativeStatus").options[0].value;
+  assert.doesNotMatch(administrativeStatus(state), /data-notice="initial-status-missing"/u);
+  state.careerAdministrativeDraft.administrativeStatus = "";
+  state.careerRecordVersion = 0;
+  assert.doesNotMatch(administrativeStatus(state), /data-notice="initial-status-missing"/u);
+});
+
 test("administrative status metadata maps both workbook forms and retains source cells", () => {
   const initial = administrativeStatusForms.careerInitialSituation;
   const current = administrativeStatusForms.careerCurrentSituation;
@@ -86,6 +98,22 @@ test("initial recruitment form renders the active group with a review-only flow"
   assert.doesNotMatch(html, /data-action="administrative-status-save"|data-action="administrative-status-delete"/u);
 });
 
+test("existing administrative record loading and failure states never render an editable form", () => {
+  for (const page of ["careerInitialSituation", "careerCurrentSituation"]) {
+    const loading = administrativeStatus(stateFor(page, { lang: "en", presentationMode: false, careerRecordMode: "loading",
+      careerRecordBusy: true, careerAdministrativeDraft: { firstName: "Private" } }));
+    assert.match(loading, /role="status"/u);
+    assert.match(loading, /Loading employee record/u);
+    assert.doesNotMatch(loading, /id="administrative-status-form"|administrative-status-next|Private/u);
+
+    const failed = administrativeStatus(stateFor(page, { presentationMode: false, careerRecordMode: "unavailable",
+      careerRecordError: "careerRecordUnavailable" }));
+    assert.match(failed, /role="alert"/u);
+    assert.match(failed, /data-action="administrative-status-close"/u);
+    assert.doesNotMatch(failed, /id="administrative-status-form"|administrative-status-next/u);
+  }
+});
+
 test("initial recruitment requires the translated administrative status choice in the recruitment group", () => {
   const form = administrativeStatusForms.careerInitialSituation;
   const status = form.fields.find(field => field.name === "administrativeStatus");
@@ -150,18 +178,17 @@ test("administrative status metadata and preview contain no example employee val
   assert.doesNotMatch(administrativeStatus(stateFor("careerInitialSituation")), /fetch\(|\/api\/|data-action="administrative-status-delete"/u);
 });
 
-test("administrative inspection progress allows step browsing without marking steps complete", () => {
+test("administrative progress uses standard navigation for the configured five-step form", () => {
   const html = administrativeStatus(stateFor("careerCurrentSituation", {
-    lang: "en", careerInspectionMode: true, careerAdministrativeStep: 3
+    lang: "en", careerAdministrativeStep: 3
   }));
-  assert.match(html, /data-action="career-toggle-inspection"/u);
-  assert.match(html, /Inspection mode/u);
-  assert.match(html, /data-action="career-inspect-step" data-step="1"/u);
-  assert.match(html, /data-action="career-inspect-step" data-step="5"/u);
-  assert.doesNotMatch(html, /<li[^>]*is-complete/u);
+  assert.match(html, /class="stepper stepper--career stepper--career-5"/u);
+  assert.match(html, /data-action="administrative-status-back"/u);
+  assert.match(html, /data-action="administrative-status-next"/u);
+  assert.doesNotMatch(html, /inspection|career-inspect|career-toggle-inspection/iu);
   const review = administrativeStatus(stateFor("careerCurrentSituation", {
-    lang: "en", careerInspectionMode: true, careerAdministrativePhase: "review"
+    lang: "en", careerAdministrativePhase: "review"
   }));
-  assert.match(review, /Incomplete preview/u);
+  assert.match(review, /class="civil-status-group civil-status-group--review"/u);
   assert.doesNotMatch(review, /type="submit"/u);
 });

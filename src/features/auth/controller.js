@@ -49,7 +49,8 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.careerChooseTotal = 0;
     state.careerMenuOpen = false;
     state.careerSectionMode = "list";
-    state.careerInspectionMode = false;
+    state.careerActionConfirmation = null;
+    state.careerActionBaseline = null;
     state.careerWorkbookContext = {};
     state.careerCalculationErrors = {};
     state.careerNameFilter = "";
@@ -149,7 +150,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.careerSearch = "";
     state.careerSelectedEmployeeId = null;
     state.payrollSearch = "";
-    state.payrollPeriod = "2026-08";
+    state.payrollPeriod = "";
     state.payrollSelectedRecordId = null;
     state.page = "login";
     window.history.replaceState(null, "", "/");
@@ -158,6 +159,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
   function applySession(body, restorePage = false) {
     const user = body?.user;
     if (!user || !rolePages[user.role] || typeof body.csrfToken !== "string") return false;
+    onClearSession?.();
     clearEmployeeLeaveState();
     clearEmployeeDirectoryState();
     clearCareerState();

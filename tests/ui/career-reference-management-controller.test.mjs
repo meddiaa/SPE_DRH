@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createCareerReferenceManagement, careerReferenceDialog } from "../../src/features/hr/career-reference-management.js";
+import { createCareerReferenceManagement, careerReferenceDialog, careerReferencesPage } from "../../src/features/admin/career-reference-management.js";
 import { workbookCareerReferences } from "../../src/features/hr/career-workbook-logic.js";
 import { algeriaToday } from "../../src/shared/career-dates.js";
 
 const authorized = (overrides = {}) => ({
-  signedIn: true, role: "hr", presentationMode: false, page: "careerInitialSituation", careerSectionMode: "list",
-  authEpoch: 1, csrfToken: "csrf-test-token", lang: "en", user: { permissions: ["employees.manage"] },
+  signedIn: true, role: "admin", presentationMode: false, page: "careerReferences",
+  authEpoch: 1, csrfToken: "csrf-test-token", lang: "en", user: { permissions: ["career_references.manage"] },
   ...overrides
 });
 const response = (status, body) => ({ status, ok: status >= 200 && status < 300,
@@ -90,7 +90,7 @@ test("review validates publication metadata and confirm posts one immutable vers
     await controller.confirm();
     assert.equal(requests.length, 2);
     const call = requests[1];
-    assert.equal(call.url, "/api/hr/career-references");
+    assert.equal(call.url, "/api/admin/career-references");
     assert.equal(call.options.headers["X-CSRF-Token"], "csrf-test-token");
     const body = JSON.parse(call.options.body);
     assert.deepEqual(Object.keys(body).sort(), ["data", "effectiveFrom", "expectedVersion", "reason", "source"].sort());
@@ -102,10 +102,12 @@ test("review validates publication metadata and confirm posts one immutable vers
   } finally { restore(); }
 });
 
-test("permission gates block presentation, non-HR, non-list and unauthorized rendering", async () => {
+test("permission gates block HR, non-admin, missing permission, other page and presentation rendering", async () => {
   for (const overrides of [
-    { role: "employee" }, { user: { permissions: [] } }, { presentationMode: true },
-    { careerSectionMode: "form" }, { page: "dashboard" }, { signedIn: false }
+    { role: "hr", user: { permissions: ["career_references.manage"] } },
+    { role: "employee", user: { permissions: ["career_references.manage"] } },
+    { user: { permissions: [] } }, { presentationMode: true },
+    { page: "dashboard" }, { signedIn: false }
   ]) {
     const state = authorized(overrides);
     const restore = installFetch(async () => { throw new Error("unauthorized fetch"); });
@@ -113,9 +115,17 @@ test("permission gates block presentation, non-HR, non-list and unauthorized ren
       const controller = createCareerReferenceManagement({ state, draw() {} });
       await controller.open();
       assert.equal(careerReferenceDialog(state), "");
+      assert.doesNotMatch(careerReferencesPage(state), /data-action="career-reference-open"/u);
       assert.equal(state.careerReferenceActive, undefined);
     } finally { restore(); }
   }
+});
+
+test("admin page provides the manager entry and presentation mode keeps it disabled", () => {
+  assert.match(careerReferencesPage(authorized()), /data-action="career-reference-open"/u);
+  assert.match(careerReferencesPage(authorized({ presentationMode: true })), /button[^>]*disabled/u);
+  assert.match(careerReferencesPage(authorized({ presentationMode: true })), /disabled in presentation mode/u);
+  assert.doesNotMatch(careerReferencesPage(authorized({ role: "hr" })), /data-action="career-reference-open"/u);
 });
 
 test("409 blocks repeat publication until an explicit reload", async () => {
@@ -143,14 +153,14 @@ test("409 blocks repeat publication until an explicit reload", async () => {
   } finally { restore(); }
 });
 
-test("late load after role change is ignored and reset clears the draft", async () => {
+test("late load after navigating away is ignored and reset clears the draft", async () => {
   const state = authorized();
   let finishLoad;
   const restore = installFetch(() => new Promise(resolve => { finishLoad = resolve; }));
   try {
     const controller = createCareerReferenceManagement({ state, draw() {} });
     const pending = controller.open();
-    state.role = "employee";
+    state.page = "dashboard";
     state.authEpoch += 1;
     finishLoad(response(200, { active: snapshot(), versions: [] }));
     await pending;

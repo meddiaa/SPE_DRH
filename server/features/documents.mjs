@@ -1,6 +1,7 @@
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { listDocumentRequests, getDocumentRequest, submitDocumentRequest, changeDocumentRequest, downloadDocument } from "../db/documents.mjs";
+import { auditedRead } from "../db/read-audit.mjs";
 
 export function createDocumentFeature(auth, db) {
   async function handle(request, response, pathname) {
@@ -13,6 +14,9 @@ export function createDocumentFeature(auth, db) {
     const current = await auth.getSession(request);
     if (!current) { sendJson(response, 401, { error: "Authentication required" }); return true; }
     const viewer = { role: current.session.user.role, employeeId: current.session.employeeId };
+    if (!["employee", "hr"].includes(viewer.role) || (action && action !== "download" && viewer.role !== "hr")) {
+      sendJson(response, 403, { error: "Forbidden" }); return true;
+    }
     const permission = list && request.method === "POST" ? "requests.create" :
       action === "download" ? (viewer.role === "employee" ? "documents.view_own" : "documents.issue") :
       action === "issue" ? "documents.issue" : action ? "requests.process" :
@@ -24,7 +28,9 @@ export function createDocumentFeature(auth, db) {
     const userId = current.session.userId;
     const ip = request.socket.remoteAddress || null;
     if (list && request.method === "GET") {
-      sendJson(response, 200, { requests: await listDocumentRequests(db, viewer) }); return true;
+      const requests = await auditedRead(db, { userId, ip, entityType: "DOCUMENT_REQUEST_LIST" },
+        connection => listDocumentRequests(connection, viewer));
+      sendJson(response, 200, { requests }); return true;
     }
     if (list) {
       if (viewer.role !== "employee" || !viewer.employeeId) { sendJson(response, 403, { error: "Forbidden" }); return true; }
@@ -38,7 +44,8 @@ export function createDocumentFeature(auth, db) {
     const id = Number(match[1]);
     if (!Number.isSafeInteger(id) || id < 1) { sendJson(response, 404, { error: "Not found" }); return true; }
     if (!action) {
-      const result = await getDocumentRequest(db, id, viewer);
+      const result = await auditedRead(db, { userId, ip, entityType: "DOCUMENT_REQUEST", entityId: id },
+        connection => getDocumentRequest(connection, id, viewer));
       sendJson(response, result ? 200 : 404, result ? { request: result } : { error: "Not found" }); return true;
     }
     if (action === "download") {

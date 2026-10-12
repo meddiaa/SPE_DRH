@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { databaseConfig, openDatabase } from "./mysql.mjs";
 import { ensureInitialCareerReferenceSnapshot } from "./career-references.mjs";
+import { ensureInitialFormReferenceCatalog } from "./form-references.mjs";
 
 const migrationDir = fileURLToPath(new URL("../../database/migrations/", import.meta.url));
 const digest = contents => createHash("sha256").update(contents).digest("hex");
@@ -54,7 +55,10 @@ export async function migrate(pool, directory = migrationDir) {
   } finally {
     try { await connection.execute("SELECT RELEASE_LOCK(?)", [lockName]); } finally { connection.release(); }
   }
-  if (directory === migrationDir) await ensureInitialCareerReferenceSnapshot(pool);
+  if (directory === migrationDir) {
+    await ensureInitialCareerReferenceSnapshot(pool);
+    await ensureInitialFormReferenceCatalog(pool);
+  }
 }
 
 export async function assertMigrated(pool, directory = migrationDir) {
@@ -69,6 +73,6 @@ export async function assertMigrated(pool, directory = migrationDir) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const pool = await openDatabase(databaseConfig());
-  try { await migrate(pool); console.log("Database migrations and provisional career references are current"); }
+  try { await migrate(pool); console.log("Database migrations and reference catalogs are current"); }
   finally { await pool.end(); }
 }
