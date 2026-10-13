@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } f
 
 const algorithm = "aes-256-gcm";
 const envelopeVersion = 1;
-const sections = new Set(["civil", "initial", "current"]);
+const sections = new Set(["civil", "initial", "current", "document-request", "leave-request", "issued-document"]);
 
 function deriveKey(masterKey, purpose) {
   return Buffer.from(hkdfSync("sha256", masterKey, Buffer.from("spe-drh-personnel-v1"), Buffer.from(purpose), 32));

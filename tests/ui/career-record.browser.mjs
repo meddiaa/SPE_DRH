@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, mkdir, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -65,7 +65,7 @@ try {
     });
   }
   async function evaluate(expression) {
-    const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true });
     assert.ok(!result.exceptionDetails, JSON.stringify(result.exceptionDetails)); return result.result.value;
   }
   async function waitFor(expression, description) {
@@ -407,6 +407,96 @@ try {
   await click('[data-action="career-action-cancel"]');
   assert.equal(await evaluate('document.querySelector("#administrative-status-seniorPosition").value'), "Unsaved browser edit", "Cancel preserves captured edits");
   await evaluate(`{ const input=document.querySelector("#administrative-status-seniorPosition"); input.value=${JSON.stringify(edited.seniorPosition)}; input.dispatchEvent(new Event("input", {bubbles:true})); }`);
+  for (let step = 0; step < 3; step += 1) await click('[data-action="administrative-status-back"]');
+  assert.equal(await evaluate('!!document.querySelector("#administrative-status-form .button-row [data-action=career-print-request]")'), true,
+    "Print appears alongside the first-step form navigation");
+  await fillStep("#administrative-status-form", {});
+  assert.equal(await evaluate('!!document.querySelector("[data-action=career-print-request]")'), false, "Next hides Print");
+  await click('[data-action="administrative-status-back"]');
+  assert.equal(await evaluate('!!document.querySelector("[data-action=career-print-request]")'), true, "Back restores Print on step one");
+  // Exercise the authorized output flow without opening an interactive OS print dialog.
+  // The resulting document is also rendered by Chrome's actual PDF print engine below.
+  await evaluate(`(() => {
+    const open = window.open.bind(window);
+    window.open = (...args) => {
+      const child = open(...args);
+      const timer = setInterval(() => {
+        if (!child || child.closed) { clearInterval(timer); return; }
+        if (child.location.href.startsWith('blob:') && child.document.readyState === 'complete') {
+          child.addEventListener('afterprint', event => event.stopImmediatePropagation(), {capture: true});
+          child.print = () => { window.__printedDossier = {
+            lang: child.document.documentElement.lang,
+            dir: child.document.documentElement.dir,
+            styled: getComputedStyle(child.document.body).maxWidth,
+            font: getComputedStyle(child.document.body).fontFamily,
+            text: child.document.body.innerText,
+            isolated: child.opener === null
+          }; };
+          clearInterval(timer);
+        }
+      }, 1);
+      return child;
+    };
+  })()`);
+  for (const lang of ['fr', 'en', 'ar']) {
+    await click(`[data-action="language"][data-lang="${lang}"]`);
+    await click('[data-action="career-print-request"]');
+    await waitFor('!!document.querySelector("#career-export-confirm-title")', 'print confirmation');
+    await click('[data-action="career-export-cancel"]');
+    assert.equal(await evaluate('!!window.__printedDossier'), false, 'Cancel emits no dossier');
+    await click('[data-action="career-print-request"]');
+    await click('[data-action="career-export-confirm"]');
+    await waitFor('!!window.__printedDossier', 'styled authorized print document');
+    const printed = await evaluate('window.__printedDossier');
+    assert.equal(printed.lang, lang);
+    assert.equal(printed.dir, lang === 'ar' ? 'rtl' : 'ltr');
+    assert.notEqual(printed.styled, 'none', 'Print CSS survives the inherited portal CSP');
+    assert.equal(printed.isolated, true);
+    assert.ok(printed.text.includes(edited.seniorPosition), 'Print reads the saved correction');
+    if (lang === 'ar') assert.match(printed.font, /Noto Sans Arabic/u);
+    const printTargets = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json();
+    const printTarget = printTargets.find(target => target.type === 'page' && target.url.startsWith('blob:'));
+    assert.ok(printTarget, 'Browser opened an isolated print document');
+    const printSocket = new WebSocket(printTarget.webSocketDebuggerUrl);
+    await once(printSocket, 'open');
+    try {
+      const printedPdf = new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('PDF print timeout')), 10000);
+        printSocket.addEventListener('message', event => {
+          const result = JSON.parse(event.data);
+          if (result.id !== 1) return;
+          clearTimeout(timeout);
+          result.error ? reject(new Error(result.error.message)) : resolve(result.result);
+        });
+      });
+      printSocket.send(JSON.stringify({ id: 1, method: 'Page.printToPDF', params: { preferCSSPageSize: true, printBackground: true } }));
+      const pdf = Buffer.from((await printedPdf).data, 'base64');
+      assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+      assert.ok(pdf.length > 5000, 'Chrome generated a populated printable dossier');
+    } finally { printSocket.close(); }
+    await evaluate('window.__printedDossier = null');
+  }
+  await click('[data-action="page-return"]');
+  await waitFor('!!document.querySelector("[data-action=career-export-request]")', 'exportable register');
+  const downloads = join(profile, 'downloads');
+  await mkdir(downloads);
+  await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
+  await click('[data-action="career-export-request"]');
+  await evaluate('document.querySelector(".confirm-dialog").dispatchEvent(new KeyboardEvent("keydown", {key:"Escape",bubbles:true}))');
+  assert.equal(await evaluate('!!document.querySelector("#career-export-confirm-title")'), false, 'Escape cancels output confirmation');
+  assert.deepEqual(await readdir(downloads), []);
+  await click('[data-action="career-export-request"]');
+  await click('[data-action="career-export-confirm"]');
+  let exported;
+  for (let attempt = 0; attempt < 120 && !exported; attempt += 1) {
+    exported = (await readdir(downloads)).find(file => file.endsWith('.xlsx'));
+    if (!exported) await delay(50);
+  }
+  assert.ok(exported, 'Confirmed export downloads a real XLSX file');
+  assert.equal((await readFile(join(downloads, exported))).readUInt32LE(), 0x04034b50);
+  const [outputAudits] = await pool.query("SELECT entity_type FROM audit_logs WHERE entity_type IN ('CAREER_REGISTER_EXPORT','CAREER_DOSSIER_PRINT')");
+  assert.equal(outputAudits.filter(row => row.entity_type === 'CAREER_DOSSIER_PRINT').length, 3);
+  assert.equal(outputAudits.filter(row => row.entity_type === 'CAREER_REGISTER_EXPORT').length, 1);
   const [rows] = await pool.query("SELECT COUNT(*) AS count FROM employee_career_records");
   assert.equal(rows[0].count, 3);
   const [revisions] = await pool.query("SELECT COUNT(*) AS count FROM employee_career_record_revisions");
@@ -422,7 +512,7 @@ try {
   assert.equal(await evaluate('!!document.querySelector(".career-reference-dialog")'), false,
     "a forged manager action cannot open the dialog for an employee");
   assert.deepEqual(exceptions, []); assert.deepEqual(failedModules, []);
-  console.log("Real browser: reference manager authorization, responsive locales, preserved metadata, confirmed persistent publication, date bounds, linked career saves, correction, and no history UI passed.");
+  console.log("Real browser: reference authorization, confirmed persistent career saves, date bounds, correction, no history UI, XLSX download, and styled FR/EN/AR dossiers rendered to PDF passed.");
 } finally {
   socket?.close(); chrome?.kill();
   if (server?.listening) await new Promise(resolve => server.close(resolve));

@@ -2,6 +2,7 @@ import { t } from "../../shared/i18n.js";
 import { people, requestRef } from "../../demo/data.js";
 import { h, documentTypeLabel, personFor, button, pageHeading, card, format, documentRequestList, detailGrid, personCard, taskCard, requestLayout, statusGuidance, documentRequestFeedback, recordCard, recordList } from "../../ui/components.js";
 import { hasPermission } from "../../app/access.js";
+import { renderPaperFields, renderPaperDetails } from "../documents/paper-fields.js";
 
 export function employeeDashboard(s) {
   const own = s.requests.filter(r => r.employee === "self").sort((a, b) => b.id - a.id);
@@ -44,7 +45,8 @@ export function requestForm(s) {
       s.catalogError ? `<p class="form-error" role="alert">${t(s.lang, s.catalogError)}</p>${button(t(s.lang, "reload"), "reload-catalog", "secondary")}` :
       availableTypes.length ? `<div class="field"><label for="request-category">${t(s.lang, "catalogKind")}</label><select id="request-category" name="formKind" aria-describedby="document-category-help"><option value="">${t(s.lang, "chooseCategory")}</option>${availableKinds.map(kind => `<option value="${h(kind)}" ${s.formKind === kind ? "selected" : ""}>${t(s.lang, kind)}</option>`).join("")}</select><p class="help-text" id="document-category-help">${t(s.lang, "documentCategoryHelp")}</p></div>
         <div class="field"><label for="request-document-type">${t(s.lang, "documentType")}</label><select id="request-document-type" name="documentType" aria-describedby="document-choice-help" ${s.formKind ? "" : "disabled"}><option value="">${t(s.lang, "chooseSpecificDocument")}</option>${availableTypes.filter(type => type.kind === s.formKind).map(type => `<option value="${h(type.id)}" ${s.formType === type.id ? "selected" : ""}>${h(documentTypeLabel(s, type.id))}</option>`).join("")}</select><p class="help-text" id="document-choice-help">${t(s.lang, s.formKind ? "documentChoiceHelp" : "chooseCategoryFirst")}</p></div>` : `<div class="empty-state">${t(s.lang, "noCatalogTypes")}</div>`;
-    content = `<h2 class="section-title">${t(s.lang, "chooseDocument")}</h2><div class="form-grid request-fields">${choices}</div>${s.formError ? `<p class="form-error" role="alert">${t(s.lang, "missingType")}</p>` : ""}<div class="button-row">${button(t(s.lang, "dashboard"), "dashboard", "secondary")}${!s.catalogLoading && !s.catalogError && availableTypes.length ? button(t(s.lang, "next"), "request-next") : ""}</div>`;
+    const selectedType = s.documentCatalog.find(type => type.id === s.formType && type.kind === s.formKind && type.active !== false);
+    content = `<h2 class="section-title">${t(s.lang, "chooseDocument")}</h2><div class="form-grid request-fields">${choices}${selectedType?.templateKey ? renderPaperFields(selectedType.requestFields, s.documentRequestDetails, s.lang, "document-paper") : ""}</div>${s.documentSubmitError ? `<p class="form-error" role="alert">${t(s.lang, s.documentSubmitError)}</p>` : ""}${s.formError ? `<p class="form-error" role="alert">${t(s.lang, "missingType")}</p>` : ""}<div class="button-row">${button(t(s.lang, "dashboard"), "dashboard", "secondary")}${!s.catalogLoading && !s.catalogError && availableTypes.length ? button(t(s.lang, "next"), "request-next") : ""}</div>`;
   } else if (step === 2) {
     const selectedType = s.documentCatalog.find(type => type.id === s.formType && type.kind === s.formKind && type.active !== false);
     content = `<h2 class="section-title">${t(s.lang, "review")}</h2><p class="section-note">${t(s.lang, "reviewBeforeSending")}</p>${s.documentSubmitError ? `<p class="form-error" role="alert">${t(s.lang, s.documentSubmitError)}</p>` : ""}${detailGrid([
@@ -53,7 +55,7 @@ export function requestForm(s) {
       [t(s.lang, "direction"), h(person.direction)],
       [t(s.lang, "catalogKind"), h(t(s.lang, s.formKind))],
       [t(s.lang, "documentType"), h(documentTypeLabel(s, selectedType?.id || s.formType))]
-    ])}<div class="button-row">${button(t(s.lang, "back"), "request-back", "secondary", s.documentSubmitBusy ? "disabled" : "")}${button(t(s.lang, s.documentSubmitBusy ? "sendingRequest" : "submit"), "request-submit", "success", s.documentSubmitBusy ? "disabled" : "")}</div>`;
+    ])}${renderPaperDetails(selectedType?.requestFields, s.documentRequestDetails, s.lang)}<div class="button-row">${button(t(s.lang, "back"), "request-back", "secondary", s.documentSubmitBusy ? "disabled" : "")}${button(t(s.lang, s.documentSubmitBusy ? "sendingRequest" : "submit"), "request-submit", "success", s.documentSubmitBusy ? "disabled" : "")}</div>`;
   } else {
     const createdRequest = s.requests.find(request => request.id === s.createdId);
     content = `<h2 class="section-title confirmation-title">${t(s.lang, "requestSent")}</h2><p>${t(s.lang, "requestSentText")}</p>${statusGuidance(s, "submitted")}${detailGrid([
@@ -71,11 +73,23 @@ export function myRequests(s) {
 
 export function myDocuments(s) {
   const docs = s.requests.filter(r => r.employee === "self" && r.status === "issued");
-  return pageHeading(t(s.lang, "issuedDocuments"), t(s.lang, "issuedDocumentsIntro")) + (documentRequestFeedback(s) || (docs.length ? recordList(docs.map(r => recordCard(s, {
-    title: documentTypeLabel(s, r.type), status: r.status,
-    metadata: [[t(s.lang, "reference"), requestRef(r.id)], [t(s.lang, "issuedOn"), r.issuedAt ? format(s, r.issuedAt) : "—"]],
-    actions: button(t(s.lang, "download"), "download", "primary", `data-id="${h(r.id)}"`)
-  }))) : `<div class="empty-state"><strong>${t(s.lang, "noDocuments")}</strong><p>${t(s.lang, "noIssuedDocumentsHelp")}</p>${button(t(s.lang, "documentRequests"), "my-requests", "secondary")}</div>`));
+  const leavePapers = (s.employeeLeaveRequests || []).filter(request => request.status === "approved" && request.documentAvailable === true);
+  const records = [
+    ...docs.map(r => recordCard(s, {
+      title: documentTypeLabel(s, r.type), status: r.status,
+      metadata: [[t(s.lang, "reference"), requestRef(r.id)], [t(s.lang, "issuedOn"), r.issuedAt ? format(s, r.issuedAt) : "?"]],
+      actions: button(t(s.lang, "download"), "download", "primary", `data-id="${h(r.id)}"`)
+    })),
+    ...leavePapers.map(request => recordCard(s, {
+      title: request.typeNames?.[s.lang] || request.typeNames?.fr || t(s.lang, "leaveRequest"), status: "issued",
+      metadata: [[t(s.lang, "reference"), request.reference], [t(s.lang, "issuedOn"), request.issuedAt ? format(s, request.issuedAt) : "?"]],
+      actions: button(t(s.lang, "downloadLeavePaper"), "download-leave-paper", "primary", `data-id="${h(request.id)}"`)
+    }))
+  ];
+  return pageHeading(t(s.lang, "issuedDocuments"), t(s.lang, "issuedDocumentsIntro")) +
+    `<p class="notice">${t(s.lang, "manualSignatureGuidance")}</p>` +
+    (s.leaveRequestsError ? `<div class="request-feedback"><p class="form-error" role="alert">${t(s.lang, s.leaveRequestsError)}</p>${button(t(s.lang, "reload"), "reload-leave-requests", "secondary")}</div>` : "") +
+    (documentRequestFeedback(s) || (records.length ? recordList(records) : `<div class="empty-state"><strong>${t(s.lang, "noDocuments")}</strong><p>${t(s.lang, "noIssuedDocumentsHelp")}</p>${button(t(s.lang, "documentRequests"), "my-requests", "secondary")}</div>`));
 }
 
 export function profile(s) {
@@ -117,7 +131,7 @@ export function employeeLeaveRequest(s) {
       choices = `<div class="form-grid request-fields"><div class="field field--full"><label for="leave-type">${t(s.lang, "leaveType")}</label><select id="leave-type" name="typeId" aria-describedby="leave-duration-help" required><option value="">${t(s.lang, "chooseLeaveType")}</option>${availableTypes.map(type => `<option value="${h(type.id)}" ${s.employeeLeaveDraft.typeId === type.id ? "selected" : ""}>${typeName(type)}</option>`).join("")}</select><p class="help-text" id="leave-duration-help">${durationHint}</p></div>
         <div class="field"><label for="leave-start-date">${t(s.lang, "leaveStartDate")}</label><input id="leave-start-date" name="startDate" type="date" value="${h(s.employeeLeaveDraft.startDate)}" required></div>
         <div class="field"><label for="leave-end-date">${t(s.lang, "leaveEndDate")}</label><input id="leave-end-date" name="endDate" type="date" value="${h(s.employeeLeaveDraft.endDate)}" required></div>
-        <div class="field field--full"><label for="leave-reason">${t(s.lang, "leaveReasonOptional")}</label><textarea id="leave-reason" name="reason" maxlength="1000">${h(s.employeeLeaveDraft.reason)}</textarea></div></div>`;
+        <div class="field field--full"><label for="leave-reason">${t(s.lang, "leaveReasonOptional")}</label><textarea id="leave-reason" name="reason" maxlength="1000">${h(s.employeeLeaveDraft.reason)}</textarea></div>${selectedType?.templateKey ? renderPaperFields(selectedType.requestFields, s.employeeLeaveDraft.details, s.lang, "leave-paper") : ""}</div>`;
     }
     content = `<h2 class="section-title">${t(s.lang, "chooseLeave")}</h2>${error}<form id="employee-leave-form" novalidate>${choices}<div class="button-row">${button(t(s.lang, "dashboard"), "dashboard", "secondary")}${!s.employeeLeaveCatalogLoading && !s.employeeLeaveCatalogError && availableTypes.length ? button(t(s.lang, "next"), "leave-next", "primary", s.employeeLeaveSubmitBusy ? "disabled" : "") : ""}</div></form>`;
   } else if (s.employeeLeaveStep === 2) {
@@ -136,7 +150,7 @@ export function employeeLeaveRequest(s) {
     if (Number.isInteger(selected?.defaultDays) && selected.defaultDays > 0) {
       details.push([t(s.lang, "leaveDefaultDays"), `${selected.defaultDays} ${t(s.lang, "days")} · ${t(s.lang, "indicativeOnly")}`]);
     }
-    content = `<h2 class="section-title">${t(s.lang, "review")}</h2><p class="section-note">${t(s.lang, "reviewBeforeSending")}</p>${error}${detailGrid(details)}<div class="button-row">${button(t(s.lang, "back"), "leave-back", "secondary", s.employeeLeaveSubmitBusy ? "disabled" : "")}${button(t(s.lang, s.employeeLeaveSubmitBusy ? "sendingRequest" : "submitLeaveDemo"), "leave-submit", "success", s.employeeLeaveSubmitBusy ? "disabled" : "")}</div>`;
+    content = `<h2 class="section-title">${t(s.lang, "review")}</h2><p class="section-note">${t(s.lang, "reviewBeforeSending")}</p>${error}${detailGrid(details)}${renderPaperDetails(selected?.requestFields, draft.details, s.lang)}<div class="button-row">${button(t(s.lang, "back"), "leave-back", "secondary", s.employeeLeaveSubmitBusy ? "disabled" : "")}${button(t(s.lang, s.employeeLeaveSubmitBusy ? "sendingRequest" : "submitLeaveDemo"), "leave-submit", "success", s.employeeLeaveSubmitBusy ? "disabled" : "")}</div>`;
   } else {
     const request = s.employeeLeaveRequests.find(item => item.reference === s.employeeLeaveCreatedId);
     if (!request) {

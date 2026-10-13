@@ -23,11 +23,15 @@ import { createAccessController } from "./features/access/controller.js";
 import { createLeaveController } from "./features/leaves/controller.js";
 import { createEmployeeLeaveController } from "./features/leaves/employee-request-controller.js";
 import { createLeaveJourneyController } from "./features/leaves/journey-controller.js";
+import { updatePaperDetail } from "./features/documents/paper-fields.js";
+import { createNotificationsController } from "./features/notifications/controller.js";
+import { createManualSignatureController } from "./features/documents/manual-signature.js";
 import { accountRequestResults, catalogResults } from "./features/admin/views.js";
 import { leaveResults } from "./features/admin/leave-views.js";
 import { userResults } from "./features/access/views.js";
 import { createMenuController, focusFormStep } from "./ui/navigation.js";
 import { rememberPageLocation } from "./app/location.js";
+import { createCareerExportController } from "./features/hr/career-export-controller.js";
 
 const app = document.getElementById("app");
 const menu = createMenuController({ state, root: app });
@@ -37,8 +41,8 @@ const auth = createAuthController({ state, draw, go, flash, onAdminSession: () =
   void registration.loadRegistrationRequests();
   void access.loadUsers();
   void leaves.loadTypes();
-}, onSession: () => { void documents.loadCatalog(); void documents.loadRequests(); void leaveJourney.loadRequests(); void profile.load(); },
-  onClearSession: () => { careerReferences.reset(); payroll.clear(); profile.reset(); activity.reset(); } });
+}, onSession: () => { void documents.loadCatalog(); void documents.loadRequests(); void leaveJourney.loadRequests(); void profile.load(); void notifications.load(); startNotificationPolling(); },
+  onClearSession: () => { stopNotificationPolling(); notifications.reset(); careerExports.reset(); careerReferences.reset(); payroll.clear(); profile.reset(); activity.reset(); } });
 const registration = createRegistrationController({
   state, draw, go, clearSession: auth.clearSession, refreshGuestToken: auth.refreshGuestToken,
   onReviewComplete: () => access.loadUsers()
@@ -53,11 +57,29 @@ const career = createCareerController({ state, draw });
 const civilStatus = createCivilStatusController({ state, draw });
 const administrativeStatus = createAdministrativeStatusController({ state, draw });
 const careerRecords = createCareerRecordController({ state, civilStatus, administrativeStatus, draw });
+const careerExports = createCareerExportController({ state, draw });
 const careerSections = createCareerSectionController({ state, civilStatus, administrativeStatus, draw, invalidate: career.invalidate, records: careerRecords });
 const careerReferences = createCareerReferenceManagement({ state, draw });
 const payroll = createPayrollController({ state, draw });
 const profile = createEmployeeProfileController({ state, draw });
 const activity = createActivityController({ state, draw });
+const notifications = createNotificationsController({ state, draw });
+const manualSignature = createManualSignatureController({ state, draw,
+  refreshDocument: () => documents.refreshSelected(), refreshLeave: () => leaveJourney.refreshSelected() });
+let notificationTimer;
+function stopNotificationPolling() { clearInterval(notificationTimer); notificationTimer = null; }
+function startNotificationPolling() {
+  stopNotificationPolling();
+  if (!notifications.canUse()) return;
+  notificationTimer = setInterval(() => {
+    if (document.visibilityState === "hidden" || state.notificationsLoading || state.notificationBusyId !== null ||
+        state.confirmAction || state.employeeLeaveSubmitBusy ||
+        !["dashboard", "myRequests", "myLeaves", "myDocuments"].includes(state.page) ||
+        ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+    void notifications.load();
+  }, 60000);
+  notificationTimer.unref?.();
+}
 let payrollSearchTimer;
 let careerActionReturnFocus = null;
 const careerActionConfirmation = createCareerActionConfirmation({
@@ -103,6 +125,8 @@ function draw(focusHeading = false) {
   if (sidebar) sidebar.scrollTop = sidebarScroll;
   if (state.careerActionConfirmation) {
     app.querySelector('[data-action="career-action-confirm"]')?.focus({ preventScroll: true });
+  } else if (state.manualSignatureTarget) {
+    app.querySelector('[data-action="manual-signature-cancel"]')?.focus({ preventScroll: true });
   } else if (!state.signedIn && ["accountPendingLogin", "accountRejectedLogin"].includes(state.authError)) {
     app.querySelector('[data-action="dismiss-account-status"]')?.focus({ preventScroll: true });
   } else if (!state.signedIn && state.page === "registrationSubmitted") {
@@ -125,6 +149,8 @@ function draw(focusHeading = false) {
     app.querySelector("#leave-nameFr")?.focus({ preventScroll: true });
   } else if (state.leaveDecision) {
     app.querySelector('[data-action="cancel-leave-dialog"]')?.focus({ preventScroll: true });
+  } else if (state.confirmAction) {
+    app.querySelector('[data-action="cancel-confirm"]')?.focus({ preventScroll: true });
   }
   if (focusHeading && !["register", "registrationSubmitted"].includes(state.page)) {
     if (!state.careerRecordConfirm && focusFormStep(app)) return;
@@ -140,6 +166,7 @@ function go(page) {
   careerActionConfirmation.invalidate();
   if (state.signedIn && (!rolePages[state.role].has(page) || !canPage(state, page))) return;
   if (!state.signedIn && !["login", "help", "register", "registrationSubmitted"].includes(page)) return;
+  careerExports.reset();
   if (page !== "payroll") { clearTimeout(payrollSearchTimer); payroll.clear(); }
   if (page !== "history") activity.reset();
   careerSections.reset();
@@ -157,6 +184,7 @@ function go(page) {
   state.employeeDetailLoading = false;
   state.employeeError = "";
   state.page = page;
+  state.notificationsOpen = false;
   state.menuOpen = false;
   state.formError = false;
   state.confirmAction = null;
@@ -179,6 +207,7 @@ function go(page) {
     state.step = 1;
     state.formKind = "";
     state.formType = "";
+    state.documentRequestDetails = {};
     state.createdId = null;
     state.formError = false;
   }
@@ -186,7 +215,7 @@ function go(page) {
   if (page === "leaveRequest") {
     state.employeeLeaveFlowVersion += 1;
     state.employeeLeaveStep = 1;
-    state.employeeLeaveDraft = { typeId: "", startDate: "", endDate: "", reason: "" };
+    state.employeeLeaveDraft = { typeId: "", startDate: "", endDate: "", reason: "", details: {} };
     state.employeeLeaveCreatedId = null;
     state.employeeLeaveError = "";
     state.employeeLeaveCatalog = [];
@@ -232,11 +261,13 @@ function performConfirmedCareerAction({ action, page, employeeId, step }) {
       state.confirmAction = null;
       state.page = "detail";
       draw(true);
+      void documents.refreshSelected();
     } else if (action === "open-leave-request") {
       const request = state.employeeLeaveRequests.find(item => String(item.id) === String(employeeId));
       if (request && (state.role !== "employee" || request.employeeNumber === state.user.employeeNumber)) {
         state.selectedLeaveId = request.id;
         go("leaveDetail");
+        void leaveJourney.refreshSelected();
       }
     } else {
       const destinations = { "my-requests": "myRequests", "my-documents": "myDocuments", "new-request": "newRequest" };
@@ -284,6 +315,23 @@ function flash(key) {
   toastTimer = setTimeout(() => { state.toast = ""; draw(); }, 3400);
 }
 
+async function openNotification(id) {
+  const notice = state.notifications.find(item => String(item.id) === String(id));
+  if (!notice || !notifications.canUse()) return;
+  const epoch = state.authEpoch;
+  if (!await notifications.markRead(id) || state.authEpoch !== epoch || !notifications.canUse()) return;
+  notifications.close();
+  if (notice.entityType === "DOCUMENT_REQUEST") {
+    state.selectedId = Number(notice.entityId);
+    go("detail");
+    await documents.refreshSelected();
+  } else {
+    state.selectedLeaveId = Number(notice.entityId);
+    go("leaveDetail");
+    await leaveJourney.refreshSelected();
+  }
+}
+
 function dismissAccountStatus() {
   auth.dismissAccountStatus();
   app.querySelector("#username")?.focus({ preventScroll: true });
@@ -293,13 +341,16 @@ app.addEventListener("click", event => {
   const target = event.target.closest("[data-action]");
   if (!target) return;
   const action = target.dataset.action;
+  if (state.manualSignatureTarget && !["manual-signature-confirm", "manual-signature-cancel"].includes(action)) return;
+  if (state.careerExportAction && !["career-export-confirm", "career-export-cancel"].includes(action)) return;
+  if (state.careerExportBusy && action.startsWith("career-")) return;
   if (state.careerReferenceOpen && !action.startsWith("career-reference-")) return;
   if (!state.signedIn && ["accountPendingLogin", "accountRejectedLogin"].includes(state.authError) && action !== "dismiss-account-status") return;
   if (state.catalogConfirmAction && !["cancel-catalog-confirm", "confirm-catalog-action"].includes(action)) return;
   if (state.catalogFormOpen && !state.catalogConfirmAction && action !== "cancel-catalog-form") return;
   if (state.leaveConfirmAction && !["cancel-leave-confirm", "confirm-leave-action"].includes(action)) return;
   if (state.leaveFormOpen && !state.leaveConfirmAction && action !== "cancel-leave-form") return;
-  if (state.leaveDecision && !["cancel-leave-dialog", "confirm-leave-decision", "confirm-leave-allocation"].includes(action)) return;
+  if (state.leaveDecision && !["cancel-leave-dialog", "confirm-leave-decision", "confirm-leave-allocation", "confirm-leave-issue"].includes(action)) return;
   if (state.registrationConfirmAction && !["cancel-account-review", "confirm-approve-account", "confirm-reject-account"].includes(action)) return;
   if (state.careerRecordConfirm && !["career-record-cancel-save", "career-record-confirm-save"].includes(action)) return;
   if (state.careerActionConfirmation && !["career-action-cancel", "career-action-confirm"].includes(action)) return;
@@ -309,7 +360,27 @@ app.addEventListener("click", event => {
   if (["language", "menu", "toggle-career-menu"].includes(action)) {
     careerSections.capture(app.querySelector("#civil-status-form, #administrative-status-form"));
   }
-  if (action === "career-action-cancel") {
+  if (action === "manual-signature-open") {
+    manualSignature.open(target.dataset.kind, target.dataset.id);
+  } else if (action === "manual-signature-confirm") {
+    void manualSignature.confirm();
+  } else if (action === "manual-signature-cancel") {
+    manualSignature.close();
+  } else if (action === "notification-toggle") {
+    notifications.toggle();
+  } else if (action === "notification-close") {
+    notifications.close();
+  } else if (action === "notification-open") {
+    void openNotification(target.dataset.id);
+  } else if (action === "career-export-request") {
+    careerExports.requestExport();
+  } else if (action === "career-print-request") {
+    careerExports.requestPrint();
+  } else if (action === "career-export-confirm") {
+    void careerExports.confirm();
+  } else if (action === "career-export-cancel") {
+    careerExports.cancel();
+  } else if (action === "career-action-cancel") {
     careerActionConfirmation.cancel();
   } else if (action === "career-action-confirm") {
     careerActionConfirmation.confirm();
@@ -549,6 +620,7 @@ app.addEventListener("click", event => {
     if (!state.employeeLeaveRequests.some(item => item.id === id)) return;
     state.selectedLeaveId = id;
     go("leaveDetail");
+    void leaveJourney.refreshSelected();
   } else if (action === "show-leave-approve" || action === "show-leave-reject" || action === "show-leave-allocate") {
     leaveJourney.openDialog({ "show-leave-approve": "approve", "show-leave-reject": "reject",
       "show-leave-allocate": "allocate" }[action]);
@@ -558,6 +630,12 @@ app.addEventListener("click", event => {
     void leaveJourney.decide();
   } else if (action === "confirm-leave-allocation") {
     void leaveJourney.allocate();
+  } else if (action === "show-leave-issue") {
+    leaveJourney.openDialog("issue");
+  } else if (action === "confirm-leave-issue") {
+    void leaveJourney.issue();
+  } else if (action === "download-leave-paper") {
+    void leaveJourney.downloadLeavePaper(Number(target.dataset.id));
   } else if (["dashboard", "users", "requests", "my-requests", "my-documents", "new-request", "help", "history"].includes(action)) {
     const destinations = {
       "my-requests": "myRequests", "my-documents": "myDocuments", "new-request": "newRequest"
@@ -573,9 +651,11 @@ app.addEventListener("click", event => {
     state.page = "detail";
     state.confirmAction = null;
     draw(true);
+    void documents.refreshSelected();
   } else if (action === "request-next") {
     if (state.step !== 1) return;
     if (!selectedRequestType() || state.catalogLoading || state.catalogError) { state.formError = true; draw(); return; }
+    if (!documents.validateRequestDetails()) { draw(); return; }
     state.formError = false;
     state.step = 2;
     draw(true);
@@ -612,11 +692,19 @@ app.addEventListener("click", event => {
     draw();
     app.querySelector("#reject-reason")?.focus();
   } else if (action === "show-issue") {
+    const request = state.requests.find(item => item.id === state.selectedId);
+    if (!request || request.status !== "approved" || !hasPermission(state, "documents.issue")) return;
+    state.paperIssueDraft = { ...(request.paperData || {}) };
+    state.paperReviewConfirmed = false;
+    state.documentSubmitError = "";
     state.confirmAction = "issue";
     draw();
   } else if (action === "cancel-confirm") {
     state.confirmAction = null;
     state.formError = false;
+    state.paperIssueDraft = {};
+    state.paperReviewConfirmed = false;
+    state.documentSubmitError = "";
     draw();
   } else if (action === "confirm-reject") {
     if (!state.rejectReason.trim()) {
@@ -632,6 +720,7 @@ app.addEventListener("click", event => {
 });
 
 app.addEventListener("change", event => {
+  if (updatePaperInput(event.target)) return;
   if (updateCareerReferenceInput(event.target)) return;
   if (event.target.id === "career-reference-row") {
     careerReferences.selectRow(event.target.value);
@@ -664,6 +753,7 @@ app.addEventListener("change", event => {
     if (state.formKind === value) return;
     state.formKind = value;
     state.formType = "";
+    state.documentRequestDetails = {};
     state.formError = false;
     draw();
     app.querySelector("#request-category")?.focus({ preventScroll: true });
@@ -671,13 +761,21 @@ app.addEventListener("change", event => {
     const value = event.target.value;
     if (!value) {
       state.formType = "";
+      state.documentRequestDetails = {};
       state.formError = false;
+      state.documentSubmitError = "";
+      draw();
+      app.querySelector("#request-document-type")?.focus({ preventScroll: true });
       return;
     }
     const type = state.documentCatalog.find(item => item.id === value && item.active !== false && item.kind === state.formKind);
     if (!type) return;
     state.formType = value;
+    state.documentRequestDetails = {};
     state.formError = false;
+    state.documentSubmitError = "";
+    draw();
+    app.querySelector("#request-document-type")?.focus({ preventScroll: true });
   } else if (event.target.id === "queue-status") {
     state.filter = event.target.value;
     document.getElementById("queue-results").innerHTML = queueResults(state);
@@ -795,7 +893,25 @@ function updateCareerReferenceInput(control) {
   return false;
 }
 
+function updatePaperInput(control) {
+  if (control.id === "paper-review-confirmed" && state.signedIn && state.role === "hr") {
+    state.paperReviewConfirmed = control.checked;
+    return true;
+  }
+  const key = control.dataset?.paperDetail;
+  if (!key) return false;
+  if (state.signedIn && state.role === "hr" &&
+      (state.confirmAction === "issue" || state.leaveDecision === "issue")) {
+    const request = state.leaveDecision === "issue" ? state.employeeLeaveRequests.find(item => item.id === state.selectedLeaveId) :
+      state.requests.find(item => item.id === state.selectedId);
+    state.paperIssueDraft = updatePaperDetail(request?.issueFields, state.paperIssueDraft, key, control.value);
+  } else if (state.page === "leaveRequest") employeeLeaves.updateDetail(key, control.value);
+  else if (state.page === "newRequest") documents.updateRequestDetail(key, control.value);
+  return true;
+}
+
 app.addEventListener("input", event => {
+  if (updatePaperInput(event.target)) return;
   if (state.careerActionConfirmation) return;
   if (updateCareerReferenceInput(event.target)) return;
   if (updateCareerFilter(state, event.target)) return;
@@ -863,8 +979,14 @@ app.addEventListener("keydown", event => {
   const accountStatusOpen = !state.signedIn && ["accountPendingLogin", "accountRejectedLogin"].includes(state.authError);
   const registrationSubmittedOpen = !state.signedIn && state.page === "registrationSubmitted";
   const dialogOpen = accountStatusOpen || registrationSubmittedOpen || state.catalogConfirmAction || state.catalogFormOpen ||
-    state.leaveConfirmAction || state.leaveFormOpen || state.leaveDecision || state.registrationConfirmAction || state.careerRecordConfirm ||
-    state.careerActionConfirmation || state.careerFormOpen || state.careerReferenceOpen || state.page === "register";
+    state.leaveConfirmAction || state.leaveFormOpen || state.leaveDecision || state.confirmAction || state.registrationConfirmAction || state.careerRecordConfirm ||
+    state.careerActionConfirmation || state.careerExportAction || state.careerFormOpen || state.careerReferenceOpen || state.manualSignatureTarget || state.page === "register";
+  if (event.key === "Escape" && state.notificationsOpen && !dialogOpen) {
+    event.preventDefault();
+    notifications.close();
+    app.querySelector('[data-action="notification-toggle"]')?.focus({ preventScroll: true });
+    return;
+  }
   if (event.key === "Escape" && state.menuOpen && !dialogOpen) {
     event.preventDefault();
     menu.close();
@@ -873,7 +995,9 @@ app.addEventListener("keydown", event => {
   if (!dialogOpen) return;
   if (event.key === "Escape") {
     event.preventDefault();
-    if (state.careerReferenceOpen) careerReferences.close();
+    if (state.manualSignatureTarget) manualSignature.close();
+    else if (state.careerExportAction) careerExports.cancel();
+    else if (state.careerReferenceOpen) careerReferences.close();
     else if (state.careerActionConfirmation) careerActionConfirmation.cancel();
     else if (accountStatusOpen) dismissAccountStatus();
     else if (registrationSubmittedOpen) go("login");
@@ -881,6 +1005,12 @@ app.addEventListener("keydown", event => {
     else if (state.catalogFormOpen && !state.catalogBusy) { state.catalogFormOpen = false; draw(); }
     else if (state.leaveConfirmAction) leaves.cancelConfirmation();
     else if (state.leaveDecision) leaveJourney.closeDialog();
+    else if (state.confirmAction && !state.documentSubmitBusy) {
+      state.confirmAction = null;
+      state.paperIssueDraft = {};
+      state.paperReviewConfirmed = false;
+      draw();
+    }
     else if (state.careerRecordConfirm) careerRecords.cancelConfirmation();
     else if (state.leaveFormOpen && !state.leaveBusy) { state.leaveFormOpen = false; draw(); }
     else if (state.careerFormOpen) career.cancelEvent();
@@ -900,6 +1030,9 @@ app.addEventListener("keydown", event => {
 
 draw();
 window.addEventListener?.("pagehide", () => {
+  stopNotificationPolling();
+  notifications.reset();
+  careerExports.reset();
   clearTimeout(payrollSearchTimer);
   payroll.clear();
   profile.reset();

@@ -1,14 +1,29 @@
 import { inTransaction } from "./mysql.mjs";
 import { appendAudit } from "./audit.mjs";
 
+function jsonArray(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== "string") return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+}
+
 const documentFrom = row => ({ id: row.type_id, kind: row.kind,
-  names: { fr: row.name_fr, en: row.name_en, ar: row.name_ar }, active: !!row.active });
+  names: { fr: row.name_fr, en: row.name_en, ar: row.name_ar }, active: !!row.active,
+  templateKey: row.template_key || null, templateReviewRequired: !!row.template_review_required,
+  requestFields: jsonArray(row.request_fields) });
 const leaveFrom = row => ({ id: row.type_id,
   names: { fr: row.name, en: row.name_en, ar: row.name_ar },
-  defaultDays: row.default_days, active: !!row.active, requiresBalance: !!row.requires_balance });
+  defaultDays: row.default_days === null ? null : Number(row.default_days), active: !!row.active,
+  requiresBalance: !!row.requires_balance, templateKey: row.template_key || null,
+  templateReviewRequired: !!row.template_review_required, requestFields: jsonArray(row.request_fields),
+  balanceGroup: row.balance_type_key || null });
 
 export async function listDocumentTypes(db) {
-  const [rows] = await db.query("SELECT * FROM document_catalog_types ORDER BY created_at, type_id");
+  const [rows] = await db.query(`SELECT * FROM document_catalog_types
+    ORDER BY created_at, type_id`);
   return rows.map(documentFrom);
 }
 
@@ -23,7 +38,8 @@ export async function createDocumentType(pool, { id, kind, names, actorId, ip })
       VALUES (?, ?, ?, ?, ?, ?)`, [id, kind, names.fr, names.en, names.ar, actorId]);
     await appendAudit(db, { userId: actorId, action: "CREATE", entityType: "DOCUMENT_TYPE",
       ip, description: `Document type ${id} created` });
-    return { status: 201, type: { id, kind, names, active: true } };
+    return { status: 201, type: { id, kind, names, active: true,
+      templateKey: null, templateReviewRequired: false, requestFields: [] } };
   });
 }
 
@@ -41,8 +57,10 @@ export async function retireDocumentType(pool, { id, actorId, ip }) {
 }
 
 export async function listLeaveTypes(db) {
-  const [rows] = await db.query(`SELECT c.*, l.name, l.default_days FROM leave_type_catalog c
-    JOIN leave_types l ON l.leave_type_id = c.leave_type_id ORDER BY c.created_at, c.type_id`);
+  const [rows] = await db.query(`SELECT c.*, l.name, l.default_days, bc.type_id AS balance_type_key
+    FROM leave_type_catalog c JOIN leave_types l ON l.leave_type_id = c.leave_type_id
+    LEFT JOIN leave_type_catalog bc ON bc.leave_type_id = c.balance_type_id
+    ORDER BY c.created_at, c.type_id`);
   return rows.map(leaveFrom);
 }
 
@@ -54,18 +72,23 @@ export async function createLeaveType(pool, { id, names, defaultDays, requiresBa
     if (count[0].total >= 100) return { status: 503 };
     const [created] = await db.execute("INSERT INTO leave_types (name, default_days) VALUES (?, ?)", [names.fr, defaultDays]);
     await db.execute(`INSERT INTO leave_type_catalog
-      (type_id, leave_type_id, name_en, name_ar, requires_balance, created_by_user_id) VALUES (?, ?, ?, ?, ?, ?)`,
-    [id, created.insertId, names.en, names.ar, requiresBalance, actorId]);
+      (type_id, leave_type_id, name_en, name_ar, requires_balance, balance_type_id, created_by_user_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [id, created.insertId, names.en, names.ar, requiresBalance, requiresBalance ? created.insertId : null, actorId]);
     await appendAudit(db, { userId: actorId, action: "CREATE", entityType: "LEAVE_TYPE",
       entityId: created.insertId, ip, description: `Leave type ${id} created` });
-    return { status: 201, type: { id, names, defaultDays, active: true, requiresBalance } };
+    return { status: 201, type: { id, names, defaultDays, active: true, requiresBalance,
+      templateKey: null, templateReviewRequired: false, requestFields: [],
+      balanceGroup: requiresBalance ? id : null } };
   });
 }
 
 export async function retireLeaveType(pool, { id, actorId, ip }) {
   return inTransaction(pool, async db => {
-    const [rows] = await db.execute(`SELECT c.*, l.name, l.default_days FROM leave_type_catalog c
-      JOIN leave_types l ON l.leave_type_id = c.leave_type_id WHERE c.type_id = ? FOR UPDATE`, [id]);
+    const [rows] = await db.execute(`SELECT c.*, l.name, l.default_days, bc.type_id AS balance_type_key
+      FROM leave_type_catalog c JOIN leave_types l ON l.leave_type_id = c.leave_type_id
+      LEFT JOIN leave_type_catalog bc ON bc.leave_type_id = c.balance_type_id
+      WHERE c.type_id = ? FOR UPDATE`, [id]);
     if (!rows.length) return { status: 404 };
     if (!rows[0].active) return { status: 409 };
     await db.execute(`UPDATE leave_type_catalog SET active = FALSE,

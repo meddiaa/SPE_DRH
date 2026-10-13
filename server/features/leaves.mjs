@@ -8,7 +8,7 @@ export function createLeaveFeature(auth, db) {
   async function handle(request, response, pathname) {
     const isList = pathname === "/api/leave-types";
     const isCreate = pathname === "/api/admin/leave-types";
-    const retireId = /^\/api\/admin\/leave-types\/(leave-[a-f0-9-]+)$/u.exec(pathname)?.[1];
+    const retireId = /^\/api\/admin\/leave-types\/([A-Za-z0-9-]{1,100})$/u.exec(pathname)?.[1];
     if (!isList && !isCreate && !retireId) return false;
     const expectedMethod = isList ? "GET" : isCreate ? "POST" : "DELETE";
     if (request.method !== expectedMethod) { sendJson(response, 405, { error: "Method not allowed" }, { Allow: expectedMethod }); return true; }

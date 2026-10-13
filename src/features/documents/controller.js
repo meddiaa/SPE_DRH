@@ -1,8 +1,26 @@
 import { requestRef, allowedTransitions } from "../../demo/data.js";
 import { hasPermission } from "../../app/access.js";
 import { apiRequest } from "../../api/request.js";
+import { paperFieldValues, updatePaperDetail, validatePaperDetails } from "./paper-fields.js";
+import { validatePaperValues } from "../../shared/ministry-papers.js";
 
 export function createDocumentController({ state, flash, draw }) {
+  let detailRefreshVersion = 0;
+  function updateRequestDetail(key, value) {
+    const type = state.documentCatalog.find(item => item.id === state.formType);
+    if (!type?.templateKey || state.role !== "employee" || state.page !== "newRequest" || state.step !== 1) return;
+    state.documentRequestDetails = updatePaperDetail(type.requestFields, state.documentRequestDetails || {}, key, value);
+    state.documentSubmitError = "";
+  }
+
+  function validateRequestDetails(typeId = state.formType) {
+    const type = state.documentCatalog.find(item => item.id === typeId && item.active !== false);
+    if (!type?.templateKey) return true;
+    const error = validatePaperDetails(type.requestFields, state.documentRequestDetails || {});
+    state.documentSubmitError = error;
+    return !error;
+  }
+
   async function loadRequests() {
     if (!state.signedIn || !["employee", "hr"].includes(state.role) || state.documentRequestsLoading ||
         !hasPermission(state, state.role === "employee" ? "requests.view_own" : "requests.view")) return;
@@ -22,6 +40,32 @@ export function createDocumentController({ state, flash, draw }) {
     }
   }
 
+  async function refreshSelected() {
+    const id = state.selectedId;
+    if (!state.signedIn || !["employee", "hr"].includes(state.role) || state.page !== "detail" || !id ||
+        !hasPermission(state, state.role === "employee" ? "requests.view_own" : "requests.view")) return;
+    const epoch = state.authEpoch;
+    const version = ++detailRefreshVersion;
+    state.documentDetailLoading = true;
+    state.documentDetailError = "";
+    draw();
+    const current = () => state.authEpoch === epoch && state.selectedId === id && state.page === "detail" && version === detailRefreshVersion;
+    try {
+      const result = await apiRequest(`/api/document-requests/${encodeURIComponent(id)}`);
+      if (!current()) return;
+      const request = result.body?.request;
+      if (!result.ok || !request || request.id !== id) throw new Error("Request detail unavailable");
+      const detail = { ...request, paperDataLoaded: true };
+      const index = state.requests.findIndex(item => item.id === id);
+      if (index === -1) state.requests.unshift(detail);
+      else state.requests[index] = detail;
+    } catch {
+      if (current()) state.documentDetailError = "documentRequestsUnavailable";
+    } finally {
+      if (current()) { state.documentDetailLoading = false; draw(); }
+    }
+  }
+
   async function submitRequest(typeId) {
     if (!state.signedIn || state.role !== "employee" || !hasPermission(state, "requests.create") || state.documentSubmitBusy) return;
     const epoch = state.authEpoch;
@@ -30,8 +74,11 @@ export function createDocumentController({ state, flash, draw }) {
     state.documentSubmitError = "";
     draw();
     try {
+      const type = state.documentCatalog.find(item => item.id === typeId && item.active !== false);
+      if (type?.templateKey && !validateRequestDetails(typeId)) return;
+      const payload = type?.templateKey ? { typeId, details: paperFieldValues(type.requestFields, state.documentRequestDetails || {}) } : { typeId };
       const result = await apiRequest("/api/document-requests", { method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken }, body: JSON.stringify({ typeId }) });
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken }, body: JSON.stringify(payload) });
       if (state.authEpoch !== epoch) return;
       if (!result.ok || !result.body?.request) throw new Error("submission failed");
       state.requests.unshift(result.body.request);
@@ -155,23 +202,53 @@ export function createDocumentController({ state, flash, draw }) {
   async function transition(status, reason = "") {
     const request = state.requests.find(r => r.id === state.selectedId);
     if (!state.signedIn || !request || state.role !== "hr" || !allowedTransitions[request.status].includes(status) ||
-        !hasPermission(state, status === "issued" ? "documents.issue" : "requests.process")) return;
+        state.documentSubmitBusy || !hasPermission(state, status === "issued" ? "documents.issue" : "requests.process")) return;
+    if (status === "issued" && request.templateKey && request.paperDataLoaded !== true) {
+      state.documentSubmitError = "documentRequestsUnavailable";
+      draw(); return;
+    }
+    if (status === "issued" && request.templateKey) {
+      if (request.templateReviewRequired && !state.paperReviewConfirmed) {
+        state.documentSubmitError = "paperReviewConfirmationRequired";
+        draw(); return;
+      }
+      if (!validatePaperValues(state.paperIssueDraft || {}, request.issueFields || [])) {
+        state.documentSubmitError = "paperFieldInvalid";
+        draw(); return;
+      }
+    }
     const action = { in_progress: "take", approved: "approve", rejected: "reject", issued: "issue" }[status];
     const epoch = state.authEpoch;
+    const id = request.id;
+    const confirmAction = state.confirmAction;
+    state.documentSubmitBusy = true;
+    state.documentSubmitError = "";
+    draw();
     let result;
     try {
-      result = await apiRequest(`/api/document-requests/${request.id}/${action}`, { method: "POST",
+      result = await apiRequest(`/api/document-requests/${id}/${action}`, { method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken },
-        body: JSON.stringify(reason ? { reason } : {}) });
-    } catch { if (state.authEpoch === epoch) flash("loginUnavailable"); return; }
+        body: JSON.stringify(status === "issued" && request.templateKey ? {
+          paperData: state.paperIssueDraft || {}, ...(request.templateReviewRequired ? { templateReviewConfirmed: true } : {})
+        } : reason ? { reason } : {}) });
+    } catch { /* handled by the shared failure branch below */ }
     if (state.authEpoch !== epoch) return;
-    if (!result.ok || !result.body?.request) { await loadRequests(); flash("loginUnavailable"); return; }
-    const index = state.requests.findIndex(item => item.id === request.id);
-    if (index !== -1) state.requests[index] = result.body.request;
-    state.confirmAction = null;
-    state.rejectReason = "";
-    state.formError = false;
-    flash(status);
+    if (!result?.ok || !result.body?.request) {
+      if (state.selectedId === id && state.page === "detail") state.documentSubmitError = "documentRequestsUnavailable";
+      flash("loginUnavailable");
+    } else {
+      const index = state.requests.findIndex(item => item.id === id);
+    if (index !== -1) state.requests[index] = { ...result.body.request, paperDataLoaded: true };
+      if (state.selectedId === id && state.page === "detail" && state.confirmAction === confirmAction) {
+        state.confirmAction = null;
+        state.paperIssueDraft = {};
+        state.paperReviewConfirmed = false;
+        state.rejectReason = "";
+        state.formError = false;
+      }
+      flash(status);
+    }
+    if (state.authEpoch === epoch) { state.documentSubmitBusy = false; draw(); }
   }
 
   async function downloadDemo(id) {
@@ -180,14 +257,20 @@ export function createDocumentController({ state, flash, draw }) {
         (state.role === "employee" && (!hasPermission(state, "documents.view_own") || request.employee !== "self")) ||
         (state.role === "hr" && !hasPermission(state, "documents.issue")) ||
         !["employee", "hr"].includes(state.role)) return;
+    const epoch = state.authEpoch;
     let response;
     try { response = await fetch(`/api/document-requests/${id}/download`, { credentials: "same-origin", cache: "no-store" }); }
-    catch { flash("loginUnavailable"); return; }
+    catch { if (state.authEpoch === epoch) flash("loginUnavailable"); return; }
+    if (state.authEpoch !== epoch) return;
     if (!response.ok || !response.headers.get("content-type")?.includes("application/pdf")) { flash("loginUnavailable"); return; }
-    const url = URL.createObjectURL(await response.blob());
+    let blob;
+    try { blob = await response.blob(); }
+    catch { if (state.authEpoch === epoch) flash("loginUnavailable"); return; }
+    if (state.authEpoch !== epoch) return;
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${requestRef(request.id)}-DEMO.pdf`;
+    link.download = `${requestRef(request.id)}.pdf`;
     document.body.append(link);
     link.click();
     link.remove();
@@ -195,6 +278,6 @@ export function createDocumentController({ state, flash, draw }) {
     flash("demoDownload");
   }
 
-  return { transition, downloadDemo, submitRequest, loadRequests, loadCatalog, prepareCatalogType, prepareCatalogRetirement,
+  return { transition, downloadDemo, refreshSelected, submitRequest, updateRequestDetail, validateRequestDetails, loadRequests, loadCatalog, prepareCatalogType, prepareCatalogRetirement,
     cancelCatalogConfirmation, confirmCatalogAction };
 }

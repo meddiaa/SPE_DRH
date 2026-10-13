@@ -105,3 +105,44 @@ assert.doesNotMatch(app.innerHTML, /id="login-form"/u);
 listeners.submit({ preventDefault() { this.prevented = true; } });
 assert.match(app.innerHTML, /عرض محلي/u);
 console.log("Presentation smoke test passed: direct dashboard, role switch, Arabic and read-only forms.");
+
+
+// Presentation paper and leave forms are local-only; no API call is permitted here.
+let presentationApiCalls = 0;
+globalThis.fetch = async () => { presentationApiCalls++; throw new Error("Presentation must not call the API"); };
+listeners.change({ target: { id: "presentation-role", value: "employee" } });
+click("new-request");
+listeners.change({ target: { id: "request-category", value: "certificat" } });
+listeners.change({ target: { id: "request-document-type", value: "formerWorkCertificate" } });
+assert.match(app.innerHTML, /id="document-paper-purpose"/u, "selecting a ministry document renders its supplementary fields");
+listeners.input({ target: { id: "document-paper-purpose", name: "purpose", dataset: { paperDetail: "purpose" }, value: "Demo purpose" } });
+click("request-next");
+assert.match(app.innerHTML, /Demo purpose/u, "document review reflects the entered supplementary value");
+click("request-back");
+listeners.change({ target: { id: "request-category", value: "attestation" } });
+listeners.change({ target: { id: "request-document-type", value: "workVisaAttestation" } });
+click("request-next");
+assert.doesNotMatch(app.innerHTML, /Demo purpose/u, "switching templates clears the old document supplementary values");
+
+click("leave-request");
+listeners.change({ target: { id: "leave-type", value: "ministryDeath" } });
+assert.match(app.innerHTML, /id="leave-paper-eventDate"/u, "selecting a ministry leave renders supporting fields");
+listeners.change({ target: { id: "leave-start-date", value: "2026-10-20" } });
+listeners.change({ target: { id: "leave-end-date", value: "2026-10-22" } });
+listeners.input({ target: { id: "leave-paper-eventDate", name: "eventDate", dataset: { paperDetail: "eventDate" }, value: "2099-01-01" } });
+click("leave-next");
+assert.match(app.innerHTML, /id="employee-leave-form"/u, "a future supporting date blocks leave review");
+listeners.input({ target: { id: "leave-paper-eventDate", name: "eventDate", dataset: { paperDetail: "eventDate" }, value: "2026-10-10" } });
+listeners.input({ target: { id: "leave-paper-relationship", name: "relationship", dataset: { paperDetail: "relationship" }, value: "Parent" } });
+click("leave-next");
+assert.match(app.innerHTML, /2026-10-20/u, "leave review includes the selected leave dates");
+assert.match(app.innerHTML, /2026-10-10/u, "leave review includes its supporting date");
+assert.match(app.innerHTML, /Parent/u, "leave review includes its supplementary text");
+click("leave-back");
+assert.match(app.innerHTML, /value="2026-10-10"/u, "back navigation preserves the local leave draft");
+click("dashboard");
+click("leave-request");
+assert.match(app.innerHTML, /id="leave-type"[^>]*required/u);
+assert.doesNotMatch(app.innerHTML, /value="2026-10-10"/u, "leaving and reopening the request page resets the draft");
+assert.equal(presentationApiCalls, 0, "read-only presentation forms never call the server");
+console.log("Presentation smoke test passed: local paper and leave forms, review navigation, resets, and zero API calls.");

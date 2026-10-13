@@ -1,0 +1,77 @@
+import { readMinistryTemplate, fillMinistryDocx, templateError } from "./ministry-docx.mjs";
+import { convertWordToPdf } from "./word-pdf.mjs";
+import { paperLanguage, paperIssueFields, paperValueMatchesScript } from "../../src/shared/ministry-papers.js";
+
+function dateText(value) {
+  const iso = typeof value === "string" ? value.slice(0, 10) : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(iso)) return "";
+  const parsed = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== iso) return "";
+  const [year, month, day] = iso.split("-");
+  return `${day}/${month}/${year}`;
+}
+
+function issueDate(value) {
+  if (typeof value !== "string" || !value.includes("T")) return dateText(value);
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Algiers", day: "2-digit", month: "2-digit", year: "numeric" }).format(date);
+}
+
+function calendarDays(value) {
+  const number = Number(value);
+  if (!Number.isSafeInteger(number)) return "";
+  const unit = number >= 3 && number <= 10 ? "أيام" : "يوما";
+  return `${String(number).padStart(2, "0")} ${unit}`;
+}
+
+export function nextCalendarDay(value) {
+  if (!dateText(value)) return null;
+  const date = new Date(`${value.slice(0, 10)}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+export async function prepareMinistryDocx(input) {
+  const template = await readMinistryTemplate(input.templateKey);
+  if (template.specification.usable === false) throw templateError("Source template is unfinished", "ERR_MINISTRY_TEMPLATE_PROVISIONAL");
+  if (["birth-leave", "circumcision-leave", "marriage-leave", "death-leave"].includes(input.templateKey) && input.days !== 3) {
+    throw templateError("Approved period disagrees with fixed source duration", "ERR_MINISTRY_TEMPLATE_FIELDS");
+  }
+  if (input.templateKey === "maternity-leave" && input.days !== 150) {
+    throw templateError("Approved period disagrees with fixed source duration", "ERR_MINISTRY_TEMPLATE_FIELDS");
+  }
+  const details = input.details || {};
+  const script = paperLanguage(input.templateKey);
+  const identityKeys = input.templateKey === "visa-attestation" ? ["employeeGivenName", "employeeFamilyName"] : ["employeeName"];
+  const checkedFields = paperIssueFields(input.templateKey).filter(field => field.script);
+  if (identityKeys.some(key => !paperValueMatchesScript(input[key], script)) ||
+      checkedFields.some(field => !paperValueMatchesScript(field.key === "rank" ? input.grade ?? input.rank : input[field.key] ?? details[field.key], field.script))) {
+    throw templateError("Verify source-language fields", "ERR_MINISTRY_TEMPLATE_FIELDS");
+  }
+  const values = { ...details, ...input, grade: input.grade ?? input.rank,
+    reference: String(input.reference || "").replace(/^[A-Z]+-/u, ""),
+    issuedAt: issueDate(input.issuedAt), returnDate: dateText(nextCalendarDay(input.endDate)),
+    remainingBalance: input.remainingBalance === undefined ? "" : String(input.remainingBalance),
+    days: Number.isSafeInteger(input.days) ? String(input.days) : "" };
+  if (["annual-leave", "annual-leave-abroad"].includes(input.templateKey)) {
+    values.days = calendarDays(input.days);
+    values.remainingBalance = input.remainingBalance === undefined ? "" : calendarDays(input.remainingBalance);
+  }
+  for (const key of ["employmentStart", "employmentEnd", "installationDate", "appointmentDecisionDate", "appointmentEffectiveDate",
+    "startDate", "endDate", "medicalCertificateDate", "medicalCorrespondenceDate", "legalDecreeDate"]) {
+    if (values[key] !== undefined) values[key] = dateText(values[key]);
+  }
+  const docx = fillMinistryDocx(template.original, template.specification, values);
+  return { docx, metadata: template.metadata };
+}
+
+export async function buildMinistryPaper(input, { convert = convertWordToPdf } = {}) {
+  const { docx, metadata } = await prepareMinistryDocx(input);
+  const pdf = await convert(docx);
+  if (!Buffer.isBuffer(pdf) || pdf.length > 1048576 || !pdf.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
+    throw templateError("Invalid rendered paper", "WORD_PDF_INVALID_OUTPUT");
+  }
+  Object.defineProperty(pdf, "sourceTemplate", { value: metadata });
+  return pdf;
+}

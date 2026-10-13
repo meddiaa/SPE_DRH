@@ -6,6 +6,7 @@ import { civilStatusFields } from "./civil-status-fields.js";
 import { administrativeStatusForms } from "./administrative-status-fields.js";
 import { resolveCivilStatusField } from "./civil-status-rules.js";
 import { careerFilters } from "./career-filter-views.js";
+import { careerExportButton, careerExportErrorView } from "./career-export-components.js";
 
 const copy = {
   fr: {
@@ -104,5 +105,5 @@ export function careerRegister(state) {
   const title = h(t(state.lang, section));
   const add = button(h(text(state, "add")), "career-new-record", "primary", `data-section="${h(section)}"`);
   const saved = state.careerRecordSaved ? `<p class="notice" role="status">${h(state.lang === "ar" ? "تم حفظ السجل." : state.lang === "en" ? "The record was saved." : "Le dossier a été enregistré.")}</p>` : "";
-  return `${pageHeading(title, h(text(state, "intro")), `<div class="button-row">${add}</div>`)}${card(`${saved}<p class="help-text">${h(text(state, state.presentationMode ? "source" : "storedSource"))}</p>${careerFilters(state)}<div id="career-results">${results(state, section)}</div>`)}`;
+  return `${pageHeading(title, h(text(state, "intro")), `<div class="button-row">${careerExportButton(state)}${add}</div>`)}${card(`${saved}${careerExportErrorView(state)}<p class="help-text">${h(text(state, state.presentationMode ? "source" : "storedSource"))}</p>${careerFilters(state)}<div id="career-results">${results(state, section)}</div>`)}`;
 }

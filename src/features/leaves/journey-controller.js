@@ -1,7 +1,9 @@
 import { apiRequest } from "../../api/request.js";
 import { hasPermission } from "../../app/access.js";
+import { validatePaperValues } from "../../shared/ministry-papers.js";
 
 export function createLeaveJourneyController({ state, draw }) {
+  let detailRefreshVersion = 0;
   const canRead = () => state.signedIn && ["employee", "hr"].includes(state.role) &&
     hasPermission(state, state.role === "employee" ? "requests.view_own" : "requests.view");
   const current = epoch => state.authEpoch === epoch && canRead();
@@ -30,27 +32,41 @@ export function createLeaveJourneyController({ state, draw }) {
   }
 
   async function refreshSelected() {
-    if (!canRead() || !state.selectedLeaveId) return;
+    const id = state.selectedLeaveId;
+    if (!canRead() || state.page !== "leaveDetail" || !id) return;
     const epoch = state.authEpoch;
+    const version = ++detailRefreshVersion;
+    state.leaveDetailLoading = true;
+    state.leaveRequestsError = "";
+    draw();
+    const selected = () => current(epoch) && state.selectedLeaveId === id && state.page === "leaveDetail" && version === detailRefreshVersion;
     try {
-      const result = await apiRequest(`/api/leave-requests/${state.selectedLeaveId}`);
-      if (!current(epoch)) return;
-      if (!result.ok || !result.body?.request) throw new Error("Leave request unavailable");
-      const index = state.employeeLeaveRequests.findIndex(item => item.id === state.selectedLeaveId);
-      if (index === -1) state.employeeLeaveRequests.unshift(result.body.request);
-      else state.employeeLeaveRequests[index] = result.body.request;
-      draw();
-    } catch { if (current(epoch)) { state.leaveRequestsError = "leaveRequestUnavailable"; draw(); } }
+      const result = await apiRequest(`/api/leave-requests/${encodeURIComponent(id)}`);
+      if (!selected()) return;
+      const request = result.body?.request;
+      if (!result.ok || !request || request.id !== id) throw new Error("Leave request unavailable");
+      const detail = { ...request, paperDataLoaded: true };
+      const index = state.employeeLeaveRequests.findIndex(item => item.id === id);
+      if (index === -1) state.employeeLeaveRequests.unshift(detail);
+      else state.employeeLeaveRequests[index] = detail;
+    } catch { if (selected()) state.leaveRequestsError = "leaveRequestUnavailable"; }
+    finally { if (selected()) { state.leaveDetailLoading = false; draw(); } }
   }
 
   function openDialog(action) {
     if (!canRead() || state.role !== "hr" || state.page !== "leaveDetail" || state.leaveDecisionBusy) return;
     const request = state.employeeLeaveRequests.find(item => item.id === state.selectedLeaveId);
-    if (!request || (action !== "allocate" && request.status !== "submitted")) return;
-    if (!["approve", "reject", "allocate", "override"].includes(action)) return;
+    if (!request || (action !== "allocate" && action !== "issue" && request.status !== "submitted") ||
+        (action === "issue" && (request.status !== "approved" || request.documentAvailable || !request.templateKey ||
+          request.paperDataLoaded !== true || !hasPermission(state, "documents.issue")))) return;
+    if (!["approve", "reject", "allocate", "override", "issue"].includes(action)) return;
     state.leaveDecision = action;
     state.leaveDecisionReason = "";
     state.leaveRequestsError = "";
+    if (action === "issue") {
+      state.paperIssueDraft = { ...(request.paperData || {}) };
+      state.paperReviewConfirmed = false;
+    }
     if (action === "allocate") {
       state.leaveAllocationYear = String(request.charges[0]?.year || "");
       state.leaveAllocationDays = "";
@@ -64,6 +80,8 @@ export function createLeaveJourneyController({ state, draw }) {
     state.leaveDecision = null;
     state.leaveDecisionReason = "";
     state.leaveRequestsError = "";
+    state.paperIssueDraft = {};
+    state.paperReviewConfirmed = false;
     draw();
   }
 
@@ -95,7 +113,7 @@ export function createLeaveJourneyController({ state, draw }) {
       }
       if (!result.ok || !result.body?.request) throw new Error("Leave decision unavailable");
       const index = state.employeeLeaveRequests.findIndex(item => item.id === id);
-      if (index !== -1) state.employeeLeaveRequests[index] = result.body.request;
+      if (index !== -1) state.employeeLeaveRequests[index] = { ...result.body.request, paperDataLoaded: true };
       state.leaveDecision = null;
       state.leaveDecisionReason = "";
     } catch { if (current(epoch)) state.leaveRequestsError = "leaveRequestUnavailable"; }
@@ -130,5 +148,70 @@ export function createLeaveJourneyController({ state, draw }) {
     finally { if (current(epoch)) { state.leaveDecisionBusy = false; draw(); } }
   }
 
-  return { loadRequests, refreshSelected, openDialog, closeDialog, decide, allocate };
+  async function issue() {
+    if (!canRead() || state.role !== "hr" || state.page !== "leaveDetail" || state.leaveDecision !== "issue" ||
+        state.leaveDecisionBusy) return;
+    const request = state.employeeLeaveRequests.find(item => item.id === state.selectedLeaveId && item.status === "approved" &&
+      !item.documentAvailable && item.templateKey && item.paperDataLoaded === true);
+    if (!request || !hasPermission(state, "documents.issue")) return;
+    if (request.templateKey) {
+      if (request.templateReviewRequired && !state.paperReviewConfirmed) {
+        state.leaveRequestsError = "paperReviewConfirmationRequired";
+        draw(); return;
+      }
+      if (!validatePaperValues(state.paperIssueDraft || {}, request.issueFields || [])) {
+        state.leaveRequestsError = "paperFieldInvalid";
+        draw(); return;
+      }
+    }
+    const epoch = state.authEpoch;
+    state.leaveDecisionBusy = true;
+    state.leaveRequestsError = "";
+    draw();
+    try {
+      const result = await apiRequest(`/api/leave-requests/${request.id}/issue`, { method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken },
+        body: JSON.stringify(request.templateKey ? { paperData: state.paperIssueDraft || {},
+          ...(request.templateReviewRequired ? { templateReviewConfirmed: true } : {}) } : {}) });
+      if (!current(epoch)) return;
+      if (!result.ok || !result.body?.request) throw new Error("Leave issuance unavailable");
+      const index = state.employeeLeaveRequests.findIndex(item => item.id === request.id);
+      if (index !== -1) state.employeeLeaveRequests[index] = result.body.request;
+      state.leaveDecision = null;
+      state.paperIssueDraft = {};
+      state.paperReviewConfirmed = false;
+    } catch { if (current(epoch)) state.leaveRequestsError = "leaveRequestUnavailable"; }
+    finally { if (current(epoch)) { state.leaveDecisionBusy = false; draw(); } }
+  }
+
+  async function downloadLeavePaper(id) {
+    const request = state.employeeLeaveRequests.find(item => item.id === id);
+    const permitted = state.role === "employee" ? hasPermission(state, "documents.view_own") :
+      state.role === "hr" && hasPermission(state, "documents.issue");
+    if (!state.signedIn || !request || request.status !== "approved" || request.documentAvailable !== true || !permitted) return;
+    const epoch = state.authEpoch;
+    let response;
+    try { response = await fetch(`/api/leave-requests/${encodeURIComponent(id)}/download`, { credentials: "same-origin", cache: "no-store" }); }
+    catch { if (state.authEpoch === epoch) { state.leaveRequestsError = "leaveRequestUnavailable"; draw(); } return; }
+    if (state.authEpoch !== epoch) return;
+    if (!response.ok || !response.headers.get("content-type")?.includes("application/pdf")) {
+      state.leaveRequestsError = "leaveRequestUnavailable";
+      draw();
+      return;
+    }
+    let blob;
+    try { blob = await response.blob(); }
+    catch { if (state.authEpoch === epoch) { state.leaveRequestsError = "leaveRequestUnavailable"; draw(); } return; }
+    const url = URL.createObjectURL(blob);
+    if (state.authEpoch !== epoch) { URL.revokeObjectURL(url); return; }
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `CONGE-${request.id}.pdf`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  return { loadRequests, refreshSelected, openDialog, closeDialog, decide, allocate, issue, downloadLeavePaper };
 }

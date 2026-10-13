@@ -38,9 +38,9 @@ Presentation mode uses fictional data, has no database connection, and is read-o
 
 ## Document journey
 
-An employee selects an active document type and submits a request. RH takes it, approves or rejects it with a reason, and issues an approved request. Issuance stores a marked, unsigned demonstration PDF. The owner can download it from **Mes documents délivrés**; another employee cannot read the request or download the PDF. Every successful state change inserts a workflow action and an audit event in the same database transaction. A download verifies the stored file checksum and inserts a read audit event before delivery.
+An employee selects an active document type and submits a request. RH takes it, approves or rejects it with a reason, and issues an approved request. Preparation fills the original Word model and stores the exported unsigned PDF. The owner can download it from **Mes documents délivrés**; another employee cannot read the request or download the PDF. Every successful state change inserts a workflow action and an audit event in the same database transaction. A download verifies the stored file checksum and inserts a read audit event before delivery.
 
-The PDF says **DOCUMENT DE DÉMONSTRATION — SANS VALEUR OFFICIELLE**. It is not an official attestation, certificate, or signed ministry document. An approved ministry template and signing process are still needed before real issuance.
+New PDFs preserve the supplied Word model and fill its mapped blanks; no demonstration banner, instruction or signature box is added. The downloaded paper is unsigned: the employee prints it and brings it to RH for handwritten signature and DRH stamp. Existing historical demonstration PDFs remain immutable.
 
 Account approval compares employee number, first name, last name, date of birth, and work email with an existing `employees` row before creating a linked account. The UI verification checkbox alone cannot attach an account to another employee. The three roles remain fixed.
 
@@ -50,7 +50,7 @@ An employee submits a request for an active leave type and follows its status an
 
 Days are counted as **calendar days**, including both start and end dates. Requests spanning two years charge each year separately. For types marked **Décompter du solde individuel**, RH enters an individual annual allocation with a reason. Approval debits that balance; submission does not reserve days. An approval with insufficient balance requires an explicit RH exception reason, recorded in the audit history. Overlapping approved leave is blocked. The catalog's default days are informational and do not allocate entitlement automatically; RH must confirm the ministry's rules for each leave type before using real personnel data.
 
-Catalog changes, account applications, sessions, document and leave requests, career decisions, workflow actions, audit events, and PDF bytes are stored in MySQL. The RH **Employés** page reads paginated employee records and career events from MySQL. Career forms and choices are stored in versioned database records. Payroll reads saved periods, amounts and payslip metadata; salary calculation and payroll entry are not implemented. Employee profiles and authorized activity history read MySQL. Notifications are not implemented.
+Catalog changes, account applications, sessions, document and leave requests, career decisions, workflow actions, audit events, and PDF bytes are stored in MySQL. The RH **Employés** page reads paginated employee records and career events from MySQL. Career forms and choices are stored in versioned database records. Payroll reads saved periods, amounts and payslip metadata; salary calculation and payroll entry are not implemented. Employee profiles and authorized activity history read MySQL. Private paper-ready notifications are implemented; email, SMS and browser push are not.
 
 ## Career decisions
 
@@ -88,6 +88,16 @@ npm.cmd test
 
 Tests cover migration and server routes, account identity matching, session durability, document and leave transitions, balance exceptions, PDF download, cross-employee denial, personnel import conflicts and rollback, RH-only dossier reads, and browser smoke flows. See [docs/architecture.md](docs/architecture.md) for module responsibilities. The original schema sketch is retained at `database/reference/BDD.sql`; versioned migrations are under `database/migrations/`.
 
+## Career exports and printing
+
+RH can export each filtered career register to Excel and print the three saved career sections from an employee dossier. Both actions require confirmation and server authorization, and create a transaction-scoped audit before delivery. See [usage and implementation details](docs/career-exports.md). No additional migration is needed for these outputs.
+
+## Supervisor-provided employee papers
+
+The catalog now maps the 13 supplied Word models to four document types and nine leave types. Employees request the appropriate type; RH reviews, completes the issuance fields and prepares an unsigned PDF from an annotation-cleaned copy of the supplied Word template. Annual leave abroad shares the domestic annual balance. New ministry request details, leave reasons, issuance data and PDF files are protected using `PERSONNEL_ENCRYPTION_KEY`.
+
+Run `npm.cmd ci` and `npm.cmd run db:migrate` before restarting the normal server. Original-template PDF preparation requires Windows with Microsoft Word installed; conversion failures do not mark a paper ready. See [activation, workflow, security and unresolved source-model questions](docs/ministry-papers.md). The maternity model has conflicting 98/150-day wording and requires explicit RH review; issuance of the unfinished generic exceptional model is blocked until an approved replacement is provided. Red formatting annotations are removed from runtime copies; the fixed 2018 is preserved, and inserted values may change line wrapping. The employee prints the unsigned paper and visits RH for handwritten signature and DRH stamp. The portal records private ready notifications and a separate audited RH declaration of physical completion; the approved final layout and signatory rules are still pending. Existing issued PDFs remain unchanged for traceability; new preparations use the supplied Word models.
+
 ## Before any real deployment
 
-Replace demo credentials with individual accounts and MFA, approve the official document template and digital signing process, configure TLS and network access, establish backups and retention rules, and review the prototype against the ministry's security and privacy requirements. Never enter real personnel data into the demo database.
+Replace demo credentials with individual accounts and MFA, approve the official document template and physical signing and DRH stamping process, configure TLS and network access, establish backups and retention rules, and review the prototype against the ministry's security and privacy requirements. Never enter real personnel data into the demo database.

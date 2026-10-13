@@ -4,16 +4,21 @@ import { afterEach, beforeEach, test } from "node:test";
 import { createPortalServer } from "../server/server.mjs";
 import mysql from "mysql2/promise";
 import { randomBytes } from "node:crypto";
+import { createPersonnelProtection } from "../server/lib/personnel-protection.mjs";
+import { readMinistryTemplate } from "../server/lib/ministry-docx.mjs";
 import { migrate } from "../server/db/migrate.mjs";
 import { openDatabase } from "../server/db/mysql.mjs";
 import { importPersonnel } from "../server/db/personnel-import.mjs";
 import { listPersonnel } from "../server/db/personnel.mjs";
+import { assertConvertedSource, createTestMinistryConverter } from "./support/ministry-converter.mjs";
 
 let server;
 let baseUrl;
 let database;
 let schemaName;
 const authEvents = [];
+const personnelProtection = createPersonnelProtection({ PERSONNEL_ENCRYPTION_KEY: randomBytes(32).toString("base64") });
+const paperConverter = createTestMinistryConverter();
 
 beforeEach(async () => {
   const host = process.env.TEST_DB_HOST || "127.0.0.1";
@@ -28,7 +33,7 @@ beforeEach(async () => {
   database = await openDatabase({ host, port, user, password, database: schemaName, timezone: "Z", connectionLimit: 5 });
   await migrate(database);
   server = await createPortalServer({ environment: "development", database, seedDemo: true,
-    logger: value => authEvents.push(JSON.parse(value)) });
+    personnelProtection, paperConverter, logger: value => authEvents.push(JSON.parse(value)) });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 });
@@ -62,6 +67,19 @@ const requestWithHost = host => {
     request.end();
   });
 };
+
+async function persistCivilIdentity(employeeNumber, names) {
+  const [[employee]] = await database.execute("SELECT employee_id FROM employees WHERE employee_number = ?", [employeeNumber]);
+  const [[actor]] = await database.execute("SELECT user_id FROM users WHERE username = 'admin'");
+  const employeeId = Number(employee.employee_id);
+  const version = 1;
+  const encrypted = personnelProtection.encrypt(names, { employeeId, section: "civil", version });
+  await database.execute(`INSERT INTO employee_career_records
+    (employee_id, section, version, encrypted_payload, updated_by_user_id)
+    VALUES (?, 'civil', ?, ?, ?)
+    ON DUPLICATE KEY UPDATE version = VALUES(version), encrypted_payload = VALUES(encrypted_payload),
+      updated_by_user_id = VALUES(updated_by_user_id)`, [employeeId, version, encrypted, actor.user_id]);
+}
 
 async function anonymousCsrf() {
   const response = await fetch(`${baseUrl}/api/auth/session`);
@@ -155,7 +173,7 @@ test("only administrators can add requestable document types", async () => {
   assert.equal((await fetch(`${baseUrl}/api/document-types`)).status, 401);
   const initial = await fetch(`${baseUrl}/api/document-types`, { headers: { Cookie: employeeCookie } });
   assert.equal(initial.status, 200);
-  assert.ok((await initial.json()).types.some(type => type.id === "workCertificate"));
+  assert.ok((await initial.json()).types.some(type => type.id === "workVisaAttestation"));
 
   const entry = { kind: "certificat", names: { fr: "Certificat de stage", en: "Internship certificate", ar: "شهادة تربص" } };
   const post = (cookie, token, value = entry, requestOrigin = origin()) => fetch(`${baseUrl}/api/admin/document-types`, {
@@ -215,7 +233,7 @@ test("leave types can be created and retired only by an administrator", async ()
   const employeeCookie = `portal_session=${cookieValue(employeeLogin, "portal_session")}`;
   assert.equal((await fetch(`${baseUrl}/api/leave-types`)).status, 401);
   const initial = await fetch(`${baseUrl}/api/leave-types`, { headers: { Cookie: employeeCookie } });
-  assert.deepEqual((await initial.json()).types, []);
+  assert.equal((await initial.json()).types.filter(type => type.templateKey).length, 9);
 
   const entry = { names: { fr: "Congé annuel", en: "Annual leave", ar: "عطلة سنوية" }, defaultDays: 30 };
   const create = (cookie, token, value = entry, requestOrigin = origin()) => fetch(`${baseUrl}/api/admin/leave-types`, {
@@ -233,7 +251,8 @@ test("leave types can be created and retired only by an administrator", async ()
   const added = await create(admin.cookie, admin.csrfToken);
   assert.equal(added.status, 201);
   const { type } = await added.json();
-  assert.deepEqual(type, { id: type.id, ...entry, active: true, requiresBalance: true });
+  assert.deepEqual(type, { id: type.id, ...entry, active: true, requiresBalance: true,
+    templateKey: null, templateReviewRequired: false, requestFields: [], balanceGroup: type.id });
   assert.equal((await create(admin.cookie, admin.csrfToken)).status, 409);
   assert.ok(authEvents.some(event => event.event === "leave_type_created" && event.typeId === type.id));
 
@@ -248,7 +267,9 @@ test("leave types can be created and retired only by an administrator", async ()
   assert.equal((await removed.json()).type.active, false);
   assert.equal((await remove(admin.cookie, admin.csrfToken)).status, 409);
   const retained = await fetch(`${baseUrl}/api/leave-types`, { headers: { Cookie: employeeCookie } });
-  assert.deepEqual((await retained.json()).types, [{ ...type, active: false }]);
+  const retainedTypes = (await retained.json()).types;
+  assert.deepEqual(retainedTypes.find(item => item.id === type.id), { ...type, active: false });
+  assert.equal(retainedTypes.filter(item => item.templateKey).length, 9);
   assert.ok(authEvents.some(event => event.event === "leave_type_retired" && event.typeId === type.id));
   assert.ok(!authEvents.some(event => JSON.stringify(event).includes(entry.names.fr)));
 });
@@ -516,6 +537,9 @@ test("registration enforces same-origin, CSRF, strong password, and request rate
 });
 
 test("document journey is authorized, audited, durable, and private across employees", async () => {
+  await persistCivilIdentity("EMP-00128", {
+    firstNameAr: "سميرة", familyNameAr: "بن علي", firstNameLatin: "Samira", familyNameLatin: "Benali"
+  });
   const employeeLogin = await login("employee@example.com", "employee");
   assert.equal(employeeLogin.response.status, 200);
   const employee = { cookie: cookieHeader(`portal_session=${cookieValue(employeeLogin.response, "portal_session")}`,
@@ -527,7 +551,7 @@ test("document journey is authorized, audited, durable, and private across emplo
   const mutate = (path, actor, body = {}) => fetch(`${baseUrl}${path}`, { method: "POST",
     headers: { Origin: origin(), Cookie: actor.cookie, "X-CSRF-Token": actor.csrf,
       "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const submitted = await mutate("/api/document-requests", employee, { typeId: "workCertificate" });
+  const submitted = await mutate("/api/document-requests", employee, { typeId: "workVisaAttestation" });
   assert.equal(submitted.status, 201, JSON.stringify(await submitted.clone().json()));
   const created = (await submitted.json()).request;
   assert.equal(created.status, "submitted");
@@ -536,9 +560,18 @@ test("document journey is authorized, audited, durable, and private across emplo
   assert.equal((await mutate(`/api/document-requests/${created.id}/issue`, hr)).status, 409);
   assert.equal((await mutate(`/api/document-requests/${created.id}/take`, hr)).status, 200);
   assert.equal((await mutate(`/api/document-requests/${created.id}/approve`, hr)).status, 200);
-  const issued = await mutate(`/api/document-requests/${created.id}/issue`, hr);
+  const converterCallsBeforeIssue = paperConverter.calls.length;
+  const issued = await mutate(`/api/document-requests/${created.id}/issue`, hr,
+    { paperData: { rank: "Grade fictif A", employmentStart: "2020-01-01" } });
   assert.equal(issued.status, 200);
   assert.equal((await issued.json()).request.status, "issued");
+  const source = await assertConvertedSource(paperConverter, "visa-attestation",
+    ["Grade fictif A", "Samira", "Benali", "01/01/2020"], converterCallsBeforeIssue);
+  assert.equal(source.metadata.templateVersion, 3);
+  const cleanVisaTemplate = await readMinistryTemplate("visa-attestation");
+  assert.equal(source.metadata.sourceSha256,
+    cleanVisaTemplate.specification.sourceSha256 || cleanVisaTemplate.specification.sha256);
+  assert.equal(source.metadata.renderedTemplateSha256, cleanVisaTemplate.specification.sha256);
   assert.equal((await mutate(`/api/document-requests/${created.id}/issue`, hr)).status, 409);
   const [issuedRows] = await database.execute("SELECT COUNT(*) AS total FROM documents WHERE reference_number = ?", [`DEM-${String(created.id).padStart(6, "0")}`]);
   assert.equal(issuedRows[0].total, 1);
@@ -571,7 +604,7 @@ test("document journey is authorized, audited, durable, and private across emplo
   assert.deepEqual((await otherList.json()).requests, []);
 
   await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-  server = await createPortalServer({ environment: "development", database, seedDemo: false, logger: () => {} });
+  server = await createPortalServer({ environment: "development", database, seedDemo: false, personnelProtection, paperConverter, logger: () => {} });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
   assert.equal((await fetch(`${baseUrl}/api/auth/session`, { headers: { Cookie: employee.cookie } })).status, 200);
@@ -592,6 +625,57 @@ test("document journey is authorized, audited, durable, and private across emplo
   assert.ok(audits.some(row => row.action_type === "READ"));
   const [downloadAudit] = await database.execute("SELECT COUNT(*) AS total FROM audit_logs WHERE entity_type = 'DOCUMENT'");
   assert.ok(downloadAudit[0].total >= 2);
+});
+
+test("Word conversion failure returns 503 and leaves issuance rows and workflow unchanged", async () => {
+  await persistCivilIdentity("EMP-00128", {
+    firstNameAr: "سميرة", familyNameAr: "بن علي", firstNameLatin: "Samira", familyNameLatin: "Benali"
+  });
+  const employeeLogin = await login("employee@example.com", "employee");
+  const hrLogin = await login("rh@example.com", "rhrh");
+  const actor = result => ({ cookie: cookieHeader(`portal_session=${cookieValue(result.response, "portal_session")}`,
+    `portal_csrf=${cookieValue(result.response, "portal_csrf")}`), csrf: result.body.csrfToken });
+  const employee = actor(employeeLogin);
+  const hr = actor(hrLogin);
+  const mutate = (path, who, body = {}) => fetch(`${baseUrl}${path}`, { method: "POST",
+    headers: { Origin: origin(), Cookie: who.cookie, "X-CSRF-Token": who.csrf, "Content-Type": "application/json" },
+    body: JSON.stringify(body) });
+  const created = await mutate("/api/document-requests", employee, { typeId: "workVisaAttestation" });
+  assert.equal(created.status, 201);
+  const id = (await created.json()).request.id;
+  assert.equal((await mutate(`/api/document-requests/${id}/take`, hr)).status, 200);
+  assert.equal((await mutate(`/api/document-requests/${id}/approve`, hr)).status, 200);
+
+  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  const failingConverter = async docx => {
+    assert.ok(Buffer.isBuffer(docx), "conversion receives the filled DOCX source");
+    const error = new Error("synthetic Word conversion failure");
+    error.code = "WORD_PDF_CONVERSION_FAILED";
+    throw error;
+  };
+  server = await createPortalServer({ environment: "development", database, seedDemo: false,
+    personnelProtection, paperConverter: failingConverter, logger: () => {} });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  const freshEmployeeLogin = await login("employee@example.com", "employee");
+  const freshHrLogin = await login("rh@example.com", "rhrh");
+  const freshHr = actor(freshHrLogin);
+  const docsBefore = Number((await database.query("SELECT COUNT(*) AS total FROM documents"))[0][0].total);
+  const issued = await mutate(`/api/document-requests/${id}/issue`, freshHr,
+    { paperData: { rank: "Grade fictif A", employmentStart: "2020-01-01" } });
+  assert.equal(issued.status, 503);
+  assert.equal(Number((await database.query("SELECT COUNT(*) AS total FROM documents"))[0][0].total), docsBefore);
+  const [[requestRow]] = await database.execute("SELECT status, issued_document_id FROM document_requests WHERE document_request_id = ?", [id]);
+  assert.equal(requestRow.status, "APPROVED");
+  assert.equal(requestRow.issued_document_id, null);
+  const [issuedActions] = await database.execute(`SELECT action FROM workflow_actions
+    WHERE entity_type = 'DOCUMENT_REQUEST' AND entity_id = ?`, [id]);
+  assert.deepEqual(issuedActions.map(row => row.action), ["SUBMITTED", "IN_REVIEW", "APPROVED"]);
+  const [generationAudits] = await database.execute(`SELECT audit_id FROM audit_logs
+    WHERE action_type = 'GENERATE_DOCUMENT' AND entity_type = 'DOCUMENT_REQUEST' AND entity_id = ?`, [id]);
+  assert.equal(generationAudits.length, 0);
+  assert.equal(freshEmployeeLogin.response.status, 200);
 });
 
 test("approval cannot attach an account to a different employee record", async () => {
@@ -618,7 +702,7 @@ test("RH rejection after taking a request requires a reason and remains auditabl
   const post = (path, who, body) => fetch(`${baseUrl}${path}`, { method: "POST",
     headers: { Origin: origin(), Cookie: who.cookie, "X-CSRF-Token": who.csrf,
       "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const created = await post("/api/document-requests", employee, { typeId: "salaryCertificate" });
+  const created = await post("/api/document-requests", employee, { typeId: "employmentDeclaration" });
   assert.equal(created.status, 201);
   const id = (await created.json()).request.id;
   assert.equal((await post(`/api/document-requests/${id}/take`, hr, {})).status, 200);
@@ -680,7 +764,7 @@ test("leave submission, RH approval, balances, history and ownership survive res
   assert.deepEqual((await (await fetch(`${baseUrl}/api/leave-requests`, { headers: { Cookie: otherCookie } })).json()).requests, []);
 
   await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-  server = await createPortalServer({ environment: "development", database, seedDemo: false, logger: () => {} });
+  server = await createPortalServer({ environment: "development", database, seedDemo: false, paperConverter, logger: () => {} });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
   assert.equal((await fetch(`${baseUrl}/api/leave-requests/${created.id}`, { headers: { Cookie: employee.cookie } })).status, 200);
@@ -1028,7 +1112,7 @@ test("another valid login cannot reset a targeted account's throttle, including 
   assert.equal((await login("admin", "admin")).response.status, 200);
   assert.equal((await login("missing@example.com", "wrong")).response.status, 401);
   await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-  server = await createPortalServer({ database, seedDemo: false, logger() {} });
+  server = await createPortalServer({ database, seedDemo: false, paperConverter, logger() {} });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
   assert.equal((await login("missing@example.com", "wrong")).response.status, 429);
@@ -1089,7 +1173,7 @@ test("saved form references, own employee profile and minimized history survive 
   await database.end();
   database = await openDatabase({ host: process.env.TEST_DB_HOST || "localhost", port: Number(process.env.TEST_DB_PORT || 3306),
     user: process.env.TEST_DB_USER, password: process.env.TEST_DB_PASSWORD, database: schemaName, timezone: "Z", connectionLimit: 5 });
-  server = await createPortalServer({ database, seedDemo: false, logger() {} });
+  server = await createPortalServer({ database, seedDemo: false, paperConverter, logger() {} });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
   assert.deepEqual((await (await get("/api/employee/profile", employeeCookie)).json()).profile, profile);

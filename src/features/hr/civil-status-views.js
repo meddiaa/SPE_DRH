@@ -8,6 +8,7 @@ import {
 } from "./career-form-components.js";
 import { civilStatusFields, civilStatusGroups } from "./civil-status-fields.js";
 import { careerRecordActions, careerRecordError, careerRecordLinks, careerRecordText } from "./career-record-components.js";
+import { careerPrintButton } from "./career-export-components.js";
 
 const copy = {
   fr: {
@@ -48,7 +49,7 @@ function form(state) {
     : "";
   const nextLabel = step === steps.length ? localized(state, "review") : localized(state, "next");
   const notice = state.presentationMode ? localized(state, "notice") : careerRecordText(state, "save");
-  return `${pageHeading(t(state.lang, "careerCivilStatus"), localized(state, "intro"))}${card(`${careerFormProgress(state, steps, step)}<p class="notice" role="note">${h(notice)}</p>${careerRecordLinks(state)}${error}${careerRecordError(state)}<form id="civil-status-form" novalidate><section class="civil-status-group" aria-labelledby="civil-status-active-group"><h2 class="section-title" id="civil-status-active-group">${h(group.title[language(state)])}</h2><div class="form-grid">${fields}</div></section><div class="button-row">${back}<button type="submit" class="button button--primary" data-action="civil-status-next">${h(nextLabel)}</button><button type="button" class="button button--secondary" data-action="civil-status-close">${h(localized(state, "close"))}</button></div></form>`, "civil-status-card")}`;
+  return `${pageHeading(t(state.lang, "careerCivilStatus"), localized(state, "intro"))}${card(`${careerFormProgress(state, steps, step)}<p class="notice" role="note">${h(notice)}</p>${careerRecordLinks(state)}${error}${careerRecordError(state)}<form id="civil-status-form" novalidate><section class="civil-status-group" aria-labelledby="civil-status-active-group"><h2 class="section-title" id="civil-status-active-group">${h(group.title[language(state)])}</h2><div class="form-grid">${fields}</div></section><div class="button-row">${back}<button type="submit" class="button button--primary" data-action="civil-status-next">${h(nextLabel)}</button><button type="button" class="button button--secondary" data-action="civil-status-close">${h(localized(state, "close"))}</button>${careerPrintButton(state)}</div></form>`, "civil-status-card")}`;
 }
 
 function review(state) {

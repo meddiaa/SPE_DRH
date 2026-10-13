@@ -12,6 +12,8 @@ import { createCareerSectionController, isCareerList } from "../features/hr/care
 import { createCareerActionConfirmation, careerFormHasUnsavedChanges } from "../features/hr/career-action-confirmation.js";
 import { restorePageLocation, rememberPageLocation } from "../app/location.js";
 import { focusFormStep } from "../ui/navigation.js";
+import { updatePaperDetail, validatePaperDetails } from "../features/documents/paper-fields.js";
+import { isValidLeaveDateRange } from "../features/leaves/employee-request-controller.js";
 
 const app = document.getElementById("app");
 const initialRole = location.hash.slice(1).split("/")[0];
@@ -48,6 +50,20 @@ function draw(focusHeading = false) {
 function go(page) {
   careerActionConfirmation?.invalidate();
   if (!rolePages[state.role].has(page) || !canPage(state, page)) return;
+  const previousPage = state.page;
+  if (previousPage !== page && (previousPage === "newRequest" || page === "newRequest")) {
+    state.step = 1;
+    state.formKind = "";
+    state.formType = "";
+    state.documentRequestDetails = {};
+    state.documentSubmitError = "";
+    state.formError = false;
+  }
+  if (previousPage !== page && (previousPage === "leaveRequest" || page === "leaveRequest")) {
+    state.employeeLeaveStep = 1;
+    state.employeeLeaveDraft = { typeId: "", startDate: "", endDate: "", reason: "", details: {} };
+    state.employeeLeaveError = "";
+  }
   careerSections.reset();
   if (careerSectionPages.has(page) || page === "careers") state.careerMenuOpen = true;
   else state.careerWorkbookContext = {};
@@ -131,6 +147,37 @@ function switchPresentationRole(role) {
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 
+function updatePaperDraft(control) {
+  const key = control.dataset?.paperDetail;
+  if (!key) return false;
+  if (state.page === "newRequest") {
+    const type = state.documentCatalog.find(item => item.id === state.formType && item.active !== false);
+    if (type?.templateKey) state.documentRequestDetails = updatePaperDetail(type.requestFields, state.documentRequestDetails || {}, key, control.value);
+  } else if (state.page === "leaveRequest") {
+    const type = state.employeeLeaveCatalog.find(item => item.id === state.employeeLeaveDraft.typeId && item.active === true);
+    if (type?.templateKey) state.employeeLeaveDraft.details = updatePaperDetail(type.requestFields, state.employeeLeaveDraft.details || {}, key, control.value);
+    state.employeeLeaveError = "";
+  }
+  return true;
+}
+
+function nextLeaveStep() {
+  if (state.role !== "employee" || state.page !== "leaveRequest" || state.employeeLeaveStep !== 1) return;
+  const draft = state.employeeLeaveDraft;
+  const type = state.employeeLeaveCatalog.find(item => item.id === draft.typeId && item.active === true);
+  if (!type) state.employeeLeaveError = "leaveTypeRequired";
+  else if (!isValidLeaveDateRange(draft.startDate, draft.endDate)) state.employeeLeaveError = "leaveDatesInvalid";
+  else if (draft.reason.length > 1000) state.employeeLeaveError = "leaveReasonTooLong";
+  else {
+    const today = new Date().toISOString().slice(0, 10);
+    state.employeeLeaveError = type.templateKey ? validatePaperDetails(type.requestFields, draft.details || {}, { today, rejectFuture: true }) : "";
+  }
+  if (state.employeeLeaveError) { draw(); return; }
+  draft.reason = draft.reason.trim();
+  state.employeeLeaveStep = 2;
+  draw(true);
+}
+
 app.addEventListener("change", event => {
   if (state.careerActionConfirmation) return;
   if (updateCareerFilter(state, event.target)) return;
@@ -145,11 +192,31 @@ app.addEventListener("change", event => {
     }
     switchPresentationRole(event.target.value);
   } else if (event.target.id === "request-category") {
+    if (event.target.value && !state.documentCatalog.some(type => type.kind === event.target.value && type.active !== false)) return;
     state.formKind = event.target.value;
     state.formType = "";
+    state.documentRequestDetails = {};
+    state.documentSubmitError = "";
+    state.formError = false;
     draw();
   } else if (event.target.id === "request-document-type") {
-    state.formType = event.target.value;
+    const type = state.documentCatalog.find(item => item.id === event.target.value && item.active !== false && item.kind === state.formKind);
+    if (event.target.value && !type) return;
+    state.formType = type?.id || "";
+    state.documentRequestDetails = {};
+    state.documentSubmitError = "";
+    state.formError = false;
+    draw();
+  } else if (event.target.id === "leave-type") {
+    const type = state.employeeLeaveCatalog.find(item => item.id === event.target.value && item.active === true);
+    if (event.target.value && !type) return;
+    state.employeeLeaveDraft.typeId = type?.id || "";
+    state.employeeLeaveDraft.details = {};
+    state.employeeLeaveError = "";
+    draw();
+  } else if (event.target.id === "leave-start-date" || event.target.id === "leave-end-date") {
+    state.employeeLeaveDraft[event.target.id === "leave-start-date" ? "startDate" : "endDate"] = event.target.value;
+    state.employeeLeaveError = "";
   } else if (event.target.id?.startsWith("civil-")) {
     civilStatus.updateField(event.target.name, event.target.value);
     refreshCareerComputedControls(state, app);
@@ -161,8 +228,12 @@ app.addEventListener("change", event => {
 
 app.addEventListener("input", event => {
   if (state.careerActionConfirmation) return;
+  if (updatePaperDraft(event.target)) return;
   if (updateCareerFilter(state, event.target)) return;
-  if (event.target.id?.startsWith("civil-")) civilStatus.updateField(event.target.name, event.target.value);
+  if (event.target.id === "leave-reason") {
+    state.employeeLeaveDraft.reason = event.target.value;
+    state.employeeLeaveError = "";
+  } else if (event.target.id?.startsWith("civil-")) civilStatus.updateField(event.target.name, event.target.value);
   else if (event.target.id?.startsWith("administrative-status-")) administrativeStatus.updateField(event.target.name, event.target.value);
   refreshCareerComputedControls(state, app);
 });
@@ -245,12 +316,24 @@ app.addEventListener("click", event => {
       state.selectedLeaveId = request.id;
       go("leaveDetail");
     }
-  } else if (action === "request-next" && state.formKind && state.formType) {
-    state.step = 2;
-    draw();
+  } else if (action === "request-next") {
+    const type = state.documentCatalog.find(item => item.id === state.formType && item.kind === state.formKind && item.active !== false);
+    if (!type) { state.formError = true; draw(); }
+    else {
+      const error = type.templateKey ? validatePaperDetails(type.requestFields, state.documentRequestDetails || {}) : "";
+      if (error) { state.documentSubmitError = error; draw(); }
+      else { state.documentSubmitError = ""; state.step = 2; draw(); }
+    }
   } else if (action === "request-back") {
-    state.step = 1;
-    draw();
+    if (state.step === 2) { state.step = 1; draw(); }
+  } else if (action === "leave-next") {
+    nextLeaveStep();
+  } else if (action === "leave-back") {
+    if (state.role === "employee" && state.page === "leaveRequest" && state.employeeLeaveStep === 2) {
+      state.employeeLeaveStep = 1;
+      state.employeeLeaveError = "";
+      draw(true);
+    }
   } else if (action === "payroll-open" && state.role === "hr") {
     state.payrollSelectedRecordId = target.dataset.recordId;
     draw();
@@ -286,6 +369,10 @@ app.addEventListener("submit", event => {
   }
   if (event.target?.id === "civil-status-form") {
     civilStatus.review(event.target);
+    return;
+  }
+  if (event.target?.id === "employee-leave-form") {
+    nextLeaveStep();
     return;
   }
   readOnlyNotice();

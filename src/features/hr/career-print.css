@@ -1,0 +1,44 @@
+@font-face {
+  font-family: "Noto Sans Arabic";
+  src: url("../../../assets/fonts/NotoSansArabic-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Noto Sans Arabic";
+  src: url("../../../assets/fonts/NotoSansArabic-Bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+}
+
+@page { size: A4; margin: 12mm 14mm; }
+* { box-sizing: border-box; }
+body { max-width: 210mm; margin: 24px auto; padding: 0 14mm; color: #18212b; font-family: Arial, "Noto Sans Arabic", sans-serif; font-size: 10.5pt; line-height: 1.45; }
+html[lang="ar"] body { font-family: "Noto Sans Arabic", Tahoma, Arial, sans-serif; }
+header { border-bottom: 2px solid #184d43; padding-bottom: 8px; margin-bottom: 10px; text-align: center; break-inside: avoid; }
+header p { margin: 3px 0; }
+.republic { font-size: 9pt; }
+.ministry { font-weight: 700; font-size: 12pt; color: #184d43; }
+h1 { font-size: 19pt; margin: 12px 0 3px; }
+.notice { font-size: 9pt; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.generated { font-size: 8.5pt; color: #475569; margin-top: 8px; }
+.identity { display: flex; flex-wrap: wrap; gap: 8px 20px; border: 1px solid #cbd5d1; padding: 8px 10px; margin-bottom: 10px; break-inside: avoid; }
+.identity-name { flex: 1 1 100%; font-size: 13pt; font-weight: 700; }
+.identity-item dt { color: #52615d; font-size: 8.5pt; }
+.identity-item dd { margin: 0; font-weight: 600; }
+.record-section { margin: 0 0 12px; break-inside: auto; }
+.record-section > h2 { color: #184d43; font-size: 14pt; margin: 0 0 9px; padding-bottom: 4px; border-bottom: 1px solid #9aaea7; }
+.group { margin: 0 0 8px; break-inside: auto; }
+.group h3 { font-size: 11pt; margin: 0 0 5px; }
+.record-section > h2, .group h3 { break-after: avoid; break-inside: avoid; }
+dl { margin: 0; }
+.field-row { display: grid; grid-template-columns: minmax(40%, 1fr) minmax(0, 1.35fr); gap: 10px; padding: 3px 5px; border-bottom: 1px solid #e2e8e5; break-inside: avoid; }
+.field-row:nth-child(even) { background: #f5f8f6; }
+.field-row dt { color: #43534d; }
+.field-row dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.empty { color: #58655f; font-style: italic; }
+@media print {
+  body { margin: 0; padding: 0; max-width: none; line-height: 1.35; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+@media screen and (max-width: 640px) { .field-row { grid-template-columns: 1fr; gap: 1px; } }

@@ -54,15 +54,23 @@ test("refreshed role URLs canonicalize safely and retain role checks", async () 
       const bytes = new Uint8Array(await font.arrayBuffer());
       assert.deepEqual(Array.from(bytes.slice(0, 4)), [0, 1, 0, 0], "Serve a TrueType font, not an error page");
     }
-    for (const file of ["career-form-components", "career-form-controller", "career-action-confirmation", "career-field-validation", "career-calculations", "career-registry-filters", "career-section-controller", "career-register-fields", "career-register-views", "career-workbook-data", "career-workbook-logic", "administrative-status-fields", "administrative-status-views", "administrative-status-controller"]) {
+    for (const file of ["career-export-components", "career-export-controller", "career-form-components", "career-form-controller", "career-action-confirmation", "career-field-validation", "career-calculations", "career-registry-filters", "career-section-controller", "career-register-fields", "career-register-views", "career-workbook-data", "career-workbook-logic", "administrative-status-fields", "administrative-status-views", "administrative-status-controller"]) {
       const result = await fetch(`${base}/src/features/hr/${file}.js`);
       assert.equal(result.status, 200);
+      assert.match(result.headers.get("content-type"), /javascript/u);
+    }
+    const printStyles = await fetch(`${base}/src/features/hr/career-print.css`);
+    assert.equal(printStyles.status, 200);
+    assert.match(printStyles.headers.get("content-type"), /text\/css/u);
+    for (const module of ["src/shared/ministry-papers.js", "src/demo/ministry-catalog.js", "src/features/documents/paper-fields.js", "src/features/documents/manual-signature.js", "src/features/notifications/controller.js", "src/features/notifications/views.js"]) {
+      const result = await fetch(`${base}/${module}`);
+      assert.equal(result.status, 200, "Ministry paper modules must load in the browser");
       assert.match(result.headers.get("content-type"), /javascript/u);
     }
     for (const module of ["src/app/location.js", "src/shared/algeria-geography.js", "src/shared/algeria-geography-data.js", "src/shared/career-dates.js", "src/features/hr/civil-status-rules.js", "src/features/hr/career-select-options.js", "src/features/hr/career-filter-views.js", "src/features/hr/career-reference-fields.js", "src/features/admin/career-reference-management.js", "src/features/admin/career-reference.css"]) {
       assert.equal((await fetch(`${base}/${module}`)).status, 200, "New shared form modules must be available");
     }
-    for (const path of ["/.env", "/docs/careers-civil-status.md", "/assets/personnel.xlsm", "/database/reference/geography/communes-source.json", "/scripts/build-geography.mjs"]) {
+    for (const path of ["/.env", "/docs/careers-civil-status.md", "/docs/ministry-template-inventory.md", "/docs/ministry-template-fields.json", "/server/templates/ministry/visa-attestation.docx", "/server/templates/ministry/fields.json", "/server/lib/word-to-pdf.ps1", "/assets/personnel.xlsm", "/assets/Attestation_fr_visa.docx", "/server/db/leave-papers.mjs", "/server/lib/ministry-paper.mjs", "/database/reference/geography/communes-source.json", "/scripts/build-geography.mjs"]) {
       assert.equal((await fetch(`${base}${path}`)).status, 404);
     }
   } finally {

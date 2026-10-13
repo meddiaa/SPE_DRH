@@ -201,7 +201,7 @@ click("language", { lang: "fr" });
 
 await signOut();
 assert.deepEqual(state.employeeLeaveRequests, []);
-assert.deepEqual(state.employeeLeaveDraft, { typeId: "", startDate: "", endDate: "", reason: "" });
+assert.deepEqual(state.employeeLeaveDraft, { typeId: "", startDate: "", endDate: "", reason: "", details: {} });
 deferLeaveCatalog = true;
 await signIn("employee");
 click("navigate", { page: "leaveRequest" });
@@ -210,7 +210,7 @@ assert.equal(pendingLeaveCatalogResponses.length, 1);
 input({ id: "leave-reason", value: "temporary draft" });
 await signOut();
 assert.deepEqual(state.employeeLeaveRequests, []);
-assert.deepEqual(state.employeeLeaveDraft, { typeId: "", startDate: "", endDate: "", reason: "" });
+assert.deepEqual(state.employeeLeaveDraft, { typeId: "", startDate: "", endDate: "", reason: "", details: {} });
 assert.deepEqual(state.employeeLeaveCatalog, []);
 await signIn("employee");
 click("navigate", { page: "leaveRequest" });

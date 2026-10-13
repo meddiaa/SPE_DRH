@@ -9,6 +9,7 @@ import { careers } from "./features/hr/career-views.js";
 import { careerRegister } from "./features/hr/career-register-views.js";
 import { careerReferenceDialog, careerReferencesPage } from "./features/admin/career-reference-management.js";
 import { careerActionConfirmationView } from "./features/hr/career-action-confirmation.js";
+import { careerExportConfirmation } from "./features/hr/career-export-components.js";
 import { careerSectionPages } from "./features/hr/civil-status-controller.js";
 import { civilStatus } from "./features/hr/civil-status-views.js";
 import { administrativeStatus } from "./features/hr/administrative-status-views.js";
@@ -21,6 +22,8 @@ import { login, registrationForm, registrationSubmitted } from "./features/auth/
 import { usersPage } from "./features/access/views.js";
 import { canPage } from "./app/access.js";
 import { navigation } from "./ui/navigation.js";
+import { notificationControl, notificationsPanel } from "./features/notifications/views.js";
+import { manualSignatureDialog } from "./features/documents/manual-signature.js";
 
 function content(s) {
   if (s.loading) return `<div class="login-layout">${card(`<p role="status">${t(s.lang, "checkingSession")}</p>`, "login-card")}</div>`;
@@ -79,14 +82,17 @@ export function render(s) {
     <header>
       <div class="identity-band">
         <div class="brand"><img class="brand__flag" src="assets/flagpng.png" alt="${t(s.lang, "flagAlt")}"><div class="brand__copy"><div class="brand__kicker">${t(s.lang, "republic")}</div><div class="brand__title">${t(s.lang, "ministry")}</div><span class="brand__portal">${t(s.lang, "portal")}</span></div><img class="brand__logo" src="assets/img-20260423-wa0000_69ea021f576a0.jpg" alt="${t(s.lang, "ministryLogoAlt")}" width="815" height="768" decoding="async"></div>
-        <div class="header-controls">${s.presentationMode ? `<div class="presentation-role"><label for="presentation-role">${t(s.lang, "presentationRole")}</label><select id="presentation-role">${["employee", "hr", "admin"].map(role => `<option value="${role}" ${s.role === role ? "selected" : ""}>${t(s.lang, role)}</option>`).join("")}</select></div>` : ""}<div class="control-group" aria-label="${t(s.lang, "language")}">${languages.map(k => `<button type="button" class="language-button" data-action="language" data-lang="${k}" aria-pressed="${s.lang === k}">${k.toUpperCase()}</button>`).join("")}</div>${s.presentationMode ? "" : s.signedIn ? `${s.role === "employee" && canPage(s, "profile") ? `<button type="button" class="text-button account-profile" data-action="navigate" data-page="profile" ${s.page === "profile" ? 'aria-current="page"' : ""}>${t(s.lang, "profile")}</button>` : ""}<button type="button" class="text-button" data-action="sign-out">${t(s.lang, "signOut")}</button>` : !s.loading ? `<button type="button" class="text-button" data-action="help">${t(s.lang, "help")}</button>` : ""}</div>
+        <div class="header-controls">${notificationControl(s)}${s.presentationMode ? `<div class="presentation-role"><label for="presentation-role">${t(s.lang, "presentationRole")}</label><select id="presentation-role">${["employee", "hr", "admin"].map(role => `<option value="${role}" ${s.role === role ? "selected" : ""}>${t(s.lang, role)}</option>`).join("")}</select></div>` : ""}<div class="control-group" aria-label="${t(s.lang, "language")}">${languages.map(k => `<button type="button" class="language-button" data-action="language" data-lang="${k}" aria-pressed="${s.lang === k}">${k.toUpperCase()}</button>`).join("")}</div>${s.presentationMode ? "" : s.signedIn ? `${s.role === "employee" && canPage(s, "profile") ? `<button type="button" class="text-button account-profile" data-action="navigate" data-page="profile" ${s.page === "profile" ? 'aria-current="page"' : ""}>${t(s.lang, "profile")}</button>` : ""}<button type="button" class="text-button" data-action="sign-out">${t(s.lang, "signOut")}</button>` : !s.loading ? `<button type="button" class="text-button" data-action="help">${t(s.lang, "help")}</button>` : ""}</div>
       </div>
+      ${notificationsPanel(s)}
     </header>
     ${s.presentationMode ? `<div class="presentation-banner" role="note">${t(s.lang, "presentationNotice")}</div>` : ""}
     <div class="${s.signedIn ? "workspace-layout" : "guest-layout"}">${navigation(s)}<main class="main-shell ${s.loading || (!s.signedIn && ["login", "register", "registrationSubmitted"].includes(s.page)) ? "main-shell--login" : ""}" id="main" tabindex="-1">${s.signedIn ? `<div class="workspace-content">${pageContent}</div>${footer}` : pageContent}</main></div>
     ${s.signedIn ? "" : footer}
     ${careerReferenceDialog(s)}
     ${careerActionConfirmationView(s)}
+    ${careerExportConfirmation(s)}
+    ${manualSignatureDialog(s)}
     ${s.toast ? `<div class="toast" role="status">${t(s.lang, s.toast)}</div>` : ""}
   </div>`;
 }

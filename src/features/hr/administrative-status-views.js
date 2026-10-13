@@ -4,6 +4,7 @@ import { card, h, pageHeading } from "../../ui/components.js";
 import { careerFormField, careerFormProgress, careerReviewGroups } from "./career-form-components.js";
 import { administrativeStatusForms } from "./administrative-status-fields.js";
 import { careerCivilEmployeeChoices, careerRecordActions, careerRecordError, careerRecordLinks, careerRecordText } from "./career-record-components.js";
+import { careerPrintButton } from "./career-export-components.js";
 
 const copy = {
   fr: {
@@ -72,7 +73,7 @@ function formView(state, form, key) {
   const nextLabel = step === steps.length ? text(state, "review") : text(state, "next");
   const groupId = `administrative-status-group-${h(group.id)}`;
   const notice = state.presentationMode ? text(state, "notice") : careerRecordText(state, "save");
-  return `${pageHeading(title, intro)}${card(`${careerFormProgress(state, steps, step)}<p class="notice" role="note">${h(notice)}</p>${careerRecordLinks(state)}${error}${careerRecordError(state)}<form id="administrative-status-form" novalidate><section class="civil-status-group" aria-labelledby="${groupId}"><h2 class="section-title" id="${groupId}">${h(group.title[lang])}</h2><div class="form-grid">${renderedFields}</div></section><div class="button-row">${back}<button type="submit" class="button button--primary" data-action="administrative-status-next">${h(nextLabel)}</button><button type="button" class="button button--secondary" data-action="administrative-status-close">${h(text(state, "close"))}</button></div></form>`, "civil-status-card")}`;
+  return `${pageHeading(title, intro)}${card(`${careerFormProgress(state, steps, step)}<p class="notice" role="note">${h(notice)}</p>${careerRecordLinks(state)}${error}${careerRecordError(state)}<form id="administrative-status-form" novalidate><section class="civil-status-group" aria-labelledby="${groupId}"><h2 class="section-title" id="${groupId}">${h(group.title[lang])}</h2><div class="form-grid">${renderedFields}</div></section><div class="button-row">${back}<button type="submit" class="button button--primary" data-action="administrative-status-next">${h(nextLabel)}</button><button type="button" class="button button--secondary" data-action="administrative-status-close">${h(text(state, "close"))}</button>${careerPrintButton(state)}</div></form>`, "civil-status-card")}`;
 }
 
 function reviewView(state, form, key) {

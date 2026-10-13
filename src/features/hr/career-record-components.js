@@ -1,5 +1,6 @@
 import { dialogCloseButton, h } from "../../ui/components.js";
 import { t } from "../../shared/i18n.js";
+import { careerExportErrorView } from "./career-export-components.js";
 
 const copy = {
   fr: { save: "Enregistrer dans le dossier", saving: "Enregistrement…", confirm: "Confirmer l’enregistrement", cancel: "Annuler", explanation: "Vous allez enregistrer", civil: "l’état civil", initial: "la situation initiale", current: "la situation actuelle", inRecord: "dans le dossier de carrière de", newEmployee: "le nouvel agent", reason: "Motif de la modification", reasonRequired: "Indiquez le motif de la modification.", refresh: "La version a changé. Actualisez le dossier avant de réessayer.", invalid: "Certains champs doivent être vérifiés.", unavailable: "Le dossier n’a pas pu être enregistré.", choose: "Choisir un agent avec un état civil enregistré", code: "Code interne", open: "Choisir", noEmployees: "Aucun dossier d’état civil disponible.", saved: "Le dossier a été enregistré.", search: "Rechercher", previous: "Précédent", next: "Suivant" },
@@ -56,5 +57,5 @@ export function careerRecordLinks(state) {
     return `<button type="button" class="career-record-link" data-action="career-record-link" data-page="${h(page)}" data-employee-id="${h(state.careerSelectedEmployeeId)}"${active ? ' aria-current="page"' : ""}${active || state.careerRecordBusy ? " disabled" : ""}><span class="career-record-link__title">${h(t(language(state), page))}</span><span class="career-record-link__meta"><span class="career-record-link__status career-record-link__status--${saved ? "saved" : "empty"}">${h(status)}</span>${active ? `<span class="career-record-link__current">${h(labels.current)}</span>` : ""}</span></button>`;
   }).join("");
   const title = state.lang === "ar" ? "السجلات المرتبطة" : state.lang === "en" ? "Linked records" : "Enregistrements liés";
-  return `<section class="civil-status-group career-record-panel" aria-labelledby="career-record-links-title"><h2 class="section-title" id="career-record-links-title">${h(title)}</h2><nav class="career-record-links" aria-label="${h(title)}">${links}</nav></section>`;
+  return `<section class="civil-status-group career-record-panel" aria-labelledby="career-record-links-title"><h2 class="section-title" id="career-record-links-title">${h(title)}</h2><nav class="career-record-links" aria-label="${h(title)}">${links}</nav>${careerExportErrorView(state)}</section>`;
 }

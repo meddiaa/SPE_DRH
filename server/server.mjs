@@ -9,9 +9,12 @@ import { createCatalogFeature } from "./features/catalog.mjs";
 import { createLeaveFeature } from "./features/leaves.mjs";
 import { createDocumentFeature } from "./features/documents.mjs";
 import { createLeaveRequestFeature } from "./features/leave-requests.mjs";
+import { createNotificationFeature } from "./features/notifications.mjs";
+import { createManualSignatureFeature } from "./features/manual-signature.mjs";
 import { createPersonnelFeature } from "./features/personnel.mjs";
 import { createCareerFeature } from "./features/careers.mjs";
 import { createCareerRecordsFeature } from "./features/career-records.mjs";
+import { createCareerExportsFeature } from "./features/career-exports.mjs";
 import { createCareerReferencesFeature } from "./features/career-references.mjs";
 import { createFormReferencesFeature } from "./features/form-references.mjs";
 import { createPayrollFeature } from "./features/payroll.mjs";
@@ -33,7 +36,8 @@ export async function createPortalServer({
   logger = value => console.info(value),
   database = null,
   seedDemo = process.env.DB_SEED_DEMO === "1",
-  personnelProtection = undefined
+  personnelProtection = undefined,
+  paperConverter = undefined
 } = {}) {
   if (environment !== "development") {
     throw new Error("Demo accounts cannot be enabled in production; configure a real authentication provider first");
@@ -56,8 +60,6 @@ export async function createPortalServer({
   const registration = createRegistrationFeature(auth, access, db);
   const catalog = createCatalogFeature(auth, db);
   const leaves = createLeaveFeature(auth, db);
-  const documents = createDocumentFeature(auth, db);
-  const leaveRequests = createLeaveRequestFeature(auth, db);
   const personnel = createPersonnelFeature(auth, db);
   const careers = createCareerFeature(auth, db);
   // An unavailable key disables only the protected dossier API. Never fall back
@@ -67,7 +69,12 @@ export async function createPortalServer({
     try { protection = createPersonnelProtection(); }
     catch { protection = null; }
   }
+  const documents = createDocumentFeature(auth, db, protection, paperConverter);
+  const leaveRequests = createLeaveRequestFeature(auth, db, protection, paperConverter);
+  const notifications = createNotificationFeature(auth, db);
+  const manualSignature = createManualSignatureFeature(auth, db);
   const careerRecords = createCareerRecordsFeature(auth, db, protection);
+  const careerExports = createCareerExportsFeature(auth, db, protection);
   const careerReferences = createCareerReferencesFeature(auth, db);
   const formReferences = createFormReferencesFeature(auth, db);
   const payroll = createPayrollFeature(auth, db);
@@ -95,8 +102,11 @@ export async function createPortalServer({
     if (await registration.handle(request, response, url.pathname)) return;
     if (await catalog.handle(request, response, url.pathname)) return;
     if (await leaves.handle(request, response, url.pathname)) return;
+    if (await notifications.handle(request, response, url.pathname)) return;
+    if (await manualSignature.handle(request, response, url.pathname)) return;
     if (await documents.handle(request, response, url.pathname)) return;
     if (await leaveRequests.handle(request, response, url.pathname)) return;
+    if (await careerExports.handle(request, response, url.pathname)) return;
     if (await careerRecords.handle(request, response, url.pathname)) return;
     if (await careerReferences.handle(request, response, url.pathname)) return;
     if (await formReferences.handle(request, response, url.pathname)) return;

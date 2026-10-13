@@ -283,6 +283,9 @@ button.stat-card:hover { border-color: #aeb9c2; transform: translateY(-1px); }
 .button--danger:hover { background: var(--danger-dark); border-color: var(--danger-dark); }
 .button--success { color: #fff; background: var(--green); border-color: var(--green); }
 .button--success:hover { background: #1d7038; }
+.button--print { color: #fff; background: #6f42a6; border-color: #6f42a6; }
+.button--print:not(:disabled):hover { background: #593387; border-color: #593387; }
+.button--print:disabled { color: #513079; background: #f0eaf7; border-color: #b9a4d3; }
 .button[data-action*="cancel"], .button[data-action*="close"], .button[data-action*="delete"], .button[data-action*="reject"],
 .dialog-close { color: #fff; background: var(--danger); border-color: var(--danger); }
 .button[data-action*="cancel"]:not(:disabled):hover, .button[data-action*="close"]:not(:disabled):hover,
@@ -621,3 +624,15 @@ html[lang="ar"] .brand__kicker { letter-spacing: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+/* Employee paper notices follow the header's reading direction. */
+.notification-control { display: inline-flex; align-items: center; gap: .45rem; }
+.notification-count { min-width: 1.5rem; padding: .15rem .35rem; border-radius: 1rem; background: #174f79; color: #fff; font-size: .8rem; text-align: center; }
+.notifications-panel { margin: 0 auto 1rem; padding: 1rem; width: min(760px, calc(100% - 2rem)); border: 1px solid #adc3d2; border-radius: 8px; background: #fff; box-shadow: 0 4px 14px #174f791a; }
+.notifications-panel__heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.notifications-panel__heading h2 { margin: 0; font-size: 1.2rem; color: #174f79; }
+.notification-list { list-style: none; padding: 0; margin: .75rem 0; max-height: 350px; overflow-y: auto; }
+.notification-item { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem 0; border-bottom: 1px solid #e2e7eb; }
+.notification-item__copy { display: grid; gap: .3rem; }
+.notification-item time { color: #536a79; font-size: .85rem; }
+.notifications-guidance { padding: .75rem; background: #edf5fa; color: #174f79; border-inline-start: 3px solid #174f79; line-height: 1.7; margin-bottom: 0; }
+@media (max-width: 480px) { .notification-item { align-items: start; flex-direction: column; } }

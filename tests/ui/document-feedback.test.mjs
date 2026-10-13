@@ -43,6 +43,65 @@ test("submission failure keeps the selected document and review step available",
   assert.equal(state.documentSubmitBusy, false);
 });
 
+test("template requests include only the entered employee details", async t => {
+  const state = employeeState();
+  state.documentRequestDetails = { employer: "Direction des archives" };
+  state.documentCatalog = [{ id: "workCertificate", kind: "attestation", active: true, templateKey: "work-certificate",
+    requestFields: [{ key: "employer", labelKey: "employerLabel", type: "text", required: true, maxLength: 80 }] }];
+  let submitted;
+  t.mock.method(globalThis, "fetch", async (_path, options) => {
+    submitted = JSON.parse(options.body);
+    return response(201, { request: { id: 42, employee: "self" } });
+  });
+  await createDocumentController({ state, draw() {}, flash() {} }).submitRequest("workCertificate");
+  assert.deepEqual(submitted, { typeId: "workCertificate", details: { employer: "Direction des archives" } });
+});
+
+test("template request validation rejects missing required values", () => {
+  const state = employeeState();
+  state.documentCatalog = [{ id: "workCertificate", active: true, templateKey: "work-certificate",
+    requestFields: [{ key: "employer", labelKey: "employerLabel", type: "text", required: true }] }];
+  const controller = createDocumentController({ state, draw() {}, flash() {} });
+  assert.equal(controller.validateRequestDetails("workCertificate"), false);
+  assert.equal(state.documentSubmitError, "paperFieldRequired");
+});
+
+test("RH document issuance sends validated paper values for template-backed requests", async t => {
+  const state = employeeState();
+  state.role = "hr";
+  state.page = "detail";
+  state.selectedId = 42;
+  state.user = { permissions: ["documents.issue"] };
+  state.requests = [{ id: 42, status: "approved", templateKey: "work-certificate",
+    paperDataLoaded: true, issueFields: [{ key: "rank", labelKey: "paperRank", type: "text", required: true, maxLength: 120 }] }];
+  state.paperIssueDraft = { rank: "Attaché" };
+  let submitted;
+  t.mock.method(globalThis, "fetch", async (_path, options) => {
+    submitted = JSON.parse(options.body);
+    return response(200, { request: { ...state.requests[0], status: "issued" } });
+  });
+  await createDocumentController({ state, draw() {}, flash() {} }).transition("issued");
+  assert.deepEqual(submitted, { paperData: { rank: "Attaché" } });
+  assert.deepEqual(state.paperIssueDraft, {});
+});
+
+test("a review-required document cannot issue until RH confirms review", async t => {
+  const state = employeeState();
+  state.role = "hr";
+  state.page = "detail";
+  state.selectedId = 42;
+  state.user = { permissions: ["documents.issue"] };
+  state.requests = [{ id: 42, status: "approved", templateKey: "maternity-leave", templateReviewRequired: true,
+    paperDataLoaded: true, issueFields: [{ key: "doctorName", labelKey: "paperDoctorName", type: "text", required: true, maxLength: 120 }] }];
+  state.paperIssueDraft = { doctorName: "Doctor" };
+  state.paperReviewConfirmed = false;
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => { calls++; return response(200, {}); });
+  await createDocumentController({ state, draw() {}, flash() {} }).transition("issued");
+  assert.equal(calls, 0);
+  assert.equal(state.documentSubmitError, "paperReviewConfirmationRequired");
+});
+
 test("unavailable document lists expose an error instead of an empty successful result", async t => {
   const state = employeeState();
   t.mock.method(globalThis, "fetch", async () => response(503, { error: "unavailable" }));
@@ -99,4 +158,79 @@ test("a saved submission refreshes tracking after leaving the wizard without cha
   assert.equal(state.page, "myRequests");
   assert.ok(renders.length > before);
   assert.equal(renders.at(-1).focus, undefined);
+});
+
+test("document detail refresh is tied to the selected request and detail page", async t => {
+  const state = employeeState();
+  state.page = "detail";
+  state.selectedId = 42;
+  state.user.permissions.push("requests.view_own");
+  let finish;
+  t.mock.method(globalThis, "fetch", () => new Promise(resolve => { finish = resolve; }));
+  const controller = createDocumentController({ state, draw() {}, flash() {} });
+  const pending = controller.refreshSelected();
+  assert.equal(state.documentDetailLoading, true);
+  state.selectedId = 43;
+  state.requests = [{ id: 43, status: "submitted" }];
+  finish(response(200, { request: { id: 42, paperData: { rank: "Agent" } } }));
+  await pending;
+  assert.equal(state.documentDetailLoading, true);
+  assert.deepEqual(state.requests, [{ id: 43, status: "submitted" }]);
+});
+
+test("document issuance remains locked until detail dossier fields have loaded", async t => {
+  const state = employeeState();
+  state.role = "hr";
+  state.page = "detail";
+  state.selectedId = 42;
+  state.user = { permissions: ["documents.issue"] };
+  state.requests = [{ id: 42, status: "approved", templateKey: "work-certificate", issueFields: [] }];
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => { calls++; return response(200, {}); });
+  await createDocumentController({ state, draw() {}, flash() {} }).transition("issued");
+  assert.equal(calls, 0);
+  assert.equal(state.documentSubmitError, "documentRequestsUnavailable");
+});
+
+test("a completed document transition updates its request without closing another selection's dialog", async t => {
+  const state = employeeState();
+  state.role = "hr";
+  state.page = "detail";
+  state.selectedId = 42;
+  state.confirmAction = "issue";
+  state.paperIssueDraft = { rank: "Attaché" };
+  state.user = { permissions: ["documents.issue"] };
+  state.requests = [{ id: 42, status: "approved", templateKey: "work-certificate", paperDataLoaded: true,
+    issueFields: [{ key: "rank", labelKey: "paperRank", type: "text", required: true, maxLength: 40 }] }];
+  let finish;
+  t.mock.method(globalThis, "fetch", () => new Promise(resolve => { finish = resolve; }));
+  const pending = createDocumentController({ state, draw() {}, flash() {} }).transition("issued");
+  assert.equal(state.documentSubmitBusy, true);
+  state.selectedId = 43;
+  state.confirmAction = "reject";
+  finish(response(200, { request: { id: 42, status: "issued" } }));
+  await pending;
+  assert.equal(state.requests[0].status, "issued");
+  assert.equal(state.selectedId, 43);
+  assert.equal(state.confirmAction, "reject");
+  assert.equal(state.paperIssueDraft.rank, "Attaché");
+  assert.equal(state.documentSubmitBusy, false);
+});
+
+test("document PDF download stops if the session changes while the body is being read", async t => {
+  const state = employeeState();
+  state.role = "employee";
+  state.user.permissions.push("documents.view_own");
+  state.requests = [{ id: 42, employee: "self", status: "issued" }];
+  let finishBlob;
+  let urlCalls = 0;
+  t.mock.method(globalThis, "fetch", async () => ({ ok: true, headers: { get: () => "application/pdf" },
+    blob: () => new Promise(resolve => { finishBlob = resolve; }) }));
+  t.mock.method(URL, "createObjectURL", () => { urlCalls++; return "blob:demo"; });
+  const pending = createDocumentController({ state, draw() {}, flash() {} }).downloadDemo(42);
+  await Promise.resolve();
+  state.authEpoch++;
+  finishBlob(new Blob(["pdf"]));
+  await pending;
+  assert.equal(urlCalls, 0);
 });

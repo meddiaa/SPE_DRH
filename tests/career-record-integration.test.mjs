@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import mysql from "mysql2/promise";
 import { createPortalServer } from "../server/server.mjs";
 import { openDatabase } from "../server/db/mysql.mjs";
@@ -324,4 +324,58 @@ test("birth hierarchy and single children are enforced before writes and persist
   assert.ok(!JSON.stringify(revisions).includes(payload.nin));
   const [audit] = await pool.execute("SELECT COUNT(*) AS count FROM audit_logs WHERE entity_id = ? AND entity_type = 'CAREER_RECORD' AND action_type IN ('CREATE', 'UPDATE')", [id]);
   assert.equal(audit[0].count, 2);
+});
+
+test("career outputs require RH and CSRF, preserve saved data and commit auditable checksums before delivery", async () => {
+  const created = await request(`${apiRoot}/civil`, { data: { data: civilData(901), expectedVersion: 0 } });
+  assert.equal(created.status, 201);
+  const id = created.body.employee.id;
+  const code = created.body.employee.internalCode;
+  const excelPath = "/api/hr/career-records/export";
+  const printPath = `/api/hr/employees/${id}/career-records/print`;
+  const post = (path, data, session = hr, token = session?.csrfToken) => fetch(`${baseUrl}${path}`, {
+    method: "POST", headers: { Origin: baseUrl, "Content-Type": "application/json", "X-CSRF-Token": token || "",
+      ...(session ? { Cookie: session.cookie } : {}) }, body: JSON.stringify(data) });
+  const filters = { section: "civil", lang: "ar", internalCode: code };
+  for (const [path, data] of [[excelPath, filters], [printPath, { lang: "ar" }]]) {
+    for (const [session, expected] of [[null, 401], [employee, 403], [admin, 403]]) assert.equal((await post(path, data, session)).status, expected);
+    assert.equal((await post(path, data, hr, "incorrect")).status, 403);
+  }
+  const file = await post(excelPath, filters);
+  assert.equal(file.status, 200);
+  assert.match(file.headers.get("content-type"), /spreadsheetml/u);
+  const bytes = Buffer.from(await file.arrayBuffer());
+  assert.equal(bytes.readUInt32LE(), 0x04034b50);
+  const printed = await post(printPath, { lang: "ar" });
+  assert.equal(printed.status, 200);
+  const html = await printed.text();
+  assert.ok(html.includes(civilData(901).nin)); assert.ok(html.includes(code));
+  assert.match(html, /dir="rtl"/u); assert.doesNotMatch(html, /<script|encrypted_payload/u);
+  const [audits] = await pool.execute("SELECT entity_type, new_values FROM audit_logs WHERE entity_type IN ('CAREER_REGISTER_EXPORT', 'CAREER_DOSSIER_PRINT') ORDER BY audit_id");
+  assert.equal(audits.length, 2);
+  const auditData = value => typeof value === "string" ? JSON.parse(value) : value;
+  assert.equal(auditData(audits[0].new_values).sha256, createHash("sha256").update(bytes).digest("hex"));
+  assert.equal(auditData(audits[1].new_values).sha256, createHash("sha256").update(html).digest("hex"));
+  assert.ok(!JSON.stringify(audits).includes(civilData(901).nin));
+  for (const section of ["initial", "current"]) {
+    const saved = await request(`/api/hr/employees/${id}/career-records/${section}`, {
+      data: { data: administrativeData(section), expectedVersion: 0, expectedCivilVersion: 1 } });
+    assert.equal(saved.status, 201);
+    const exported = await post(excelPath, { ...filters, section, lang: "fr" });
+    assert.equal(exported.status, 200, `The ${section} register exports its saved columns and option labels`);
+    assert.equal(Buffer.from(await exported.arrayBuffer()).readUInt32LE(), 0x04034b50);
+  }
+  const [latestAudit] = await pool.query("SELECT new_values FROM audit_logs WHERE entity_type = 'CAREER_REGISTER_EXPORT' ORDER BY audit_id DESC LIMIT 1");
+  const exportedRecord = auditData(latestAudit[0].new_values).records[0];
+  assert.equal(exportedRecord.employeeId, id);
+  assert.equal(exportedRecord.civilVersion, 1);
+  assert.ok(exportedRecord.referenceVersionId > 0 && exportedRecord.formReferenceVersionId > 0);
+  await pool.query(`CREATE TRIGGER block_career_output_audit BEFORE INSERT ON audit_logs FOR EACH ROW
+    BEGIN IF NEW.entity_type IN ('CAREER_REGISTER_EXPORT', 'CAREER_DOSSIER_PRINT') THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Output audit unavailable'; END IF; END`);
+  try {
+    for (const [path, data] of [[excelPath, filters], [printPath, { lang: "ar" }]]) {
+      const failed = await post(path, data); assert.equal(failed.status, 500);
+      assert.deepEqual(await failed.json(), { error: "Output unavailable" });
+    }
+  } finally { await pool.query("DROP TRIGGER block_career_output_audit"); }
 });

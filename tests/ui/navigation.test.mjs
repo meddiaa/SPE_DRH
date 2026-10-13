@@ -238,6 +238,18 @@ test("employee document and download cards preserve ownership, escaping and acti
   }
 });
 
+test("issued leave papers appear in employee documents with the leave download action", () => {
+  const state = pageState("employee", { employeeLeaveRequests: [{ id: 11, reference: "CONGE-000011", status: "approved",
+    documentAvailable: true, issuedAt: "2026-10-08T09:00:00.000Z", typeNames: { fr: "Congé annuel", en: "Annual leave", ar: "إجازة سنوية" } }],
+    user: { permissions: ["documents.view_own"] } });
+  const html = myDocuments(state);
+  assert.match(html, /Congé annuel/u);
+  assert.match(html, /data-action="download-leave-paper" data-id="11"/u);
+  assert.match(html, /status--issued/u);
+  const sidebar = navigation(state);
+  assert.match(sidebar, /data-page="myDocuments"[\s\S]*?class="nav-link__badge"[^>]*>1<\/span>/u);
+});
+
 test("leave cards retain date and duration information and status/search filters", () => {
   const state = pageState("employee", { employeeLeaveRequests: leaveRequests, leaveRequestStatus: "submitted", leaveRequestSearch: "annuel" });
   const html = leaveList(state);

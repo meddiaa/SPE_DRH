@@ -1,0 +1,2169 @@
+{
+  "version": 3,
+  "sourceFolder": "Desktop/etat de sortie drh 07.10.2026/Feddous",
+  "inspection": "Read-only ZIP/XML inspection of blank source templates. Paragraph indices independently verified in raw WordprocessingML open-tag order, including nested w:p elements. No macro, field, external relationship, or document code was executed.",
+  "offsetSemantics": "Offsets are UTF-16 code units into paragraph text formed by concatenating decoded w:t nodes in XML order; tabs and breaks are excluded. Paragraph numbering counts all w:p elements under document.xml body, including nested table paragraphs.",
+  "globalNotes": [
+    "The 2018 reference year and authority-code suffixes are fixed original text. Only the serial whitespace is mapped to reference.",
+    "Static gender alternatives such as السيد(ة), المعني(ة), and French role alternatives are source prose, not gender selectors; preserve them.",
+    "A replacement must change only the mapped source range and retain XML run properties, layout, tabs, breaks, and all other ZIP entries.",
+    "No sample personal identity or NIN/NSS field is included. Source package has no embedded signature images.",
+    "For the French visa template, the user confirmed that the first name blank is the family name (surname) and the second is the given name; map them in that order."
+  ],
+  "templates": {
+    "visa-attestation": {
+      "file": "visa-attestation.docx",
+      "sourceFilename": "Attestation_fr_visa.docx",
+      "sha256": "3362415551fbcf75b966b17c302ff356a30ca1b8e14c5830e5a4762bad052140",
+      "title": "French work visa attestation",
+      "category": "employment",
+      "usable": true,
+      "parts": {
+        "word/document.xml": [
+          {
+            "paragraph": 2,
+            "start": 8,
+            "end": 17,
+            "expected": "         ",
+            "key": "reference",
+            "runIndices": [
+              1
+            ],
+            "fixedPrefix": "N° 2018-",
+            "fixedSuffix": "DGA/DRH/SGP",
+            "paragraphText": "N° 2018-         DGA/DRH/SGP                                                    Alger le : "
+          },
+          {
+            "paragraph": 2,
+            "start": 90,
+            "end": 91,
+            "expected": " ",
+            "key": "issuedAt",
+            "runIndices": [
+              10
+            ],
+            "fixedPrefix": "Alger le : ",
+            "paragraphText": "N° 2018-         DGA/DRH/SGP                                                    Alger le : "
+          },
+          {
+            "paragraph": 15,
+            "start": 142,
+            "end": 176,
+            "expected": "..................................",
+            "key": "employeeFamilyName",
+            "runIndices": [
+              17
+            ],
+            "note": "User confirmed source order: family name (surname), then given name.",
+            "paragraphText": "Je soussignée, la Sous Directrice de Gestion du Personnel  ou Directeur (trice) des Ressources Humaine du Ministère de l’Energie, atteste que .................................. …………………, grade …………………….  est recruté(e) au sein de notre Département Ministériel depuis le …………………… à ce jour"
+          },
+          {
+            "paragraph": 15,
+            "start": 177,
+            "end": 184,
+            "expected": "…………………",
+            "key": "employeeGivenName",
+            "runIndices": [
+              19,
+              20,
+              21
+            ],
+            "note": "User confirmed source order: family name (surname), then given name.",
+            "paragraphText": "Je soussignée, la Sous Directrice de Gestion du Personnel  ou Directeur (trice) des Ressources Humaine du Ministère de l’Energie, atteste que .................................. …………………, grade …………………….  est recruté(e) au sein de notre Département Ministériel depuis le …………………… à ce jour"
+          },
+          {
+            "paragraph": 15,
+            "start": 192,
+            "end": 201,
+            "expected": "…………………….",
+            "key": "grade",
+            "runIndices": [
+              25,
+              26,
+              27,
+              28
+            ],
+            "paragraphText": "Je soussignée, la Sous Directrice de Gestion du Personnel  ou Directeur (trice) des Ressources Humaine du Ministère de l’Energie, atteste que .................................. …………………, grade …………………….  est recruté(e) au sein de notre Département Ministériel depuis le …………………… à ce jour"
+          },
+          {
+            "paragraph": 15,
+            "start": 269,
+            "end": 277,
+            "expected": "……………………",
+            "key": "employmentStart",
+            "runIndices": [
+              37
+            ],
+            "paragraphText": "Je soussignée, la Sous Directrice de Gestion du Personnel  ou Directeur (trice) des Ressources Humaine du Ministère de l’Energie, atteste que .................................. …………………, grade …………………….  est recruté(e) au sein de notre Département Ministériel depuis le …………………… à ce jour"
+          }
+        ]
+      },
+      "paragraphs": {
+        "2": "N° 2018-         DGA/DRH/SGP                                                    Alger le : ",
+        "15": "Je soussignée, la Sous Directrice de Gestion du Personnel  ou Directeur (trice) des Ressources Humaine du Ministère de l’Energie, atteste que .................................. …………………, grade …………………….  est recruté(e) au sein de notre Département Ministériel depuis le …………………… à ce jour"
+      },
+      "notes": [
+        "Source issuer wording includes alternatives “Sous Directrice… ou Directeur (trice)”; preserve these gender/role alternatives as static source text.",
+        "Source says Ministère de l’Energie; this is fixed legacy wording, not a fillable field.",
+        "User confirmed the two adjacent name blanks are family name (surname), then given name."
+      ],
+      "packageFindings": {
+        "mediaCount": 0,
+        "externalRelationships": [],
+        "mailMergeBookmarksContentControls": []
+      },
+      "sourceSha256": "2e31f8fe7a81fe7b50a68687dfe1b3676137fb9aa4b0d14ff4e2535ae86a3b91",
+      "cleanup": {
+        "version": 1,
+        "removedRedLines": 4,
+        "removedAnnotationText": 24
+      }
+    },
+    "employment-declaration": {
+      "file": "employment-declaration.docx",
+      "sourceFilename": "اقرار بالعمل.docx",
+      "sha256": "df0063daccfe9d5aebbe671fc4be95840ee33f313cce83e8aa66aaa74711a334",
+      "title": "إقرار بالعمل",
+      "category": "employment",
+      "usable": true,
+      "parts": {
+        "word/document.xml": [
+          {
+            "paragraph": 2,
+            "start": 37,
+            "end": 38,
+            "expected": " ",
+            "key": "issuedAt",
+            "runIndices": [
+              5
+            ],
+            "fixedPrefix": "الجزائر، في",
+            "fixedSuffix": "الرقــم:",
+            "paragraphText": "                          الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب/م. ف. م"
+          },
+          {
+            "paragraph": 2,
+            "start": 52,
+            "end": 61,
+            "expected": "         ",
+            "key": "reference",
+            "runIndices": [
+              8
+            ],
+            "fixedPrefix": "2018-",
+            "fixedSuffix": "م. ع. ا/م. م. ب/م. ف. م",
+            "paragraphText": "                          الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب/م. ف. م"
+          },
+          {
+            "paragraph": 9,
+            "start": 20,
+            "end": 43,
+            "expected": ".......................",
+            "key": "employeeName",
+            "runIndices": [
+              1
+            ],
+            "paragraphText": " أقـــر بأن السيد(ة)....................... ،.الرتبة ......................... يشتغل بدائرتنا الوزارية منذ …………………...إلى غاية يومنا هذا."
+          },
+          {
+            "paragraph": 9,
+            "start": 53,
+            "end": 78,
+            "expected": ".........................",
+            "key": "grade",
+            "runIndices": [
+              5
+            ],
+            "paragraphText": " أقـــر بأن السيد(ة)....................... ،.الرتبة ......................... يشتغل بدائرتنا الوزارية منذ …………………...إلى غاية يومنا هذا."
+          },
+          {
+            "paragraph": 9,
+            "start": 107,
+            "end": 117,
+            "expected": "…………………...",
+            "key": "employmentStart",
+            "runIndices": [
+              11
+            ],
+            "paragraphText": " أقـــر بأن السيد(ة)....................... ،.الرتبة ......................... يشتغل بدائرتنا الوزارية منذ …………………...إلى غاية يومنا هذا."
+          }
+        ]
+      },
+      "paragraphs": {
+        "2": "                          الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب/م. ف. م",
+        "9": " أقـــر بأن السيد(ة)....................... ،.الرتبة ......................... يشتغل بدائرتنا الوزارية منذ …………………...إلى غاية يومنا هذا."
+      },
+      "notes": [
+        "Issuer paragraph contains static gender and role alternatives, including duplicated “او”; preserve verbatim.",
+        "The outgoing reference retains fixed year 2018 and authority code; only the blank serial and issue date are mapped."
+      ],
+      "packageFindings": {
+        "mediaCount": 0,
+        "externalRelationships": [],
+        "mailMergeBookmarksContentControls": []
+      },
+      "sourceSha256": "9a7874343b13788a43903c1da2e742c9f11a14c55260777c7e180e895efc1643",
+      "cleanup": {
+        "version": 1,
+        "removedRedLines": 4,
+        "removedAnnotationText": 26
+      }
+    },
+    "work-certificate": {
+      "file": "work-certificate.docx",
+      "sourceFilename": "شهادة عـمــل.docx",
+      "sha256": "e592c208844739ee317b385f4019432ea3cd2419ae5badd74af2519826e867e3",
+      "title": "شهادة عمل",
+      "category": "employment",
+      "usable": true,
+      "parts": {
+        "word/document.xml": [
+          {
+            "paragraph": 2,
+            "start": 37,
+            "end": 38,
+            "expected": " ",
+            "key": "issuedAt",
+            "runIndices": [
+              5
+            ],
+            "fixedPrefix": "الجزائر، في",
+            "fixedSuffix": "الرقــم:",
+            "paragraphText": "                          الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب/م. ف. م"
+          },
+          {
+            "paragraph": 2,
+            "start": 52,
+            "end": 61,
+            "expected": "         ",
+            "key": "reference",
+            "runIndices": [
+              8
+            ],
+            "fixedPrefix": "2018-",
+            "fixedSuffix": "م. ع. ا/م. م. ب/م. ف. م",
+            "paragraphText": "                          الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب/م. ف. م"
+          },
+          {
+            "paragraph": 8,
+            "start": 98,
+            "end": 109,
+            "expected": "...………………….",
+            "key": "employeeName",
+            "runIndices": [
+              21,
+              22
+            ],
+            "paragraphText": " أنا الممضي(ة) أسفلـه، السيد (ة) المديرة الفرعية لتسيير المستخدمين لوزارة الطاقة أشهد بأن السيد(ة)...…………………. قد اشتغل(ت) بدائرتنا الوزارية بصفة ................. منذ ................. الى غاية ................ تاريخ مغادرته(ا) الوزارة. "
+          },
+          {
+            "paragraph": 8,
+            "start": 145,
+            "end": 162,
+            "expected": ".................",
+            "key": "grade",
+            "runIndices": [
+              29
+            ],
+            "paragraphText": " أنا الممضي(ة) أسفلـه، السيد (ة) المديرة الفرعية لتسيير المستخدمين لوزارة الطاقة أشهد بأن السيد(ة)...…………………. قد اشتغل(ت) بدائرتنا الوزارية بصفة ................. منذ ................. الى غاية ................ تاريخ مغادرته(ا) الوزارة. "
+          },
+          {
+            "paragraph": 8,
+            "start": 167,
+            "end": 184,
+            "expected": ".................",
+            "key": "employmentStart",
+            "runIndices": [
+              32,
+              33,
+              34
+            ],
+            "paragraphText": " أنا الممضي(ة) أسفلـه، السيد (ة) المديرة الفرعية لتسيير المستخدمين لوزارة الطاقة أشهد بأن السيد(ة)...…………………. قد اشتغل(ت) بدائرتنا الوزارية بصفة ................. منذ ................. الى غاية ................ تاريخ مغادرته(ا) الوزارة. "
+          },
+          {
+            "paragraph": 8,
+            "start": 194,
+            "end": 210,
+            "expected": "................",
+            "key": "employmentEnd",
+            "runIndices": [
+              37,
+              38,
+              39
+            ],
+            "paragraphText": " أنا الممضي(ة) أسفلـه، السيد (ة) المديرة الفرعية لتسيير المستخدمين لوزارة الطاقة أشهد بأن السيد(ة)...…………………. قد اشتغل(ت) بدائرتنا الوزارية بصفة ................. منذ ................. الى غاية ................ تاريخ مغادرته(ا) الوزارة. "
+          }
+        ]
+      },
+      "paragraphs": {
+        "2": "                          الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب/م. ف. م",
+        "8": " أنا الممضي(ة) أسفلـه، السيد (ة) المديرة الفرعية لتسيير المستخدمين لوزارة الطاقة أشهد بأن السيد(ة)...…………………. قد اشتغل(ت) بدائرتنا الوزارية بصفة ................. منذ ................. الى غاية ................ تاريخ مغادرته(ا) الوزارة. "
+      },
+      "notes": [
+        "Source names Ministère de l’Energie and a fixed former-employee departure phrase; preserve the source language and wording."
+      ],
+      "packageFindings": {
+        "mediaCount": 0,
+        "externalRelationships": [],
+        "mailMergeBookmarksContentControls": []
+      },
+      "sourceSha256": "b83c0f0164e88270dd923a24bc954f6772f934ffda2f5e30b064a9d8c5527781",
+      "cleanup": {
+        "version": 1,
+        "removedRedLines": 4,
+        "removedAnnotationText": 24
+      }
+    },
+    "installation-minutes": {
+      "file": "installation-minutes.docx",
+      "sourceFilename": "محضــــر تنصــــيب.docx",
+      "sha256": "c56862fdbb446b8bb6a595c9805a2d698fefb04014a420afe36fc0fe5922fe9c",
+      "title": "محضر تنصيب",
+      "category": "installation",
+      "usable": true,
+      "parts": {
+        "word/document.xml": [
+          {
+            "paragraph": 3,
+            "start": 46,
+            "end": 47,
+            "expected": " ",
+            "key": "issuedAt",
+            "runIndices": [
+              6
+            ],
+            "fixedPrefix": "الجزائر، في",
+            "fixedSuffix": "الرقــم:",
+            "paragraphText": "                                   الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب"
+          },
+          {
+            "paragraph": 3,
+            "start": 61,
+            "end": 70,
+            "expected": "         ",
+            "key": "reference",
+            "runIndices": [
+              11
+            ],
+            "fixedPrefix": "2018-",
+            "fixedSuffix": "م. ع. ا/م. م. ب",
+            "paragraphText": "                                   الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب"
+          },
+          {
+            "paragraph": 10,
+            "start": 18,
+            "end": 29,
+            "expected": "……………………………",
+            "key": "installationDate",
+            "runIndices": [
+              1,
+              2
+            ],
+            "paragraphText": "قمت هذا الـــيوم: ……………………………"
+          },
+          {
+            "paragraph": 11,
+            "start": 17,
+            "end": 49,
+            "expected": "................................",
+            "key": "employeeName",
+            "runIndices": [
+              4,
+              5,
+              6
+            ],
+            "paragraphText": "بتنصيب السيد(ة): ................................"
+          },
+          {
+            "paragraph": 12,
+            "start": 10,
+            "end": 48,
+            "expected": "......................................",
+            "key": "grade",
+            "runIndices": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "paragraphText": "في رتبة:  ......................................"
+          }
+        ]
+      },
+      "paragraphs": {
+        "3": "                                   الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب",
+        "10": "قمت هذا الـــيوم: ……………………………",
+        "11": "بتنصيب السيد(ة): ................................",
+        "12": "في رتبة:  ......................................"
+      },
+      "notes": [
+        "No additional staff role name or signature placeholder is present in the body; blank signature area is not a data field."
+      ],
+      "packageFindings": {
+        "mediaCount": 0,
+        "externalRelationships": [],
+        "mailMergeBookmarksContentControls": []
+      },
+      "sourceSha256": "2268b590917fcb568cfae975179c1f88a79aa070b9fe6de198a78e6017ebd3f8",
+      "cleanup": {
+        "version": 1,
+        "removedRedLines": 5,
+        "removedAnnotationText": 28
+      }
+    },
+    "annual-leave-abroad": {
+      "file": "annual-leave-abroad.docx",
+      "sourceFilename": "سند عطـلــة  صالح خارج التراب الوطني.docx",
+      "sha256": "a008aa3ea0a43fb86a2c51c51094538458ab1df6fe0d9479d4048b2e56efea05",
+      "title": "سند عطلة صالح خارج التراب الوطني",
+      "category": "leave",
+      "usable": true,
+      "parts": {
+        "word/document.xml": [
+          {
+            "paragraph": 4,
+            "start": 37,
+            "end": 38,
+            "expected": " ",
+            "key": "issuedAt",
+            "runIndices": [
+              6
+            ],
+            "fixedPrefix": "الجزائر، في",
+            "fixedSuffix": "الرقــم:",
+            "paragraphText": "                          الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب/م. ف. م"
+          },
+          {
+            "paragraph": 4,
+            "start": 52,
+            "end": 61,
+            "expected": "         ",
+            "key": "reference",
+            "runIndices": [
+              9
+            ],
+            "fixedPrefix": "2018-",
+            "fixedSuffix": "م. ع. ا/م. م. ب/م. ف. م",
+            "paragraphText": "                          الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب/م. ف. م"
+          },
+          {
+            "paragraph": 11,
+            "start": 25,
+            "end": 44,
+            "expected": "...................",
+            "key": "appointmentDecisionNumber",
+            "runIndices": [
+              7
+            ],
+            "paragraphText": "- وبناء على   القرار رقم ................... المؤرخ    في ………....................،    المتضمن تعيين   السيد(ة) .......................بصفة .........................ابتداء .......................،"
+          },
+          {
+            "paragraph": 11,
+            "start": 58,
+            "end": 81,
+            "expected": "………....................",
+            "key": "appointmentDecisionDate",
+            "runIndices": [
+              10,
+              11
+            ],
+            "paragraphText": "- وبناء على   القرار رقم ................... المؤرخ    في ………....................،    المتضمن تعيين   السيد(ة) .......................بصفة .........................ابتداء .......................،"
+          },
+          {
+            "paragraph": 11,
+            "start": 111,
+            "end": 134,
+            "expected": ".......................",
+            "key": "employeeName",
+            "runIndices": [
+              18,
+              19
+            ],
+            "paragraphText": "- وبناء على   القرار رقم ................... المؤرخ    في ………....................،    المتضمن تعيين   السيد(ة) .......................بصفة .........................ابتداء .......................،"
+          },
+          {
+            "paragraph": 11,
+            "start": 139,
+            "end": 164,
+            "expected": ".........................",
+            "key": "grade",
+            "runIndices": [
+              19
+            ],
+            "paragraphText": "- وبناء على   القرار رقم ................... المؤرخ    في ………....................،    المتضمن تعيين   السيد(ة) .......................بصفة .........................ابتداء .......................،"
+          },
+          {
+            "paragraph": 11,
+            "start": 171,
+            "end": 194,
+            "expected": ".......................",
+            "key": "appointmentEffectiveDate",
+            "runIndices": [
+              21
+            ],
+            "paragraphText": "- وبناء على   القرار رقم ................... المؤرخ    في ………....................،    المتضمن تعيين   السيد(ة) .......................بصفة .........................ابتداء .......................،"
+          },
+          {
+            "paragraph": 12,
+            "start": 46,
+            "end": 70,
+            "expected": "........................",
+            "key": "employeeName",
+            "runIndices": [
+              4
+            ],
+            "paragraphText": "- وبناء على طلب العطلة المقدم من طرف السيد(ة) ........................، المقدرة مدتها ب.........................  والذي لقي موافقة السلطة السلمية."
+          },
+          {
+            "paragraph": 12,
+            "start": 87,
+            "end": 112,
+            "expected": ".........................",
+            "key": "days",
+            "runIndices": [
+              7
+            ],
+            "paragraphText": "- وبناء على طلب العطلة المقدم من طرف السيد(ة) ........................، المقدرة مدتها ب.........................  والذي لقي موافقة السلطة السلمية."
+          },
+          {
+            "paragraph": 16,
+            "start": 40,
+            "end": 71,
+            "expected": "...............................",
+            "key": "employeeName",
+            "runIndices": [
+              6
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة سنوية للسيد(ة) ...............................، مدتها .............. ابتداء من ........................  الى غاية ..................."
+          },
+          {
+            "paragraph": 16,
+            "start": 79,
+            "end": 93,
+            "expected": "..............",
+            "key": "days",
+            "runIndices": [
+              10
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة سنوية للسيد(ة) ...............................، مدتها .............. ابتداء من ........................  الى غاية ..................."
+          },
+          {
+            "paragraph": 16,
+            "start": 104,
+            "end": 128,
+            "expected": "........................",
+            "key": "startDate",
+            "runIndices": [
+              13
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة سنوية للسيد(ة) ...............................، مدتها .............. ابتداء من ........................  الى غاية ..................."
+          },
+          {
+            "paragraph": 16,
+            "start": 139,
+            "end": 158,
+            "expected": "...................",
+            "key": "endDate",
+            "runIndices": [
+              16
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة سنوية للسيد(ة) ...............................، مدتها .............. ابتداء من ........................  الى غاية ..................."
+          },
+          {
+            "paragraph": 18,
+            "start": 43,
+            "end": 85,
+            "expected": "..........................................",
+            "key": "returnDate",
+            "runIndices": [
+              14
+            ],
+            "paragraphText": "المادة 2: يستأ نف المعني(ة) عمله(ا) بتاريخ .........................................."
+          },
+          {
+            "paragraph": 20,
+            "start": 46,
+            "end": 79,
+            "expected": ".................................",
+            "key": "remainingBalance",
+            "runIndices": [
+              12
+            ],
+            "paragraphText": "المادة 3: يحتفظ المعني (ة)على رصيد عطلة مدتها ................................."
+          }
+        ]
+      },
+      "paragraphs": {
+        "4": "                          الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب/م. ف. م",
+        "11": "- وبناء على   القرار رقم ................... المؤرخ    في ………....................،    المتضمن تعيين   السيد(ة) .......................بصفة .........................ابتداء .......................،",
+        "12": "- وبناء على طلب العطلة المقدم من طرف السيد(ة) ........................، المقدرة مدتها ب.........................  والذي لقي موافقة السلطة السلمية.",
+        "16": "المادة الأولى: تمنح عطلة سنوية للسيد(ة) ...............................، مدتها .............. ابتداء من ........................  الى غاية ...................",
+        "18": "المادة 2: يستأ نف المعني(ة) عمله(ا) بتاريخ ..........................................",
+        "20": "المادة 3: يحتفظ المعني (ة)على رصيد عطلة مدتها ................................."
+      },
+      "notes": [
+        "No destination placeholder is present despite the abroad title; do not invent one. Request/decision/name/grade/duration/date/balance entries repeat across recital and decision clause."
+      ],
+      "packageFindings": {
+        "mediaCount": 0,
+        "externalRelationships": [],
+        "mailMergeBookmarksContentControls": []
+      },
+      "sourceSha256": "33d28dd5a3905b0e5933955266ab60d1529f6c88c4caee9e4b783ca48e982ab5",
+      "cleanup": {
+        "version": 1,
+        "removedRedLines": 10,
+        "removedAnnotationText": 42
+      }
+    },
+    "annual-leave": {
+      "file": "annual-leave.docx",
+      "sourceFilename": "سند عطلة.docx",
+      "sha256": "7509b1f90c6e5b68151bb18d5602a57769648ccdabbd18319bc0a1dd4028fdad",
+      "title": "سند عطلة",
+      "category": "leave",
+      "usable": true,
+      "parts": {
+        "word/document.xml": [
+          {
+            "paragraph": 4,
+            "start": 37,
+            "end": 38,
+            "expected": " ",
+            "key": "issuedAt",
+            "runIndices": [
+              6
+            ],
+            "fixedPrefix": "الجزائر، في",
+            "fixedSuffix": "الرقــم:",
+            "paragraphText": "                          الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب/م. ف. م"
+          },
+          {
+            "paragraph": 4,
+            "start": 52,
+            "end": 61,
+            "expected": "         ",
+            "key": "reference",
+            "runIndices": [
+              9
+            ],
+            "fixedPrefix": "2018-",
+            "fixedSuffix": "م. ع. ا/م. م. ب/م. ف. م",
+            "paragraphText": "                          الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب/م. ف. م"
+          },
+          {
+            "paragraph": 12,
+            "start": 25,
+            "end": 44,
+            "expected": "...................",
+            "key": "appointmentDecisionNumber",
+            "runIndices": [
+              8
+            ],
+            "paragraphText": "- وبناء على   القرار رقم ................... المؤرخ    في ………....................،    المتضمن تعيين   السيد(ة) .......................بصفة .........................ابتداء .......................،"
+          },
+          {
+            "paragraph": 12,
+            "start": 58,
+            "end": 81,
+            "expected": "………....................",
+            "key": "appointmentDecisionDate",
+            "runIndices": [
+              11,
+              12
+            ],
+            "paragraphText": "- وبناء على   القرار رقم ................... المؤرخ    في ………....................،    المتضمن تعيين   السيد(ة) .......................بصفة .........................ابتداء .......................،"
+          },
+          {
+            "paragraph": 12,
+            "start": 111,
+            "end": 134,
+            "expected": ".......................",
+            "key": "employeeName",
+            "runIndices": [
+              19,
+              20
+            ],
+            "paragraphText": "- وبناء على   القرار رقم ................... المؤرخ    في ………....................،    المتضمن تعيين   السيد(ة) .......................بصفة .........................ابتداء .......................،"
+          },
+          {
+            "paragraph": 12,
+            "start": 139,
+            "end": 164,
+            "expected": ".........................",
+            "key": "grade",
+            "runIndices": [
+              21
+            ],
+            "paragraphText": "- وبناء على   القرار رقم ................... المؤرخ    في ………....................،    المتضمن تعيين   السيد(ة) .......................بصفة .........................ابتداء .......................،"
+          },
+          {
+            "paragraph": 12,
+            "start": 171,
+            "end": 194,
+            "expected": ".......................",
+            "key": "appointmentEffectiveDate",
+            "runIndices": [
+              23
+            ],
+            "paragraphText": "- وبناء على   القرار رقم ................... المؤرخ    في ………....................،    المتضمن تعيين   السيد(ة) .......................بصفة .........................ابتداء .......................،"
+          },
+          {
+            "paragraph": 13,
+            "start": 46,
+            "end": 70,
+            "expected": "........................",
+            "key": "employeeName",
+            "runIndices": [
+              4
+            ],
+            "paragraphText": "- وبناء على طلب العطلة المقدم من طرف السيد(ة) ........................، المقدرة مدتها ب.........................  والذي لقي موافقة السلطة السلمية."
+          },
+          {
+            "paragraph": 13,
+            "start": 87,
+            "end": 112,
+            "expected": ".........................",
+            "key": "days",
+            "runIndices": [
+              6
+            ],
+            "paragraphText": "- وبناء على طلب العطلة المقدم من طرف السيد(ة) ........................، المقدرة مدتها ب.........................  والذي لقي موافقة السلطة السلمية."
+          },
+          {
+            "paragraph": 17,
+            "start": 40,
+            "end": 71,
+            "expected": "...............................",
+            "key": "employeeName",
+            "runIndices": [
+              6
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة سنوية للسيد(ة) ...............................، مدتها .............. ابتداء من ........................  الى غاية ..................."
+          },
+          {
+            "paragraph": 17,
+            "start": 79,
+            "end": 93,
+            "expected": "..............",
+            "key": "days",
+            "runIndices": [
+              10
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة سنوية للسيد(ة) ...............................، مدتها .............. ابتداء من ........................  الى غاية ..................."
+          },
+          {
+            "paragraph": 17,
+            "start": 104,
+            "end": 128,
+            "expected": "........................",
+            "key": "startDate",
+            "runIndices": [
+              13
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة سنوية للسيد(ة) ...............................، مدتها .............. ابتداء من ........................  الى غاية ..................."
+          },
+          {
+            "paragraph": 17,
+            "start": 139,
+            "end": 158,
+            "expected": "...................",
+            "key": "endDate",
+            "runIndices": [
+              16
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة سنوية للسيد(ة) ...............................، مدتها .............. ابتداء من ........................  الى غاية ..................."
+          },
+          {
+            "paragraph": 19,
+            "start": 43,
+            "end": 85,
+            "expected": "..........................................",
+            "key": "returnDate",
+            "runIndices": [
+              14
+            ],
+            "paragraphText": "المادة 2: يستأ نف المعني(ة) عمله(ا) بتاريخ .........................................."
+          },
+          {
+            "paragraph": 21,
+            "start": 46,
+            "end": 79,
+            "expected": ".................................",
+            "key": "remainingBalance",
+            "runIndices": [
+              12
+            ],
+            "paragraphText": "المادة 3: يحتفظ المعني (ة)على رصيد عطلة مدتها ................................."
+          }
+        ]
+      },
+      "paragraphs": {
+        "4": "                          الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب/م. ف. م",
+        "12": "- وبناء على   القرار رقم ................... المؤرخ    في ………....................،    المتضمن تعيين   السيد(ة) .......................بصفة .........................ابتداء .......................،",
+        "13": "- وبناء على طلب العطلة المقدم من طرف السيد(ة) ........................، المقدرة مدتها ب.........................  والذي لقي موافقة السلطة السلمية.",
+        "17": "المادة الأولى: تمنح عطلة سنوية للسيد(ة) ...............................، مدتها .............. ابتداء من ........................  الى غاية ...................",
+        "19": "المادة 2: يستأ نف المعني(ة) عمله(ا) بتاريخ ..........................................",
+        "21": "المادة 3: يحتفظ المعني (ة)على رصيد عطلة مدتها ................................."
+      },
+      "notes": [
+        "Name repeats in appointment recital, request recital, and disposition; rank appears in appointment recital only. Duration appears in request and disposition; balance is a separate third-article field."
+      ],
+      "packageFindings": {
+        "mediaCount": 0,
+        "externalRelationships": [],
+        "mailMergeBookmarksContentControls": []
+      },
+      "sourceSha256": "6caab464912584b4d41ae4986224b9fcd0c3334cd38d3953ee3b407b3f371653",
+      "cleanup": {
+        "version": 1,
+        "removedRedLines": 10,
+        "removedAnnotationText": 42
+      }
+    },
+    "exceptional-leave": {
+      "file": "exceptional-leave.docx",
+      "sourceFilename": "سند عطلة استثنائية _GABARIT.docx",
+      "sha256": "d56bdbdf4f4bc53d840a4e7e445aa0e883be6b3c7a5d7f321283efddd35fdb9d",
+      "title": "سند عطلة استثنائية — GABARIT ناقص",
+      "category": "leave-draft",
+      "usable": false,
+      "parts": {
+        "word/document.xml": [
+          {
+            "paragraph": 4,
+            "start": 37,
+            "end": 38,
+            "expected": " ",
+            "key": "issuedAt",
+            "runIndices": [
+              6
+            ],
+            "fixedPrefix": "الجزائر، في",
+            "fixedSuffix": "الرقــم:",
+            "paragraphText": "                          الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب/م. ف. م"
+          },
+          {
+            "paragraph": 4,
+            "start": 52,
+            "end": 61,
+            "expected": "         ",
+            "key": "reference",
+            "runIndices": [
+              9
+            ],
+            "fixedPrefix": "2018-",
+            "fixedSuffix": "م. ع. ا/م. م. ب/م. ف. م",
+            "paragraphText": "                          الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب/م. ف. م"
+          }
+        ]
+      },
+      "paragraphs": {
+        "4": "                          الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب/م. ف. م",
+        "11": "بداية النص "
+      },
+      "notes": [
+        "Source body is unfinished (“بداية النص”, “النص” repeated) and has no blank data slots; issuance must fail closed pending a corrected approved template."
+      ],
+      "packageFindings": {
+        "mediaCount": 0,
+        "externalRelationships": [],
+        "mailMergeBookmarksContentControls": []
+      },
+      "unresolvedLiteralTemplateText": [
+        {
+          "paragraph": 63,
+          "text": "بداية النص ",
+          "reason": "literal template scaffolding; not a data field"
+        },
+        {
+          "paragraph": 95,
+          "text": "النصالنص2.5cm2.5cm",
+          "reason": "literal template scaffolding; not a data field"
+        },
+        {
+          "paragraph": 96,
+          "text": "النص",
+          "reason": "literal template scaffolding; not a data field"
+        },
+        {
+          "paragraph": 97,
+          "text": "النص",
+          "reason": "literal template scaffolding; not a data field"
+        }
+      ],
+      "failClosedReason": "The only body content at source paragraph positions 63, 95, 96, and 97 is literal “beginning of text”/“text” scaffolding, with no fillable blank ranges.",
+      "sourceSha256": "6742ac1de28726290d1a5203c39c61ce8eb00fafd4532e810a9e8509d297ad0e",
+      "cleanup": {
+        "version": 1,
+        "removedRedLines": 10,
+        "removedAnnotationText": 42
+      }
+    },
+    "birth-leave": {
+      "file": "birth-leave.docx",
+      "sourceFilename": "سند عطلة استثنائية_ازدياد طفل.docx",
+      "sha256": "2c8ab12c456d98a41200ca68c1e02d04de035675c0d1ec4add47210e9c3f62bf",
+      "title": "سند عطلة استثنائية بسبب ازدياد طفل",
+      "category": "leave",
+      "usable": true,
+      "parts": {
+        "word/document.xml": [
+          {
+            "paragraph": 4,
+            "start": 40,
+            "end": 41,
+            "expected": " ",
+            "key": "issuedAt",
+            "runIndices": [
+              6
+            ],
+            "fixedPrefix": "الجزائر، في",
+            "fixedSuffix": "الرقــم:",
+            "paragraphText": "                             الجزائر، في الرقــم: 2018-         م. ع. ا/م. م ب/م ف م"
+          },
+          {
+            "paragraph": 4,
+            "start": 55,
+            "end": 64,
+            "expected": "         ",
+            "key": "reference",
+            "runIndices": [
+              11
+            ],
+            "fixedPrefix": "2018-",
+            "fixedSuffix": "م. ع. ا/م. م ب/م ف م",
+            "paragraphText": "                             الجزائر، في الرقــم: 2018-         م. ع. ا/م. م ب/م ف م"
+          },
+          {
+            "paragraph": 12,
+            "start": 23,
+            "end": 28,
+            "expected": "………..",
+            "key": "appointmentDecisionNumber",
+            "runIndices": [
+              9
+            ],
+            "paragraphText": "- بناء على   القرار رقم……….. المؤرخ في ………………………..……………..، المتضمن تعيين "
+          },
+          {
+            "paragraph": 12,
+            "start": 39,
+            "end": 57,
+            "expected": "………………………..……………..",
+            "key": "appointmentDecisionDate",
+            "runIndices": [
+              14,
+              15,
+              16
+            ],
+            "paragraphText": "- بناء على   القرار رقم……….. المؤرخ في ………………………..……………..، المتضمن تعيين "
+          },
+          {
+            "paragraph": 13,
+            "start": 9,
+            "end": 47,
+            "expected": "......................................",
+            "key": "employeeName",
+            "runIndices": [
+              2
+            ],
+            "paragraphText": " السيد(ة)......................................بصفة .........................ابتداء من ................،"
+          },
+          {
+            "paragraph": 13,
+            "start": 52,
+            "end": 77,
+            "expected": ".........................",
+            "key": "grade",
+            "runIndices": [
+              5
+            ],
+            "paragraphText": " السيد(ة)......................................بصفة .........................ابتداء من ................،"
+          },
+          {
+            "paragraph": 13,
+            "start": 87,
+            "end": 103,
+            "expected": "................",
+            "key": "appointmentEffectiveDate",
+            "runIndices": [
+              7
+            ],
+            "paragraphText": " السيد(ة)......................................بصفة .........................ابتداء من ................،"
+          },
+          {
+            "paragraph": 14,
+            "start": 70,
+            "end": 89,
+            "expected": "...................",
+            "key": "employeeName",
+            "runIndices": [
+              13
+            ],
+            "paragraphText": "- بناء على طلب العطلة استثنائية لازدياد طفل(ة) المقدم من طرف السيد(ة) ...................، بصفة .......................،   مدتها 03 ايام والذي لقي موافقة السلطة السلمية."
+          },
+          {
+            "paragraph": 14,
+            "start": 96,
+            "end": 119,
+            "expected": ".......................",
+            "key": "grade",
+            "runIndices": [
+              15
+            ],
+            "paragraphText": "- بناء على طلب العطلة استثنائية لازدياد طفل(ة) المقدم من طرف السيد(ة) ...................، بصفة .......................،   مدتها 03 ايام والذي لقي موافقة السلطة السلمية."
+          },
+          {
+            "paragraph": 18,
+            "start": 57,
+            "end": 96,
+            "expected": ".......................................",
+            "key": "employeeName",
+            "runIndices": [
+              14
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة استثنائية ازدياد طفل(ة) للسيد(ة).......................................، مدتها 03 أيام ابتداء من ......................الى غاية ........................،"
+          },
+          {
+            "paragraph": 18,
+            "start": 122,
+            "end": 144,
+            "expected": "......................",
+            "key": "startDate",
+            "runIndices": [
+              22
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة استثنائية ازدياد طفل(ة) للسيد(ة).......................................، مدتها 03 أيام ابتداء من ......................الى غاية ........................،"
+          },
+          {
+            "paragraph": 18,
+            "start": 153,
+            "end": 177,
+            "expected": "........................",
+            "key": "endDate",
+            "runIndices": [
+              26
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة استثنائية ازدياد طفل(ة) للسيد(ة).......................................، مدتها 03 أيام ابتداء من ......................الى غاية ........................،"
+          },
+          {
+            "paragraph": 20,
+            "start": 37,
+            "end": 67,
+            "expected": "..............................",
+            "key": "returnDate",
+            "runIndices": [
+              7
+            ],
+            "paragraphText": "المادة 2: يستأ نف المعني عمله بتاريخ .............................."
+          }
+        ]
+      },
+      "paragraphs": {
+        "4": "                             الجزائر، في الرقــم: 2018-         م. ع. ا/م. م ب/م ف م",
+        "12": "- بناء على   القرار رقم……….. المؤرخ في ………………………..……………..، المتضمن تعيين ",
+        "13": " السيد(ة)......................................بصفة .........................ابتداء من ................،",
+        "14": "- بناء على طلب العطلة استثنائية لازدياد طفل(ة) المقدم من طرف السيد(ة) ...................، بصفة .......................،   مدتها 03 ايام والذي لقي موافقة السلطة السلمية.",
+        "18": "المادة الأولى: تمنح عطلة استثنائية ازدياد طفل(ة) للسيد(ة).......................................، مدتها 03 أيام ابتداء من ......................الى غاية ........................،",
+        "20": "المادة 2: يستأ نف المعني عمله بتاريخ .............................."
+      },
+      "notes": [
+        "Name and grade repeat in recital; name, fixed “03 أيام”, and leave dates repeat in disposition. Fixed 3-day wording is not a writable duration placeholder."
+      ],
+      "packageFindings": {
+        "mediaCount": 0,
+        "externalRelationships": [],
+        "mailMergeBookmarksContentControls": []
+      },
+      "sourceSha256": "ccbee1d70d3bd33b1c02063ecc3089befc18ba38eaa1045f91a9d41e225c661e",
+      "cleanup": {
+        "version": 1,
+        "removedRedLines": 9,
+        "removedAnnotationText": 40
+      }
+    },
+    "circumcision-leave": {
+      "file": "circumcision-leave.docx",
+      "sourceFilename": "سند عطلة استثنائية_ختان  طفل.docx",
+      "sha256": "853ca6c904c8f01ef60cbf2655ab1da2639f941e4405db1b0791c8e6e60cbe2c",
+      "title": "سند عطلة استثنائية بسبب ختان طفل",
+      "category": "leave",
+      "usable": true,
+      "parts": {
+        "word/document.xml": [
+          {
+            "paragraph": 4,
+            "start": 40,
+            "end": 41,
+            "expected": " ",
+            "key": "issuedAt",
+            "runIndices": [
+              6
+            ],
+            "fixedPrefix": "الجزائر، في",
+            "fixedSuffix": "الرقــم:",
+            "paragraphText": "                             الجزائر، في الرقــم: 2018-         م. ع. ا/م. م ب/م ف م"
+          },
+          {
+            "paragraph": 4,
+            "start": 55,
+            "end": 64,
+            "expected": "         ",
+            "key": "reference",
+            "runIndices": [
+              11
+            ],
+            "fixedPrefix": "2018-",
+            "fixedSuffix": "م. ع. ا/م. م ب/م ف م",
+            "paragraphText": "                             الجزائر، في الرقــم: 2018-         م. ع. ا/م. م ب/م ف م"
+          },
+          {
+            "paragraph": 12,
+            "start": 23,
+            "end": 28,
+            "expected": "………..",
+            "key": "appointmentDecisionNumber",
+            "runIndices": [
+              9
+            ],
+            "paragraphText": "- بناء على   القرار رقم……….. المؤرخ في ………………………..……………..، المتضمن تعيين "
+          },
+          {
+            "paragraph": 12,
+            "start": 39,
+            "end": 57,
+            "expected": "………………………..……………..",
+            "key": "appointmentDecisionDate",
+            "runIndices": [
+              14,
+              15,
+              16
+            ],
+            "paragraphText": "- بناء على   القرار رقم……….. المؤرخ في ………………………..……………..، المتضمن تعيين "
+          },
+          {
+            "paragraph": 13,
+            "start": 9,
+            "end": 47,
+            "expected": "......................................",
+            "key": "employeeName",
+            "runIndices": [
+              2
+            ],
+            "paragraphText": " السيد(ة)......................................بصفة .........................ابتداء من ................،"
+          },
+          {
+            "paragraph": 13,
+            "start": 52,
+            "end": 77,
+            "expected": ".........................",
+            "key": "grade",
+            "runIndices": [
+              5
+            ],
+            "paragraphText": " السيد(ة)......................................بصفة .........................ابتداء من ................،"
+          },
+          {
+            "paragraph": 13,
+            "start": 87,
+            "end": 103,
+            "expected": "................",
+            "key": "appointmentEffectiveDate",
+            "runIndices": [
+              7
+            ],
+            "paragraphText": " السيد(ة)......................................بصفة .........................ابتداء من ................،"
+          },
+          {
+            "paragraph": 14,
+            "start": 64,
+            "end": 83,
+            "expected": "...................",
+            "key": "employeeName",
+            "runIndices": [
+              12
+            ],
+            "paragraphText": "- بناء على طلب العطلة استثنائية ختان طفل المقدم من طرف السيد(ة) ...................، بصفة .......................،   مدتها 03 ايام والذي لقي موافقة السلطة السلمية."
+          },
+          {
+            "paragraph": 14,
+            "start": 90,
+            "end": 113,
+            "expected": ".......................",
+            "key": "grade",
+            "runIndices": [
+              14
+            ],
+            "paragraphText": "- بناء على طلب العطلة استثنائية ختان طفل المقدم من طرف السيد(ة) ...................، بصفة .......................،   مدتها 03 ايام والذي لقي موافقة السلطة السلمية."
+          },
+          {
+            "paragraph": 18,
+            "start": 54,
+            "end": 93,
+            "expected": ".......................................",
+            "key": "employeeName",
+            "runIndices": [
+              13
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة استثنائية (ختان طفل) للسيد(ة).......................................، مدتها 03 أيام ابتداء من ......................الى غاية ........................،"
+          },
+          {
+            "paragraph": 18,
+            "start": 119,
+            "end": 141,
+            "expected": "......................",
+            "key": "startDate",
+            "runIndices": [
+              21
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة استثنائية (ختان طفل) للسيد(ة).......................................، مدتها 03 أيام ابتداء من ......................الى غاية ........................،"
+          },
+          {
+            "paragraph": 18,
+            "start": 150,
+            "end": 174,
+            "expected": "........................",
+            "key": "endDate",
+            "runIndices": [
+              25
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة استثنائية (ختان طفل) للسيد(ة).......................................، مدتها 03 أيام ابتداء من ......................الى غاية ........................،"
+          },
+          {
+            "paragraph": 20,
+            "start": 37,
+            "end": 67,
+            "expected": "..............................",
+            "key": "returnDate",
+            "runIndices": [
+              7
+            ],
+            "paragraphText": "المادة 2: يستأ نف المعني عمله بتاريخ .............................."
+          }
+        ]
+      },
+      "paragraphs": {
+        "4": "                             الجزائر، في الرقــم: 2018-         م. ع. ا/م. م ب/م ف م",
+        "12": "- بناء على   القرار رقم……….. المؤرخ في ………………………..……………..، المتضمن تعيين ",
+        "13": " السيد(ة)......................................بصفة .........................ابتداء من ................،",
+        "14": "- بناء على طلب العطلة استثنائية ختان طفل المقدم من طرف السيد(ة) ...................، بصفة .......................،   مدتها 03 ايام والذي لقي موافقة السلطة السلمية.",
+        "18": "المادة الأولى: تمنح عطلة استثنائية (ختان طفل) للسيد(ة).......................................، مدتها 03 أيام ابتداء من ......................الى غاية ........................،",
+        "20": "المادة 2: يستأ نف المعني عمله بتاريخ .............................."
+      },
+      "notes": [
+        "Name and grade repeat in recital; name, fixed “03 أيام”, and leave dates repeat in disposition. Fixed 3-day wording is not a writable duration placeholder."
+      ],
+      "packageFindings": {
+        "mediaCount": 0,
+        "externalRelationships": [],
+        "mailMergeBookmarksContentControls": []
+      },
+      "sourceSha256": "1ae6c4dac9e65fb042e93b06589ea8431d28979e6e5007ded8cccc1b85892466",
+      "cleanup": {
+        "version": 1,
+        "removedRedLines": 9,
+        "removedAnnotationText": 40
+      }
+    },
+    "marriage-leave": {
+      "file": "marriage-leave.docx",
+      "sourceFilename": "سند عطلة استثنائية_زواج.docx",
+      "sha256": "be18004fa62c27e0fe1a1132572cb2086d7345b3d8db31759e141550c7fb79c0",
+      "title": "سند عطلة استثنائية بسبب الزواج",
+      "category": "leave",
+      "usable": true,
+      "parts": {
+        "word/document.xml": [
+          {
+            "paragraph": 4,
+            "start": 40,
+            "end": 41,
+            "expected": " ",
+            "key": "issuedAt",
+            "runIndices": [
+              6
+            ],
+            "fixedPrefix": "الجزائر، في",
+            "fixedSuffix": "الرقــم:",
+            "paragraphText": "                             الجزائر، في الرقــم: 2018-         م. ع. ا/م. م ب/م ف م"
+          },
+          {
+            "paragraph": 4,
+            "start": 55,
+            "end": 64,
+            "expected": "         ",
+            "key": "reference",
+            "runIndices": [
+              11
+            ],
+            "fixedPrefix": "2018-",
+            "fixedSuffix": "م. ع. ا/م. م ب/م ف م",
+            "paragraphText": "                             الجزائر، في الرقــم: 2018-         م. ع. ا/م. م ب/م ف م"
+          },
+          {
+            "paragraph": 12,
+            "start": 23,
+            "end": 28,
+            "expected": "………..",
+            "key": "appointmentDecisionNumber",
+            "runIndices": [
+              9
+            ],
+            "paragraphText": "- بناء على   القرار رقم……….. المؤرخ في ………………………..……………..، المتضمن تعيين "
+          },
+          {
+            "paragraph": 12,
+            "start": 39,
+            "end": 57,
+            "expected": "………………………..……………..",
+            "key": "appointmentDecisionDate",
+            "runIndices": [
+              14,
+              15,
+              16
+            ],
+            "paragraphText": "- بناء على   القرار رقم……….. المؤرخ في ………………………..……………..، المتضمن تعيين "
+          },
+          {
+            "paragraph": 13,
+            "start": 9,
+            "end": 47,
+            "expected": "......................................",
+            "key": "employeeName",
+            "runIndices": [
+              2
+            ],
+            "paragraphText": " السيد(ة)......................................بصفة .........................ابتداء من ................،"
+          },
+          {
+            "paragraph": 13,
+            "start": 52,
+            "end": 77,
+            "expected": ".........................",
+            "key": "grade",
+            "runIndices": [
+              5
+            ],
+            "paragraphText": " السيد(ة)......................................بصفة .........................ابتداء من ................،"
+          },
+          {
+            "paragraph": 13,
+            "start": 87,
+            "end": 103,
+            "expected": "................",
+            "key": "appointmentEffectiveDate",
+            "runIndices": [
+              7
+            ],
+            "paragraphText": " السيد(ة)......................................بصفة .........................ابتداء من ................،"
+          },
+          {
+            "paragraph": 14,
+            "start": 62,
+            "end": 81,
+            "expected": "...................",
+            "key": "employeeName",
+            "runIndices": [
+              13
+            ],
+            "paragraphText": "- بناء على طلب العطلة استثنائية )زواج (المقدم من طرف السيد(ة) ...................، بصفة .......................،   مدتها 03 ايام والذي لقي موافقة السلطة السلمية."
+          },
+          {
+            "paragraph": 14,
+            "start": 88,
+            "end": 111,
+            "expected": ".......................",
+            "key": "grade",
+            "runIndices": [
+              15
+            ],
+            "paragraphText": "- بناء على طلب العطلة استثنائية )زواج (المقدم من طرف السيد(ة) ...................، بصفة .......................،   مدتها 03 ايام والذي لقي موافقة السلطة السلمية."
+          },
+          {
+            "paragraph": 18,
+            "start": 50,
+            "end": 89,
+            "expected": ".......................................",
+            "key": "employeeName",
+            "runIndices": [
+              11
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة استثنائية (زواج) للسيد(ة).......................................، مدتها 03 أيام ابتداء من ......................الى غاية ........................،"
+          },
+          {
+            "paragraph": 18,
+            "start": 115,
+            "end": 137,
+            "expected": "......................",
+            "key": "startDate",
+            "runIndices": [
+              19
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة استثنائية (زواج) للسيد(ة).......................................، مدتها 03 أيام ابتداء من ......................الى غاية ........................،"
+          },
+          {
+            "paragraph": 18,
+            "start": 146,
+            "end": 170,
+            "expected": "........................",
+            "key": "endDate",
+            "runIndices": [
+              23
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة استثنائية (زواج) للسيد(ة).......................................، مدتها 03 أيام ابتداء من ......................الى غاية ........................،"
+          },
+          {
+            "paragraph": 20,
+            "start": 37,
+            "end": 67,
+            "expected": "..............................",
+            "key": "returnDate",
+            "runIndices": [
+              7
+            ],
+            "paragraphText": "المادة 2: يستأ نف المعني عمله بتاريخ .............................."
+          }
+        ]
+      },
+      "paragraphs": {
+        "4": "                             الجزائر، في الرقــم: 2018-         م. ع. ا/م. م ب/م ف م",
+        "12": "- بناء على   القرار رقم……….. المؤرخ في ………………………..……………..، المتضمن تعيين ",
+        "13": " السيد(ة)......................................بصفة .........................ابتداء من ................،",
+        "14": "- بناء على طلب العطلة استثنائية )زواج (المقدم من طرف السيد(ة) ...................، بصفة .......................،   مدتها 03 ايام والذي لقي موافقة السلطة السلمية.",
+        "18": "المادة الأولى: تمنح عطلة استثنائية (زواج) للسيد(ة).......................................، مدتها 03 أيام ابتداء من ......................الى غاية ........................،",
+        "20": "المادة 2: يستأ نف المعني عمله بتاريخ .............................."
+      },
+      "notes": [
+        "Name and grade repeat in recital; name, fixed “03 أيام”, and leave dates repeat in disposition. Fixed 3-day wording is not a writable duration placeholder."
+      ],
+      "packageFindings": {
+        "mediaCount": 0,
+        "externalRelationships": [],
+        "mailMergeBookmarksContentControls": []
+      },
+      "sourceSha256": "543680a6a1477f7a8fc805e58a80fc0939f32918ef12967127f5ecd2d380d6db",
+      "cleanup": {
+        "version": 1,
+        "removedRedLines": 9,
+        "removedAnnotationText": 40
+      }
+    },
+    "death-leave": {
+      "file": "death-leave.docx",
+      "sourceFilename": "سند عطلة استثنائية_وفاة.docx",
+      "sha256": "1f6002e500723a90c9bc9b73a18fc7562915194093092cdf56c92ddeddf8adb2",
+      "title": "سند عطلة استثنائية بسبب الوفاة",
+      "category": "leave",
+      "usable": true,
+      "parts": {
+        "word/document.xml": [
+          {
+            "paragraph": 4,
+            "start": 40,
+            "end": 41,
+            "expected": " ",
+            "key": "issuedAt",
+            "runIndices": [
+              6
+            ],
+            "fixedPrefix": "الجزائر، في",
+            "fixedSuffix": "الرقــم:",
+            "paragraphText": "                             الجزائر، في الرقــم: 2018-         م. ع. ا/م. م ب/م ف م"
+          },
+          {
+            "paragraph": 4,
+            "start": 55,
+            "end": 64,
+            "expected": "         ",
+            "key": "reference",
+            "runIndices": [
+              11
+            ],
+            "fixedPrefix": "2018-",
+            "fixedSuffix": "م. ع. ا/م. م ب/م ف م",
+            "paragraphText": "                             الجزائر، في الرقــم: 2018-         م. ع. ا/م. م ب/م ف م"
+          },
+          {
+            "paragraph": 12,
+            "start": 23,
+            "end": 28,
+            "expected": "………..",
+            "key": "appointmentDecisionNumber",
+            "runIndices": [
+              9
+            ],
+            "paragraphText": "- بناء على   القرار رقم……….. المؤرخ في ………………………..……………..، المتضمن تعيين "
+          },
+          {
+            "paragraph": 12,
+            "start": 39,
+            "end": 57,
+            "expected": "………………………..……………..",
+            "key": "appointmentDecisionDate",
+            "runIndices": [
+              14,
+              15,
+              16
+            ],
+            "paragraphText": "- بناء على   القرار رقم……….. المؤرخ في ………………………..……………..، المتضمن تعيين "
+          },
+          {
+            "paragraph": 13,
+            "start": 9,
+            "end": 47,
+            "expected": "......................................",
+            "key": "employeeName",
+            "runIndices": [
+              2
+            ],
+            "paragraphText": " السيد(ة)......................................بصفة .........................ابتداء من ................،"
+          },
+          {
+            "paragraph": 13,
+            "start": 52,
+            "end": 77,
+            "expected": ".........................",
+            "key": "grade",
+            "runIndices": [
+              5
+            ],
+            "paragraphText": " السيد(ة)......................................بصفة .........................ابتداء من ................،"
+          },
+          {
+            "paragraph": 13,
+            "start": 87,
+            "end": 103,
+            "expected": "................",
+            "key": "appointmentEffectiveDate",
+            "runIndices": [
+              7
+            ],
+            "paragraphText": " السيد(ة)......................................بصفة .........................ابتداء من ................،"
+          },
+          {
+            "paragraph": 14,
+            "start": 36,
+            "end": 54,
+            "expected": "..................",
+            "key": "relationship",
+            "runIndices": [
+              7
+            ],
+            "status": "source-label-ambiguous",
+            "note": "Blank follows the word for death; likely relationship/event descriptor, confirm before filling.",
+            "paragraphText": "- بناء على طلب العطلة استثنائية وفاة..................  المقدم من طرف السيد(ة) ...................، بصفة .......................،   مدتها 03 ايام والذي لقي موافقة السلطة السلمية."
+          },
+          {
+            "paragraph": 14,
+            "start": 79,
+            "end": 98,
+            "expected": "...................",
+            "key": "employeeName",
+            "runIndices": [
+              12
+            ],
+            "paragraphText": "- بناء على طلب العطلة استثنائية وفاة..................  المقدم من طرف السيد(ة) ...................، بصفة .......................،   مدتها 03 ايام والذي لقي موافقة السلطة السلمية."
+          },
+          {
+            "paragraph": 14,
+            "start": 105,
+            "end": 128,
+            "expected": ".......................",
+            "key": "grade",
+            "runIndices": [
+              14
+            ],
+            "paragraphText": "- بناء على طلب العطلة استثنائية وفاة..................  المقدم من طرف السيد(ة) ...................، بصفة .......................،   مدتها 03 ايام والذي لقي موافقة السلطة السلمية."
+          },
+          {
+            "paragraph": 18,
+            "start": 40,
+            "end": 52,
+            "expected": "............",
+            "key": "relationship",
+            "runIndices": [
+              9
+            ],
+            "status": "source-label-ambiguous",
+            "note": "Blank follows the word for death; likely relationship/event descriptor, confirm before filling.",
+            "paragraphText": "المادة الأولى: تمنح عطلة استثنائية (وفاة............) للسيد(ة).................................، مدتها 03 أيام ابتداء من ......................الى غاية ........................،"
+          },
+          {
+            "paragraph": 18,
+            "start": 62,
+            "end": 95,
+            "expected": ".................................",
+            "key": "employeeName",
+            "runIndices": [
+              13,
+              14,
+              15,
+              16
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة استثنائية (وفاة............) للسيد(ة).................................، مدتها 03 أيام ابتداء من ......................الى غاية ........................،"
+          },
+          {
+            "paragraph": 18,
+            "start": 121,
+            "end": 143,
+            "expected": "......................",
+            "key": "startDate",
+            "runIndices": [
+              24
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة استثنائية (وفاة............) للسيد(ة).................................، مدتها 03 أيام ابتداء من ......................الى غاية ........................،"
+          },
+          {
+            "paragraph": 18,
+            "start": 152,
+            "end": 176,
+            "expected": "........................",
+            "key": "endDate",
+            "runIndices": [
+              28
+            ],
+            "paragraphText": "المادة الأولى: تمنح عطلة استثنائية (وفاة............) للسيد(ة).................................، مدتها 03 أيام ابتداء من ......................الى غاية ........................،"
+          },
+          {
+            "paragraph": 20,
+            "start": 37,
+            "end": 67,
+            "expected": "..............................",
+            "key": "returnDate",
+            "runIndices": [
+              7
+            ],
+            "paragraphText": "المادة 2: يستأ نف المعني عمله بتاريخ .............................."
+          }
+        ]
+      },
+      "paragraphs": {
+        "4": "                             الجزائر، في الرقــم: 2018-         م. ع. ا/م. م ب/م ف م",
+        "12": "- بناء على   القرار رقم……….. المؤرخ في ………………………..……………..، المتضمن تعيين ",
+        "13": " السيد(ة)......................................بصفة .........................ابتداء من ................،",
+        "14": "- بناء على طلب العطلة استثنائية وفاة..................  المقدم من طرف السيد(ة) ...................، بصفة .......................،   مدتها 03 ايام والذي لقي موافقة السلطة السلمية.",
+        "18": "المادة الأولى: تمنح عطلة استثنائية (وفاة............) للسيد(ة).................................، مدتها 03 أيام ابتداء من ......................الى غاية ........................،",
+        "20": "المادة 2: يستأ نف المعني عمله بتاريخ .............................."
+      },
+      "notes": [
+        "Unlabeled blank after “وفاة” appears in request and disposition; map candidate to relationship/event descriptor only after RH confirms meaning. Names and rank repeat. Fixed “03 أيام” is not writable."
+      ],
+      "packageFindings": {
+        "mediaCount": 0,
+        "externalRelationships": [],
+        "mailMergeBookmarksContentControls": []
+      },
+      "sourceSha256": "fcdd91ea22846c8c92f1740bf22aff5df69e9bbb9b3fd692c18572c34a131969",
+      "cleanup": {
+        "version": 1,
+        "removedRedLines": 9,
+        "removedAnnotationText": 40
+      }
+    },
+    "sick-leave": {
+      "file": "sick-leave.docx",
+      "sourceFilename": "سند عطلة مرضية.docx",
+      "sha256": "90733d1efde133f8774ac8aff6620160d26c062f5c797669e0b5436445c8b676",
+      "title": "سند عطلة مرضية",
+      "category": "medical-leave",
+      "usable": true,
+      "parts": {
+        "word/document.xml": [
+          {
+            "paragraph": 4,
+            "start": 40,
+            "end": 41,
+            "expected": " ",
+            "key": "issuedAt",
+            "runIndices": [
+              6
+            ],
+            "fixedPrefix": "الجزائر، في",
+            "fixedSuffix": "الرقــم:",
+            "paragraphText": "                             الجزائر، في الرقــم: 2018-         م. ع. ا/م. م ب/م ف م"
+          },
+          {
+            "paragraph": 4,
+            "start": 55,
+            "end": 64,
+            "expected": "         ",
+            "key": "reference",
+            "runIndices": [
+              11
+            ],
+            "fixedPrefix": "2018-",
+            "fixedSuffix": "م. ع. ا/م. م ب/م ف م",
+            "paragraphText": "                             الجزائر، في الرقــم: 2018-         م. ع. ا/م. م ب/م ف م"
+          },
+          {
+            "paragraph": 13,
+            "start": 31,
+            "end": 40,
+            "expected": ".........",
+            "key": "legalDecreeNumber",
+            "runIndices": [
+              5
+            ],
+            "paragraphText": "-   بمقتضى المرسوم التنفيذي رقم.........المؤرخ في ....................، المتضمن القانون الاساسي   الخاص بالموظفين المنتمين.........................................  "
+          },
+          {
+            "paragraph": 13,
+            "start": 50,
+            "end": 70,
+            "expected": "....................",
+            "key": "legalDecreeDate",
+            "runIndices": [
+              7
+            ],
+            "paragraphText": "-   بمقتضى المرسوم التنفيذي رقم.........المؤرخ في ....................، المتضمن القانون الاساسي   الخاص بالموظفين المنتمين.........................................  "
+          },
+          {
+            "paragraph": 13,
+            "start": 122,
+            "end": 163,
+            "expected": ".........................................",
+            "key": "coveredEmployeeCategory",
+            "runIndices": [
+              11
+            ],
+            "paragraphText": "-   بمقتضى المرسوم التنفيذي رقم.........المؤرخ في ....................، المتضمن القانون الاساسي   الخاص بالموظفين المنتمين.........................................  "
+          },
+          {
+            "paragraph": 15,
+            "start": 20,
+            "end": 29,
+            "expected": ".........",
+            "key": "medicalCorrespondenceNumber",
+            "runIndices": [
+              4
+            ],
+            "paragraphText": "- بناء على المراسلة ......... المؤرخة في ...............والصادرة عن.............     المتضمنة ارسال شهادة طبية الخاصة بالسيد ........المؤرخة في ..........المسلمة من طرف ..........المتعلقة بمنح المعني التوقف عن العمل مدتها ...............هذا ابتداء من ................الى غاية ..................."
+          },
+          {
+            "paragraph": 15,
+            "start": 41,
+            "end": 56,
+            "expected": "...............",
+            "key": "medicalCorrespondenceDate",
+            "runIndices": [
+              4
+            ],
+            "paragraphText": "- بناء على المراسلة ......... المؤرخة في ...............والصادرة عن.............     المتضمنة ارسال شهادة طبية الخاصة بالسيد ........المؤرخة في ..........المسلمة من طرف ..........المتعلقة بمنح المعني التوقف عن العمل مدتها ...............هذا ابتداء من ................الى غاية ..................."
+          },
+          {
+            "paragraph": 15,
+            "start": 67,
+            "end": 80,
+            "expected": ".............",
+            "key": "medicalSource",
+            "runIndices": [
+              4
+            ],
+            "paragraphText": "- بناء على المراسلة ......... المؤرخة في ...............والصادرة عن.............     المتضمنة ارسال شهادة طبية الخاصة بالسيد ........المؤرخة في ..........المسلمة من طرف ..........المتعلقة بمنح المعني التوقف عن العمل مدتها ...............هذا ابتداء من ................الى غاية ..................."
+          },
+          {
+            "paragraph": 15,
+            "start": 125,
+            "end": 133,
+            "expected": "........",
+            "key": "employeeName",
+            "runIndices": [
+              7
+            ],
+            "paragraphText": "- بناء على المراسلة ......... المؤرخة في ...............والصادرة عن.............     المتضمنة ارسال شهادة طبية الخاصة بالسيد ........المؤرخة في ..........المسلمة من طرف ..........المتعلقة بمنح المعني التوقف عن العمل مدتها ...............هذا ابتداء من ................الى غاية ..................."
+          },
+          {
+            "paragraph": 15,
+            "start": 144,
+            "end": 154,
+            "expected": "..........",
+            "key": "medicalCertificateDate",
+            "runIndices": [
+              9
+            ],
+            "paragraphText": "- بناء على المراسلة ......... المؤرخة في ...............والصادرة عن.............     المتضمنة ارسال شهادة طبية الخاصة بالسيد ........المؤرخة في ..........المسلمة من طرف ..........المتعلقة بمنح المعني التوقف عن العمل مدتها ...............هذا ابتداء من ................الى غاية ..................."
+          },
+          {
+            "paragraph": 15,
+            "start": 169,
+            "end": 179,
+            "expected": "..........",
+            "key": "doctorName",
+            "runIndices": [
+              13
+            ],
+            "paragraphText": "- بناء على المراسلة ......... المؤرخة في ...............والصادرة عن.............     المتضمنة ارسال شهادة طبية الخاصة بالسيد ........المؤرخة في ..........المسلمة من طرف ..........المتعلقة بمنح المعني التوقف عن العمل مدتها ...............هذا ابتداء من ................الى غاية ..................."
+          },
+          {
+            "paragraph": 15,
+            "start": 222,
+            "end": 237,
+            "expected": "...............",
+            "key": "days",
+            "runIndices": [
+              15
+            ],
+            "paragraphText": "- بناء على المراسلة ......... المؤرخة في ...............والصادرة عن.............     المتضمنة ارسال شهادة طبية الخاصة بالسيد ........المؤرخة في ..........المسلمة من طرف ..........المتعلقة بمنح المعني التوقف عن العمل مدتها ...............هذا ابتداء من ................الى غاية ..................."
+          },
+          {
+            "paragraph": 15,
+            "start": 251,
+            "end": 267,
+            "expected": "................",
+            "key": "startDate",
+            "runIndices": [
+              21
+            ],
+            "paragraphText": "- بناء على المراسلة ......... المؤرخة في ...............والصادرة عن.............     المتضمنة ارسال شهادة طبية الخاصة بالسيد ........المؤرخة في ..........المسلمة من طرف ..........المتعلقة بمنح المعني التوقف عن العمل مدتها ...............هذا ابتداء من ................الى غاية ..................."
+          },
+          {
+            "paragraph": 15,
+            "start": 276,
+            "end": 295,
+            "expected": "...................",
+            "key": "endDate",
+            "runIndices": [
+              23
+            ],
+            "paragraphText": "- بناء على المراسلة ......... المؤرخة في ...............والصادرة عن.............     المتضمنة ارسال شهادة طبية الخاصة بالسيد ........المؤرخة في ..........المسلمة من طرف ..........المتعلقة بمنح المعني التوقف عن العمل مدتها ...............هذا ابتداء من ................الى غاية ..................."
+          },
+          {
+            "paragraph": 19,
+            "start": 31,
+            "end": 56,
+            "expected": ".........................",
+            "key": "employeeName",
+            "runIndices": [
+              7,
+              8,
+              9
+            ],
+            "paragraphText": "المادة الأولى: يستفيد السيد(ة) ......................... من عطلة مرضيـــة بدون اجرة مدتها ....... يوما   وهذا ابتداء من ...................  الى غاية ...................،"
+          },
+          {
+            "paragraph": 19,
+            "start": 90,
+            "end": 97,
+            "expected": ".......",
+            "key": "days",
+            "runIndices": [
+              14
+            ],
+            "paragraphText": "المادة الأولى: يستفيد السيد(ة) ......................... من عطلة مرضيـــة بدون اجرة مدتها ....... يوما   وهذا ابتداء من ...................  الى غاية ...................،"
+          },
+          {
+            "paragraph": 19,
+            "start": 120,
+            "end": 139,
+            "expected": "...................",
+            "key": "startDate",
+            "runIndices": [
+              18
+            ],
+            "paragraphText": "المادة الأولى: يستفيد السيد(ة) ......................... من عطلة مرضيـــة بدون اجرة مدتها ....... يوما   وهذا ابتداء من ...................  الى غاية ...................،"
+          },
+          {
+            "paragraph": 19,
+            "start": 150,
+            "end": 169,
+            "expected": "...................",
+            "key": "endDate",
+            "runIndices": [
+              20
+            ],
+            "paragraphText": "المادة الأولى: يستفيد السيد(ة) ......................... من عطلة مرضيـــة بدون اجرة مدتها ....... يوما   وهذا ابتداء من ...................  الى غاية ...................،"
+          },
+          {
+            "paragraph": 21,
+            "start": 39,
+            "end": 64,
+            "expected": ".........................",
+            "key": "returnDate",
+            "runIndices": [
+              12,
+              13
+            ],
+            "paragraphText": "المادة 2: يستأنف المعني(ة) عمله(ا) يوم ........................."
+          }
+        ]
+      },
+      "paragraphs": {
+        "4": "                             الجزائر، في الرقــم: 2018-         م. ع. ا/م. م ب/م ف م",
+        "13": "-   بمقتضى المرسوم التنفيذي رقم.........المؤرخ في ....................، المتضمن القانون الاساسي   الخاص بالموظفين المنتمين.........................................  ",
+        "15": "- بناء على المراسلة ......... المؤرخة في ...............والصادرة عن.............     المتضمنة ارسال شهادة طبية الخاصة بالسيد ........المؤرخة في ..........المسلمة من طرف ..........المتعلقة بمنح المعني التوقف عن العمل مدتها ...............هذا ابتداء من ................الى غاية ...................",
+        "19": "المادة الأولى: يستفيد السيد(ة) ......................... من عطلة مرضيـــة بدون اجرة مدتها ....... يوما   وهذا ابتداء من ...................  الى غاية ...................،",
+        "21": "المادة 2: يستأنف المعني(ة) عمله(ا) يوم ........................."
+      },
+      "notes": [
+        "Contains additional executive-decree number/date and covered-employee-category blanks with no current request-form input; require RH/legal source values before replacing. “بدون أجرة” (without pay) is fixed source text. Duration and dates repeat in recital and article."
+      ],
+      "packageFindings": {
+        "mediaCount": 0,
+        "externalRelationships": [],
+        "mailMergeBookmarksContentControls": []
+      },
+      "sourceSha256": "a683a1934c23f5b726c61e2e66e84f9c3a50b5898cca6a5be0f9239b5f5b38ad",
+      "cleanup": {
+        "version": 1,
+        "removedRedLines": 9,
+        "removedAnnotationText": 40
+      }
+    },
+    "maternity-leave": {
+      "file": "maternity-leave.docx",
+      "sourceFilename": "سنــد عطلــة امو مة.docx",
+      "sha256": "c04ee4d1d54d04c9a6aa748c9609ce1a3a8f36e54d8d77f582bb794a4fb65efa",
+      "title": "سند عطلة أمومة",
+      "category": "medical-leave",
+      "usable": true,
+      "parts": {
+        "word/document.xml": [
+          {
+            "paragraph": 4,
+            "start": 46,
+            "end": 47,
+            "expected": " ",
+            "key": "issuedAt",
+            "runIndices": [
+              7
+            ],
+            "fixedPrefix": "الجزائر، في",
+            "fixedSuffix": "الرقــم:",
+            "paragraphText": "                                   الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب"
+          },
+          {
+            "paragraph": 4,
+            "start": 61,
+            "end": 70,
+            "expected": "         ",
+            "key": "reference",
+            "runIndices": [
+              12
+            ],
+            "fixedPrefix": "2018-",
+            "fixedSuffix": "م. ع. ا/م. م. ب",
+            "paragraphText": "                                   الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب"
+          },
+          {
+            "paragraph": 13,
+            "start": 30,
+            "end": 50,
+            "expected": "....................",
+            "key": "legalDecreeNumber",
+            "runIndices": [
+              2
+            ],
+            "paragraphText": "- وبمقتضى المرسوم التنفيذي رقم.................... المؤرخ في ................... المتضمن القانون الاساسي   الخاص بالموظفين ...............................................،"
+          },
+          {
+            "paragraph": 13,
+            "start": 61,
+            "end": 80,
+            "expected": "...................",
+            "key": "legalDecreeDate",
+            "runIndices": [
+              4
+            ],
+            "paragraphText": "- وبمقتضى المرسوم التنفيذي رقم.................... المؤرخ في ................... المتضمن القانون الاساسي   الخاص بالموظفين ...............................................،"
+          },
+          {
+            "paragraph": 13,
+            "start": 123,
+            "end": 170,
+            "expected": "...............................................",
+            "key": "coveredEmployeeCategory",
+            "runIndices": [
+              6
+            ],
+            "paragraphText": "- وبمقتضى المرسوم التنفيذي رقم.................... المؤرخ في ................... المتضمن القانون الاساسي   الخاص بالموظفين ...............................................،"
+          },
+          {
+            "paragraph": 15,
+            "start": 25,
+            "end": 45,
+            "expected": "....................",
+            "key": "medicalCorrespondenceNumber",
+            "runIndices": [
+              2
+            ],
+            "paragraphText": "- وبناء على المراسلة رقم .................... المؤرخة في.................... والصادرة عن المديرية ……………………………، المتضمنة ارسال شهادة طبية الخاصة بالسيدة....................... المؤرخة في .................... المسلمة من طرف الدكتور(ة)................... والمتعلقة بمنح المعنية التوقف عن العمل لمدة ثمانية وتسعون (98) يوما وابتداء من ................... الى غاية................................، "
+          },
+          {
+            "paragraph": 15,
+            "start": 56,
+            "end": 76,
+            "expected": "....................",
+            "key": "medicalCorrespondenceDate",
+            "runIndices": [
+              4
+            ],
+            "paragraphText": "- وبناء على المراسلة رقم .................... المؤرخة في.................... والصادرة عن المديرية ……………………………، المتضمنة ارسال شهادة طبية الخاصة بالسيدة....................... المؤرخة في .................... المسلمة من طرف الدكتور(ة)................... والمتعلقة بمنح المعنية التوقف عن العمل لمدة ثمانية وتسعون (98) يوما وابتداء من ................... الى غاية................................، "
+          },
+          {
+            "paragraph": 15,
+            "start": 98,
+            "end": 109,
+            "expected": "……………………………",
+            "key": "medicalSource",
+            "runIndices": [
+              6
+            ],
+            "paragraphText": "- وبناء على المراسلة رقم .................... المؤرخة في.................... والصادرة عن المديرية ……………………………، المتضمنة ارسال شهادة طبية الخاصة بالسيدة....................... المؤرخة في .................... المسلمة من طرف الدكتور(ة)................... والمتعلقة بمنح المعنية التوقف عن العمل لمدة ثمانية وتسعون (98) يوما وابتداء من ................... الى غاية................................، "
+          },
+          {
+            "paragraph": 15,
+            "start": 151,
+            "end": 174,
+            "expected": ".......................",
+            "key": "employeeName",
+            "runIndices": [
+              10
+            ],
+            "paragraphText": "- وبناء على المراسلة رقم .................... المؤرخة في.................... والصادرة عن المديرية ……………………………، المتضمنة ارسال شهادة طبية الخاصة بالسيدة....................... المؤرخة في .................... المسلمة من طرف الدكتور(ة)................... والمتعلقة بمنح المعنية التوقف عن العمل لمدة ثمانية وتسعون (98) يوما وابتداء من ................... الى غاية................................، "
+          },
+          {
+            "paragraph": 15,
+            "start": 186,
+            "end": 206,
+            "expected": "....................",
+            "key": "medicalCertificateDate",
+            "runIndices": [
+              12
+            ],
+            "paragraphText": "- وبناء على المراسلة رقم .................... المؤرخة في.................... والصادرة عن المديرية ……………………………، المتضمنة ارسال شهادة طبية الخاصة بالسيدة....................... المؤرخة في .................... المسلمة من طرف الدكتور(ة)................... والمتعلقة بمنح المعنية التوقف عن العمل لمدة ثمانية وتسعون (98) يوما وابتداء من ................... الى غاية................................، "
+          },
+          {
+            "paragraph": 15,
+            "start": 232,
+            "end": 251,
+            "expected": "...................",
+            "key": "doctorName",
+            "runIndices": [
+              18
+            ],
+            "paragraphText": "- وبناء على المراسلة رقم .................... المؤرخة في.................... والصادرة عن المديرية ……………………………، المتضمنة ارسال شهادة طبية الخاصة بالسيدة....................... المؤرخة في .................... المسلمة من طرف الدكتور(ة)................... والمتعلقة بمنح المعنية التوقف عن العمل لمدة ثمانية وتسعون (98) يوما وابتداء من ................... الى غاية................................، "
+          },
+          {
+            "paragraph": 15,
+            "start": 331,
+            "end": 350,
+            "expected": "...................",
+            "key": "startDate",
+            "runIndices": [
+              22
+            ],
+            "paragraphText": "- وبناء على المراسلة رقم .................... المؤرخة في.................... والصادرة عن المديرية ……………………………، المتضمنة ارسال شهادة طبية الخاصة بالسيدة....................... المؤرخة في .................... المسلمة من طرف الدكتور(ة)................... والمتعلقة بمنح المعنية التوقف عن العمل لمدة ثمانية وتسعون (98) يوما وابتداء من ................... الى غاية................................، "
+          },
+          {
+            "paragraph": 15,
+            "start": 359,
+            "end": 391,
+            "expected": "................................",
+            "key": "endDate",
+            "runIndices": [
+              25,
+              26,
+              27
+            ],
+            "paragraphText": "- وبناء على المراسلة رقم .................... المؤرخة في.................... والصادرة عن المديرية ……………………………، المتضمنة ارسال شهادة طبية الخاصة بالسيدة....................... المؤرخة في .................... المسلمة من طرف الدكتور(ة)................... والمتعلقة بمنح المعنية التوقف عن العمل لمدة ثمانية وتسعون (98) يوما وابتداء من ................... الى غاية................................، "
+          },
+          {
+            "paragraph": 20,
+            "start": 29,
+            "end": 49,
+            "expected": "....................",
+            "key": "employeeName",
+            "runIndices": [
+              6
+            ],
+            "paragraphText": "المادة الأولى: تستفيد السيدة .................... من عطلة امومة بدون اجرة مدتها مائة و خمسون (150) يوما   وهذا ابتداء من ...................  الى غاية ...................،"
+          },
+          {
+            "paragraph": 20,
+            "start": 121,
+            "end": 140,
+            "expected": "...................",
+            "key": "startDate",
+            "runIndices": [
+              14
+            ],
+            "paragraphText": "المادة الأولى: تستفيد السيدة .................... من عطلة امومة بدون اجرة مدتها مائة و خمسون (150) يوما   وهذا ابتداء من ...................  الى غاية ...................،"
+          },
+          {
+            "paragraph": 20,
+            "start": 151,
+            "end": 170,
+            "expected": "...................",
+            "key": "endDate",
+            "runIndices": [
+              15
+            ],
+            "paragraphText": "المادة الأولى: تستفيد السيدة .................... من عطلة امومة بدون اجرة مدتها مائة و خمسون (150) يوما   وهذا ابتداء من ...................  الى غاية ...................،"
+          },
+          {
+            "paragraph": 22,
+            "start": 39,
+            "end": 69,
+            "expected": "..............................",
+            "key": "returnDate",
+            "runIndices": [
+              12
+            ],
+            "paragraphText": "المادة 2: تستأ نف المعنية عملها بتاريخ ..............................،"
+          }
+        ]
+      },
+      "paragraphs": {
+        "4": "                                   الجزائر، في الرقــم: 2018-         م. ع. ا/م. م. ب",
+        "13": "- وبمقتضى المرسوم التنفيذي رقم.................... المؤرخ في ................... المتضمن القانون الاساسي   الخاص بالموظفين ...............................................،",
+        "15": "- وبناء على المراسلة رقم .................... المؤرخة في.................... والصادرة عن المديرية ……………………………، المتضمنة ارسال شهادة طبية الخاصة بالسيدة....................... المؤرخة في .................... المسلمة من طرف الدكتور(ة)................... والمتعلقة بمنح المعنية التوقف عن العمل لمدة ثمانية وتسعون (98) يوما وابتداء من ................... الى غاية................................، ",
+        "20": "المادة الأولى: تستفيد السيدة .................... من عطلة امومة بدون اجرة مدتها مائة و خمسون (150) يوما   وهذا ابتداء من ...................  الى غاية ...................،",
+        "22": "المادة 2: تستأ نف المعنية عملها بتاريخ ..............................،"
+      },
+      "notes": [
+        "98-day recital conflicts with 150-day dispositive clause. Preserve both numbers and all text exactly; require RH/legal confirmation, do not choose or reconcile. Contains executive-decree/category blanks without current request-form input. Female wording and no-pay clause are fixed source text."
+      ],
+      "packageFindings": {
+        "mediaCount": 0,
+        "externalRelationships": [],
+        "mailMergeBookmarksContentControls": []
+      },
+      "sourceSha256": "3c25fc6aaf058d59c004fd519cce6592d9cb5d85f655cc19b608c31f871a1134",
+      "cleanup": {
+        "version": 1,
+        "removedRedLines": 9,
+        "removedAnnotationText": 40
+      }
+    }
+  },
+  "requiresAdditionalIssueFields": [
+    {
+      "templateKeys": [
+        "sick-leave",
+        "maternity-leave"
+      ],
+      "key": "legalDecreeNumber",
+      "paragraph": 13,
+      "sourceMeaning": "Executive decree number in the legal preamble."
+    },
+    {
+      "templateKeys": [
+        "sick-leave",
+        "maternity-leave"
+      ],
+      "key": "legalDecreeDate",
+      "paragraph": 13,
+      "sourceMeaning": "Executive decree date in the legal preamble."
+    },
+    {
+      "templateKeys": [
+        "sick-leave",
+        "maternity-leave"
+      ],
+      "key": "coveredEmployeeCategory",
+      "paragraph": 13,
+      "sourceMeaning": "Employee category/professional body covered by cited decree."
+    }
+  ]
+}

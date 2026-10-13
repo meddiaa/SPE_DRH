@@ -59,8 +59,10 @@ function employeeNavigationCounts(s) {
       [documents.filter(request => ["submitted", "in_progress", "approved"].includes(request.status)).length, "documentsPending"] : null,
     myLeaves: !s.leaveRequestsLoading && !s.leaveRequestsError ?
       [s.employeeLeaveRequests.filter(request => request.status === "submitted").length, "leavesPending"] : null,
-    myDocuments: !s.documentRequestsLoading && !s.documentRequestsError ?
-      [documents.filter(request => request.status === "issued").length, "documentsReady"] : null
+    myDocuments: !s.documentRequestsLoading && !s.documentRequestsError && !s.leaveRequestsLoading && !s.leaveRequestsError ?
+      [documents.filter(request => request.status === "issued").length +
+        s.employeeLeaveRequests.filter(request => request.status === "approved" && request.documentAvailable === true).length,
+      "documentsReady"] : null
   };
 }
 

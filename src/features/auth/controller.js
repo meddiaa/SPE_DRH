@@ -8,7 +8,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.employeeLeaveCatalog = [];
     state.employeeLeaveCatalogLoading = false;
     state.employeeLeaveCatalogError = "";
-    state.employeeLeaveDraft = { typeId: "", startDate: "", endDate: "", reason: "" };
+    state.employeeLeaveDraft = { typeId: "", startDate: "", endDate: "", reason: "", details: {} };
     state.employeeLeaveRequests = [];
     state.leaveBalances = [];
     state.employeeLeaveStep = 1;
@@ -96,9 +96,18 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.requests = [];
     state.documentFlowVersion += 1;
     state.documentRequestsLoading = false;
+    state.documentDetailLoading = false;
+    state.documentDetailError = "";
+    state.leaveDetailLoading = false;
     state.documentRequestsError = "";
     state.documentSubmitBusy = false;
     state.documentSubmitError = "";
+    state.documentRequestDetails = {};
+    state.paperIssueDraft = {};
+    state.paperReviewConfirmed = false;
+    state.manualSignatureTarget = null;
+    state.manualSignatureBusy = false;
+    state.manualSignatureError = false;
     state.registrationRequests = [];
     state.accountRequestSearch = "";
     state.accountRequestStatus = "all";

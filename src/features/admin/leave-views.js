@@ -10,7 +10,7 @@ export function leaveResults(s) {
   return `<p class="filter-count" role="status">${t(s.lang, "resultCount").replace("{count}", items.length)}</p>
     <div class="table-wrap"><table><thead><tr>${["leaveTypes", "leaveDefaultDays", "status", "action"].map(key => `<th scope="col">${t(s.lang, key)}</th>`).join("")}</tr></thead><tbody>${items.map(type => `<tr>
       <td data-label="${t(s.lang, "leaveTypes")}">${h(type.names[s.lang] || type.names.fr)}</td>
-      <td data-label="${t(s.lang, "leaveDefaultDays")}">${t(s.lang, "leaveDaysCount").replace("{count}", h(type.defaultDays))}</td>
+      <td data-label="${t(s.lang, "leaveDefaultDays")}">${type.defaultDays == null ? t(s.lang, "leaveVariableDuration") : t(s.lang, "leaveDaysCount").replace("{count}", h(type.defaultDays))}</td>
       <td data-label="${t(s.lang, "status")}"><span class="status-pill ${type.active ? "status--approved" : "status--cancelled"}">${t(s.lang, type.active ? "catalogActive" : "catalogRetiredStatus")}</span></td>
       <td data-label="${t(s.lang, "action")}">${type.active ? `<button type="button" class="text-button text-button--danger" data-action="delete-leave-type" data-id="${h(type.id)}">${t(s.lang, "deleteLeaveType")}</button>` : "—"}</td>
     </tr>`).join("")}</tbody></table></div>`;

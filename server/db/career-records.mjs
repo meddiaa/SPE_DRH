@@ -1,4 +1,5 @@
 import { inTransaction } from "./mysql.mjs";
+import { createHash } from "node:crypto";
 import { appendAudit } from "./audit.mjs";
 import { validateCareerRecord } from "../lib/career-record-validation.mjs";
 import { careerRegisterColumns } from "../../src/features/hr/career-register-fields.js";
@@ -71,7 +72,7 @@ async function versionsWithData(db, employeeId, protection, lock = false) {
   return { rows, records };
 }
 
-export async function listCareerRecords(pool, { section, q = "", name = "", internalCode = "", status = "", page = 1, userId, ip }, protection) {
+export async function listCareerRecords(pool, { section, q = "", name = "", internalCode = "", status = "", page = 1, userId, ip }, protection, output = null) {
   if (!SECTIONS.has(section) || !Number.isSafeInteger(page) || page < 1 || page > 100000 ||
       [q, name, internalCode, status].some(value => typeof value !== "string" || value.length > 100) ||
       (status && !statuses.has(status))) return { status: 400, error: "Invalid search" };
@@ -84,14 +85,20 @@ export async function listCareerRecords(pool, { section, q = "", name = "", inte
     if (status) { clauses.push("e.employment_status = ?"); args.push(status); }
     const where = clauses.join(" AND ");
     const [countRows] = await db.execute(`SELECT COUNT(*) AS total FROM employees e JOIN employee_career_records r ON ${where}`, args);
-    const pageSize = 25;
-    const offset = (page - 1) * pageSize;
+    // Output callers are internal server adapters, never request body options.
+    // One transaction covers the filtered snapshot, generated file and audit.
+    if (output && Number(countRows[0].total) > 500) return { status: 409, error: "EXPORT_TOO_LARGE", limit: 500 };
+    const pageSize = output ? 500 : 25;
+    const rowLimit = output ? pageSize + 1 : pageSize;
+    const offset = output ? 0 : (page - 1) * pageSize;
     const civilSelect = section === "civil" ? "" : ", c.encrypted_payload AS civil_payload, c.version AS civil_version, c.code_counter AS civil_counter";
     const civilJoin = section === "civil" ? "" : "LEFT JOIN employee_career_records c ON c.employee_id = e.employee_id AND c.section = 'civil'";
     const [rows] = await db.execute(`SELECT e.employee_id, e.employee_number, e.internal_code, e.first_name, e.last_name,
-      e.employment_status, r.version, r.encrypted_payload, r.code_counter, r.updated_by_user_id, r.updated_at${civilSelect}
+      e.employment_status, r.version, r.encrypted_payload, r.code_counter, r.updated_by_user_id, r.updated_at,
+      r.reference_version_id, r.form_reference_version_id${civilSelect}
       FROM employees e JOIN employee_career_records r ON ${where} ${civilJoin}
-      ORDER BY e.last_name, e.first_name, e.employee_id LIMIT ${pageSize} OFFSET ${offset}`, args);
+      ORDER BY e.last_name, e.first_name, e.employee_id LIMIT ${rowLimit} OFFSET ${offset}`, args);
+    if (output && rows.length > 500) return { status: 409, error: "EXPORT_TOO_LARGE", limit: 500 };
     const employees = rows.map(row => {
       const data = protection.decrypt(row.encrypted_payload, contextFor(row.employee_id, section, row.version));
       const civilData = section === "civil" ? data : row.civil_payload
@@ -105,13 +112,24 @@ export async function listCareerRecords(pool, { section, q = "", name = "", inte
       return { ...employeeView(row), ...safeDisplayFields,
         recordVersion: Number(row.version), sections: { [section]: Number(row.version) } };
     });
+    if (output) {
+      const body = await output.render(employees, { db, rows });
+      await auditRead(db, { userId, ip, entityType: "CAREER_REGISTER_EXPORT", description: "RH career register exported",
+        details: { section, lang: output.lang, format: "xlsx", results: employees.length,
+          records: employees.map((employee, index) => ({ employeeId: employee.id, version: employee.recordVersion,
+            civilVersion: section === "civil" ? employee.recordVersion : Number(rows[index].civil_version) || null,
+            referenceVersionId: Number(rows[index].reference_version_id) || null,
+            formReferenceVersionId: Number(rows[index].form_reference_version_id) || null })),
+          sha256: createHash("sha256").update(body).digest("hex") } });
+      return { status: 200, body };
+    }
     await auditRead(db, { userId, ip, entityType: "CAREER_RECORD_LIST", description: "RH career record list read",
       details: { section, page, results: employees.length, employeeIds: employees.map(employee => employee.id) } });
     return { status: 200, employees, page, pageSize, total: Number(countRows[0].total) };
   });
 }
 
-export async function getCareerRecords(pool, { employeeId, userId, ip }, protection) {
+export async function getCareerRecords(pool, { employeeId, userId, ip }, protection, output = null) {
   if (!Number.isSafeInteger(employeeId) || employeeId < 1) return { status: 404, error: "Not found" };
   return inTransaction(pool, async db => {
     const employee = await employeeRow(db, employeeId);
@@ -139,10 +157,18 @@ export async function getCareerRecords(pool, { employeeId, userId, ip }, protect
         formSnapshots.set(snapshot.versionId, snapshot);
       }
     }
-    await auditRead(db, { userId, ip, entityType: "CAREER_RECORDS", employeeId, description: "RH career records read" });
-    return { status: 200, employee: employeeView(employee), records, references: { active, snapshots: [...snapshots.values()] },
+    const dossier = { status: 200, employee: employeeView(employee), records, references: { active, snapshots: [...snapshots.values()] },
       formReferences: { active: activeFormReferences, snapshots: [...formSnapshots.values()] },
       links: links(employeeId, employee.internal_code, rows) };
+    if (output) {
+      const body = await output.render(dossier);
+      await auditRead(db, { userId, ip, entityType: "CAREER_DOSSIER_PRINT", employeeId, description: "RH saved career dossier prepared for printing",
+        details: { lang: output.lang, format: "html", versions: { civil: versionOf(rows.civil), initial: versionOf(rows.initial), current: versionOf(rows.current) },
+          sha256: createHash("sha256").update(body).digest("hex") } });
+      return { status: 200, body };
+    }
+    await auditRead(db, { userId, ip, entityType: "CAREER_RECORDS", employeeId, description: "RH career records read" });
+    return dossier;
   });
 }
 
