@@ -1,0 +1,45 @@
+CREATE TABLE employee_career_history_entries (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    employee_id INT NOT NULL,
+    kind ENUM('rank', 'senior-position', 'senior-function') NOT NULL,
+    version INT UNSIGNED NOT NULL,
+    event_date DATE NOT NULL,
+    encrypted_payload MEDIUMTEXT NOT NULL,
+    event_fingerprint BINARY(32) NOT NULL,
+    reference_version_id BIGINT UNSIGNED NOT NULL,
+    civil_version INT UNSIGNED NOT NULL,
+    created_by_user_id INT NOT NULL,
+    updated_by_user_id INT NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    UNIQUE KEY uq_career_history_owner (id, employee_id, kind),
+    UNIQUE KEY uq_career_history_event (employee_id, kind, event_fingerprint),
+    KEY idx_career_history_chronology (employee_id, kind, event_date, id),
+    CONSTRAINT chk_career_history_version CHECK (version >= 1),
+    CONSTRAINT chk_career_history_civil_version CHECK (civil_version >= 1),
+    CONSTRAINT fk_career_history_employee FOREIGN KEY (employee_id) REFERENCES employees(employee_id),
+    CONSTRAINT fk_career_history_reference FOREIGN KEY (reference_version_id) REFERENCES career_reference_snapshots(id),
+    CONSTRAINT fk_career_history_creator FOREIGN KEY (created_by_user_id) REFERENCES users(user_id),
+    CONSTRAINT fk_career_history_updater FOREIGN KEY (updated_by_user_id) REFERENCES users(user_id)
+);
+
+CREATE TABLE employee_career_history_revisions (
+    entry_id INT UNSIGNED NOT NULL,
+    employee_id INT NOT NULL,
+    kind ENUM('rank', 'senior-position', 'senior-function') NOT NULL,
+    version INT UNSIGNED NOT NULL,
+    encrypted_payload MEDIUMTEXT NOT NULL,
+    encrypted_reason TEXT NULL,
+    reference_version_id BIGINT UNSIGNED NOT NULL,
+    civil_version INT UNSIGNED NOT NULL,
+    actor_user_id INT NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (entry_id, version),
+    KEY idx_career_history_revisions_owner (employee_id, kind, entry_id, version),
+    CONSTRAINT chk_career_history_revision_version CHECK (version >= 1),
+    CONSTRAINT chk_career_history_revision_reason CHECK (version = 1 OR encrypted_reason IS NOT NULL),
+    CONSTRAINT fk_career_history_revision_entry FOREIGN KEY (entry_id, employee_id, kind)
+        REFERENCES employee_career_history_entries(id, employee_id, kind),
+    CONSTRAINT fk_career_history_revision_reference FOREIGN KEY (reference_version_id) REFERENCES career_reference_snapshots(id),
+    CONSTRAINT fk_career_history_revision_actor FOREIGN KEY (actor_user_id) REFERENCES users(user_id)
+);

@@ -43,11 +43,14 @@ function currentPage(s) {
   return s.page;
 }
 
-const careerPages = ["careers", "careerCivilStatus", "careerInitialSituation", "careerCurrentSituation"];
+const careerPages = ["careers", "careerCivilStatus", "careerInitialSituation", "careerCurrentSituation", "careerRankHistory", "careerSeniorPositionHistory", "careerSeniorFunctionHistory"];
 const careerItems = [
   ["careerCivilStatus", "careerCivilStatus"],
   ["careerInitialSituation", "careerInitialSituation"],
-  ["careerCurrentSituation", "careerCurrentSituation"]
+  ["careerCurrentSituation", "careerCurrentSituation"],
+  ["careerRankHistory", "careerRankHistory"],
+  ["careerSeniorPositionHistory", "careerSeniorPositionHistory"],
+  ["careerSeniorFunctionHistory", "careerSeniorFunctionHistory"]
 ];
 
 function employeeNavigationCounts(s) {

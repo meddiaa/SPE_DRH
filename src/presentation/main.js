@@ -3,6 +3,7 @@ import { canPage } from "../app/access.js";
 import { render } from "../views.js";
 import { t } from "../shared/i18n.js";
 import { createCivilStatusController, careerSectionPages } from "../features/hr/civil-status-controller.js";
+import { careerHistoryPages } from "../features/hr/career-history-api.js";
 import { createAdministrativeStatusController } from "../features/hr/administrative-status-controller.js";
 import { presentationRoles, presentationState } from "./state.js";
 import { loadPresentationPersonnel } from "./career-registry.js";
@@ -19,7 +20,7 @@ const app = document.getElementById("app");
 const initialRole = location.hash.slice(1).split("/")[0];
 let state = presentationState(presentationRoles.includes(initialRole) ? initialRole : "employee");
 state.page = restorePageLocation(state, location.hash, true);
-state.careerMenuOpen = careerSectionPages.has(state.page) || state.page === "careers";
+state.careerMenuOpen = careerSectionPages.has(state.page) || !!careerHistoryPages[state.page] || state.page === "careers";
 if (isCareerList(state)) loadPresentationPersonnel(state);
 let civilStatus = createCivilStatusController({ state, draw });
 let administrativeStatus = createAdministrativeStatusController({ state, draw });
@@ -65,7 +66,7 @@ function go(page) {
     state.employeeLeaveError = "";
   }
   careerSections.reset();
-  if (careerSectionPages.has(page) || page === "careers") state.careerMenuOpen = true;
+  if (careerSectionPages.has(page) || careerHistoryPages[page] || page === "careers") state.careerMenuOpen = true;
   else state.careerWorkbookContext = {};
   state.page = page;
   if (isCareerList(state)) loadPresentationPersonnel(state);

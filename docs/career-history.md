@@ -1,0 +1,117 @@
+# Employee career histories
+
+## RH workflow
+
+Under **Gestion des carrières**, three additional destinations are available in
+Arabic, French and English:
+
+- **المسار المهني في الرتب** — Historique des grades / Grade history.
+- **المسار المهني في المناصب العليا** — Historique des postes supérieurs / Senior position history.
+- **المسار المهني في الوظائف العليا** — Historique des fonctions supérieures / Senior function history.
+
+Search by the saved employee's name or internal code, select their civil-status
+record, and consult the entries from oldest to newest. Choose **Ajouter un
+événement antérieur**, enter the relevant archival fields, review and confirm.
+The saved entry immediately appears in the selected employee's list. Opening an
+entry permits consultation or a confirmed correction with a mandatory reason.
+There is no delete action. Closing a modified form requires confirmation.
+
+The workbook's 7, 7 and 15 event columns are retained in their original order.
+Names and employee identifiers come from civil status and cannot be supplied as
+independent history fields. All available termination fields are present for
+senior functions; they may remain blank for an ongoing appointment. Optional
+document number/date fields must be completed as pairs. Dates cannot be in the
+future or precede the saved birth date. Retroactive appointments and financial
+visas dated before a signed decision remain permitted. The senior-position sheet
+contains no separate appointment-date column; its decision date orders that list.
+
+History is separate from the initial/current administrative snapshots. Adding a
+backdated entry or correcting history **does not overwrite** those records, an
+employee's current grade or the original career-decisions workflow. Each history
+belongs to the same employee foreign key as the civil dossier.
+
+## Workbook and references
+
+The [workbook inventory](career-history-workbook.md) identifies the exact source
+cells, tables, dropdowns, formulas and source SHA-256. No VBA is executed. The
+history tables contain no body formulas; application category/allowance prefills
+reuse the existing database reference calculations and are verified on save.
+
+As explicitly confirmed by the user, existing reference snapshots remain in
+use. The broader rank catalog in the new workbook is not imported: six groups
+have conflicting categories. Existing scales are still provisional pending DRH
+approval, including their historical applicability and effective dates. An entry
+pins the reference snapshot used at creation; corrections retain that snapshot.
+Publishing another reference version never silently recalculates saved history.
+Missing or ambiguous references block calculation instead of inventing a value.
+
+## Database, authorization and traceability
+
+Migration **017_employee_career_history.sql** adds
+`employee_career_history_entries` and `employee_career_history_revisions`.
+No existing employee or career data is rewritten.
+
+- Reads require an authenticated RH account and `employees.view`. Creates and
+  corrections additionally require `employees.manage`, same-origin verification
+  and CSRF. Employees and administrators are denied even if accidentally granted
+  these permissions. Internal revision reads also require `history.view`; no
+  technical version-history interface is introduced.
+- Payloads and correction reasons use AES-256-GCM. Authentication context binds
+  each ciphertext to its employee, history kind, event ID, revision and purpose.
+  Copying ciphertext to another employee or event fails authentication.
+- Saves lock the employee/civil record and compare the civil version. Corrections
+  additionally lock and compare the event version. Stale writes return 409.
+- A keyed event fingerprint and unique constraint reject exact duplicate events
+  and conflicting corrections without storing their content in plaintext hashes.
+- Entry, immutable revision and audit commit in one MySQL transaction. Reads are
+  audited before delivery. Failed audits roll back writes or withhold the read.
+  Audit metadata includes IDs, versions, pinned reference ID and workbook hash;
+  names and document text are not copied into audit values.
+- Searches and history reads are paginated. Date indexes and ownership predicates
+  keep queries bounded. Deletion is unavailable through the API.
+- The browser clears history state on logout, role/session changes and navigation;
+  stale asynchronous responses cannot restore another selected employee's data.
+  Personnel data are not stored in URLs or browser storage.
+
+API routes:
+
+```text
+GET  /api/hr/employees/:employeeId/career-history?kind=rank&page=1
+POST /api/hr/employees/:employeeId/career-history/:kind
+POST /api/hr/employees/:employeeId/career-history/:kind/:entryId
+```
+
+Kinds are `rank`, `senior-position` and `senior-function`. Creation requires
+`data` and `expectedCivilVersion`; corrections also require `expectedVersion`
+and `reason`. The UI supplies `referenceVersion` to detect a changed reference
+snapshot. All values are validated again on the server.
+
+## Running and verification
+
+Run `npm.cmd run db:migrate`, then restart `npm.cmd start`. The isolated
+presentation exposes the destinations as read-only notices; database-backed
+history entry is available in the normal authenticated portal.
+
+`npm.cmd run test:career-history` covers source fields, validation, API boundaries,
+encryption, snapshots, duplicate protection and audit failures. Set `TEST_DB_*`
+to a disposable MySQL instance to run real persistence/concurrency tests. Tests
+never load `.env` or use the application database credentials.
+
+For the optional real Chrome workflow, additionally set
+`CAREER_HISTORY_BROWSER=1` before running that command. It creates and corrects
+all three forms through the real UI and isolated database; it also verifies
+field calculations/errors, confirmations, languages, RTL, module loading and
+page refresh. Without test database credentials, the MySQL case is explicitly
+skipped. `npm.cmd test` includes the new test group and existing regressions.
+
+Verification on 19 October 2026: the full suite completed successfully against
+the disposable MySQL instance (454 passing tests, one optional Word-converter
+case skipped). The additional Chrome run created and corrected each of the
+three event types through the real authenticated UI. SQL tests confirmed
+restart persistence, wrong-employee/kind rejection, single-winner concurrent
+corrections, encrypted payload/reason storage, duplicate rejection and audit
+failure rollback. The existing three dossier snapshots remained byte-identical.
+Migration 017 was then applied to the configured local development database;
+employee/dossier counts were unchanged, and no career-history examples were
+inserted into that database. The local portal was restarted and its new modules
+and anonymous-access boundary were checked.

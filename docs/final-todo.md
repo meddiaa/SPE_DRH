@@ -27,6 +27,7 @@ See [the persistence map](data-persistence.md) and [security review](security-re
 
 ## Career reference data
 
+- [ ] Review the broader rank catalog from `cours excel.xlsm` before importing it. The user confirmed on 19 October 2026 that existing database references must remain in use pending approval. The workbook contains 329 rank rows, including six groups with conflicting categories. Reconcile conflicting source rows, extended categories and historical applicability; do not silently replace existing reference snapshots. See [the workbook audit](career-history-workbook.md).
 - [ ] Complete approval and statutory integration of the career references.
   - [x] Migration 009 stores the six workbook lookup tables in typed MySQL snapshots; records and revisions are linked to their reference snapshot.
   - [x] Admin-only reference editing, confirmation, optimistic concurrency, transaction-scoped audit, database-backed RH dropdowns and server calculations are integrated. Historical records retain their original values and reference version.

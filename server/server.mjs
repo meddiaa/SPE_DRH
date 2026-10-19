@@ -14,6 +14,7 @@ import { createManualSignatureFeature } from "./features/manual-signature.mjs";
 import { createPersonnelFeature } from "./features/personnel.mjs";
 import { createCareerFeature } from "./features/careers.mjs";
 import { createCareerRecordsFeature } from "./features/career-records.mjs";
+import { createCareerHistoryFeature } from "./features/career-history.mjs";
 import { createCareerExportsFeature } from "./features/career-exports.mjs";
 import { createCareerReferencesFeature } from "./features/career-references.mjs";
 import { createFormReferencesFeature } from "./features/form-references.mjs";
@@ -74,6 +75,7 @@ export async function createPortalServer({
   const notifications = createNotificationFeature(auth, db);
   const manualSignature = createManualSignatureFeature(auth, db);
   const careerRecords = createCareerRecordsFeature(auth, db, protection);
+  const careerHistory = createCareerHistoryFeature(auth, db, protection);
   const careerExports = createCareerExportsFeature(auth, db, protection);
   const careerReferences = createCareerReferencesFeature(auth, db);
   const formReferences = createFormReferencesFeature(auth, db);
@@ -108,6 +110,7 @@ export async function createPortalServer({
     if (await leaveRequests.handle(request, response, url.pathname)) return;
     if (await careerExports.handle(request, response, url.pathname)) return;
     if (await careerRecords.handle(request, response, url.pathname)) return;
+    if (await careerHistory.handle(request, response, url.pathname)) return;
     if (await careerReferences.handle(request, response, url.pathname)) return;
     if (await formReferences.handle(request, response, url.pathname)) return;
     if (await payroll.handle(request, response, url.pathname)) return;

@@ -62,6 +62,10 @@ RH can review an employee's current direction, position, grade, and decision his
 
 Career reference tables are managed from the administrator's **Référentiels de carrière** sidebar page. Run `npm.cmd run db:migrate` for migration 010, which assigns the dedicated management permission only to admins. RH can still use the reference values in career forms, but cannot open or publish reference tables. Publications remain confirmed, versioned and audited.
 
+## Employee career history
+
+RH can also maintain **grade history, senior-position history and senior-function history** under Career Management. Select an existing civil-status employee, add dated archival entries and make confirmed corrections with a reason. The three workbook tables retain their 7/7/15 event fields; entries and immutable revisions are encrypted, linked to that employee, and audited transactionally. Backdated entries do not replace initial/current administrative records. Run `npm.cmd run db:migrate` for migration 017 before restarting. See [career history usage and security](docs/career-history.md) and [the new workbook inventory](docs/career-history-workbook.md). The broader rank catalog remains pending approval; current database references are preserved.
+
 ## Personnel import and RH dossier
 
 The organigram and original SQL sketch define the structure, but neither is an authoritative employee list. Obtain a DRH-approved employee and direction export before importing real personnel. The import command accepts two UTF-8 CSV files, checks identities and direction hierarchy, and defaults to a dry run. An applied import is insert-only, transactional, audited, and records the source hashes and database principal. See [docs/personnel-import.md](docs/personnel-import.md) for the exact fields and commands. Do not store real employee CSV files in this repository or use the fictional demo database for an authoritative import.

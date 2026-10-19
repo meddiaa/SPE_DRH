@@ -3,7 +3,7 @@ export const assignableRoles = Object.freeze(["employee", "hr", "admin"]);
 
 export function canPage(state, page) {
   if (page === "careerReferences") return state.signedIn && state.role === "admin" && hasPermission(state, "career_references.manage");
-  if (["careerCivilStatus", "careerInitialSituation", "careerCurrentSituation"].includes(page)) {
+  if (["careerCivilStatus", "careerInitialSituation", "careerCurrentSituation", "careerRankHistory", "careerSeniorPositionHistory", "careerSeniorFunctionHistory"].includes(page)) {
     return state.signedIn && state.role === "hr" && hasPermission(state, "employees.manage");
   }
   if (page === "dashboard" || page === "help" || page === "profile") return true;

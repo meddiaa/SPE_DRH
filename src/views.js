@@ -7,6 +7,8 @@ import { employeeDashboard, requestForm, myRequests, myDocuments, profile, emplo
 import { hrDashboard, queue, payroll } from "./features/hr/views.js";
 import { careers } from "./features/hr/career-views.js";
 import { careerRegister } from "./features/hr/career-register-views.js";
+import { careerHistory, careerHistoryDialog } from "./features/hr/career-history-views.js";
+import { careerHistoryPages } from "./features/hr/career-history-api.js";
 import { careerReferenceDialog, careerReferencesPage } from "./features/admin/career-reference-management.js";
 import { careerActionConfirmationView } from "./features/hr/career-action-confirmation.js";
 import { careerExportConfirmation } from "./features/hr/career-export-components.js";
@@ -51,6 +53,7 @@ function content(s) {
     if (s.page === "employees") return employeesPage(s);
     if (s.page === "leave") return leaveList(s);
     if (s.page === "careers") return careers(s);
+    if (careerHistoryPages[s.page]) return careerHistory(s);
     if (careerSectionPages.has(s.page)) {
       if (s.careerSectionMode === "dossier") return careers(s);
       if (s.careerSectionMode === "form") return s.page === "careerCivilStatus" ? civilStatus(s) : administrativeStatus(s);
@@ -73,6 +76,7 @@ export function render(s) {
   const returnPage = s.page === "detail" ? s.role === "employee" ? "myRequests" : "requests" :
     s.page === "leaveDetail" ? s.role === "employee" ? "myLeaves" : "leave" :
     s.page === "accountRequestDetail" ? "accountRequests" :
+    careerHistoryPages[s.page] && s.careerHistory?.employee ? s.page :
     careerSectionPages.has(s.page) && s.careerSectionMode !== "list" ? s.page : "dashboard";
   const returnButton = s.signedIn && s.page !== "dashboard" ? `<div class="page-return">${pageReturnButton(s, returnPage, s.employeeLeaveSubmitBusy)}</div>` : "";
   const footer = `<footer class="footer"><div class="footer-inner"><span>© 2026 ${t(s.lang, "ministry")} · ${t(s.lang, "footerDemo")}</span><div class="footer-links"><button type="button" class="text-button" data-action="help">${t(s.lang, "help")}</button><span>${t(s.lang, "privacy")}</span><span>${t(s.lang, "accessibility")}</span><a href="https://www.oilmines.gov.dz/" target="_blank" rel="noopener noreferrer">${t(s.lang, "publicSite")}</a></div></div></footer>`;
@@ -90,6 +94,7 @@ export function render(s) {
     <div class="${s.signedIn ? "workspace-layout" : "guest-layout"}">${navigation(s)}<main class="main-shell ${s.loading || (!s.signedIn && ["login", "register", "registrationSubmitted"].includes(s.page)) ? "main-shell--login" : ""}" id="main" tabindex="-1">${s.signedIn ? `<div class="workspace-content">${pageContent}</div>${footer}` : pageContent}</main></div>
     ${s.signedIn ? "" : footer}
     ${careerReferenceDialog(s)}
+    ${careerHistoryDialog(s)}
     ${careerActionConfirmationView(s)}
     ${careerExportConfirmation(s)}
     ${manualSignatureDialog(s)}

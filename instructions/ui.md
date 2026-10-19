@@ -210,6 +210,13 @@ The schema currently stores a `document_type` string rather than a catalog of al
 - Printable dossiers use the ministry identity, readable Arial/local Noto Sans Arabic typography, green RH section headings and A4 layout. Use RTL for Arabic and preserve numerical identifiers in LTR. Do not display audit/version history or imply that the internal dossier is an approved signed document.
 - Conserve paper: start dossier fields on the first page below a compact header and identity summary; do not create a separate cover page. Allow career sections and groups to flow across page boundaries, keep headings with subsequent content and keep individual field rows together. Use compact spacing and 12 mm vertical margins while preserving readable field text; never omit saved information to shorten the printout.
 
+## Career history entry
+
+- Keep the three history destinations inside the existing RH Career Management submenu, with full Arabic titles and corresponding French/English labels. Each opens a searchable civil-employee selector followed by that employee's chronological history.
+- Display saved names and internal code as read-only identity references. Preserve the workbook's 7/7/15 event fields and register column order; group senior-function appointment and termination fields for readability. Leave termination fields optional for ongoing appointments and require number/date pairs when a document is supplied.
+- Use the existing modal theme: blue Review/Edit, green Confirm and red Close/Cancel. Saving, editing and discarding modified drafts require confirmation. Keep valid fields when validation fails, mark only invalid fields, and focus the first error. Calculate category/allowance immediately from the selected database snapshot and retain the saved snapshot when correcting an entry.
+- Show dates and identifiers in readable LTR islands within Arabic RTL layouts. Include loading, empty, unavailable, conflict and duplicate states. After saving, return to the same employee's history; allow choosing another employee. Do not expose technical audit/revision history or deletion controls.
+
 ## Ministry paper requests
 
 - Offer the four supplied employment/installation papers under document requests and the nine supplied leave orders under leave requests. Translate catalog labels and supporting fields in all three interface languages.
