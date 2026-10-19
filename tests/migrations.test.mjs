@@ -5,10 +5,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { assertMigrated, migrate } from "../server/db/migrate.mjs";
+import { splitSqlStatements } from "../server/db/sql-statements.mjs";
 
 const file = "001_fixture.sql";
 const sql = "-- Migration fixture\nCREATE TABLE fixture (id INT PRIMARY KEY);\n";
 const digest = value => createHash("sha256").update(value).digest("hex");
+
+test("migration separators ignore comments, quoted text and escaped identifiers", () => {
+  assert.deepEqual(splitSqlStatements("-- comment; ignored\nSELECT 'a;b'; /* hidden; */ SELECT `a;b`; # end;\nSELECT 'it''s; ok';"),
+    ["SELECT 'a;b'", "SELECT `a;b`", "SELECT 'it''s; ok'"]);
+  assert.throws(() => splitSqlStatements("SELECT 'unfinished"), /Unterminated/u);
+  assert.throws(() => splitSqlStatements("/* unfinished"), /Unterminated/u);
+});
 
 async function fixture(contents, prior, work) {
   const directory = await mkdtemp(join(tmpdir(), "drh-migration-test-"));

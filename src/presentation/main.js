@@ -1,7 +1,7 @@
 import { rolePages } from "../app/state.js";
 import { canPage } from "../app/access.js";
 import { render } from "../views.js";
-import { t } from "../shared/i18n.js";
+import { t, readLanguagePreference, saveLanguagePreference } from "../shared/i18n.js";
 import { createCivilStatusController, careerSectionPages } from "../features/hr/civil-status-controller.js";
 import { careerHistoryPages } from "../features/hr/career-history-api.js";
 import { createAdministrativeStatusController } from "../features/hr/administrative-status-controller.js";
@@ -12,13 +12,14 @@ import { refreshCareerComputedControls } from "../features/hr/career-calculation
 import { createCareerSectionController, isCareerList } from "../features/hr/career-section-controller.js";
 import { createCareerActionConfirmation, careerFormHasUnsavedChanges } from "../features/hr/career-action-confirmation.js";
 import { restorePageLocation, rememberPageLocation } from "../app/location.js";
-import { focusFormStep } from "../ui/navigation.js";
+import { focusFormStep, focusCareerMenu, createWorkspaceScrolling } from "../ui/navigation.js";
 import { updatePaperDetail, validatePaperDetails } from "../features/documents/paper-fields.js";
 import { isValidLeaveDateRange } from "../features/leaves/employee-request-controller.js";
 
 const app = document.getElementById("app");
+const workspaceScrolling = createWorkspaceScrolling({ root: app });
 const initialRole = location.hash.slice(1).split("/")[0];
-let state = presentationState(presentationRoles.includes(initialRole) ? initialRole : "employee");
+let state = presentationState(presentationRoles.includes(initialRole) ? initialRole : "employee", readLanguagePreference());
 state.page = restorePageLocation(state, location.hash, true);
 state.careerMenuOpen = careerSectionPages.has(state.page) || !!careerHistoryPages[state.page] || state.page === "careers";
 if (isCareerList(state)) loadPresentationPersonnel(state);
@@ -30,10 +31,14 @@ let careerActionReturnFocus = null;
 let noticeTimer;
 
 function draw(focusHeading = false) {
+  const sidebarScroll = app.querySelector(".sidebar__links")?.scrollTop || 0;
   document.documentElement.lang = state.lang;
   document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
   document.title = `${t(state.lang, "portal")} · ${t(state.lang, "ministry")}`;
   app.innerHTML = render(state);
+  workspaceScrolling.sync();
+  const sidebar = app.querySelector(".sidebar__links");
+  if (sidebar) sidebar.scrollTop = sidebarScroll;
   rememberPageLocation(state, true);
   if (state.careerActionConfirmation) {
     app.querySelector('[data-action="career-action-confirm"]')?.focus({ preventScroll: true });
@@ -66,19 +71,19 @@ function go(page) {
     state.employeeLeaveError = "";
   }
   careerSections.reset();
-  if (careerSectionPages.has(page) || careerHistoryPages[page] || page === "careers") state.careerMenuOpen = true;
-  else state.careerWorkbookContext = {};
+  state.careerMenuOpen = careerSectionPages.has(page) || !!careerHistoryPages[page] || page === "careers";
+  if (!state.careerMenuOpen) state.careerWorkbookContext = {};
   state.page = page;
   if (isCareerList(state)) loadPresentationPersonnel(state);
   else { state.careerEmployees = []; state.careerTotal = 0; }
   state.menuOpen = false;
   draw();
-  window.scrollTo({ top: 0, behavior: "instant" });
+  window.scrollTo({ top: workspaceScrolling.pageTop(), behavior: "instant" });
 }
 
 function readOnlyNotice() {
   clearTimeout(noticeTimer);
-  state.toast = "presentationNotice";
+  state.toast = "actionUnavailable";
   draw();
   noticeTimer = setTimeout(() => { state.toast = ""; draw(); }, 3000);
 }
@@ -255,6 +260,7 @@ app.addEventListener("click", event => {
     return;
   } else if (action === "language" && ["fr", "en", "ar"].includes(target.dataset.lang)) {
     state.lang = target.dataset.lang;
+    saveLanguagePreference(state.lang);
     draw();
   } else if (action === "menu") {
     state.menuOpen = !state.menuOpen;
@@ -263,7 +269,7 @@ app.addEventListener("click", event => {
     if (state.role !== "hr" || !canPage(state, "careers")) return;
     state.careerMenuOpen = !state.careerMenuOpen;
     draw();
-    app.querySelector('[data-action="toggle-career-menu"]')?.focus({ preventScroll: true });
+    focusCareerMenu(app);
   } else if (action === "career-new-record") {
     careerSections.begin(target.dataset.section);
   } else if (action === "civil-status-edit") {
@@ -345,7 +351,7 @@ app.addEventListener("click", event => {
     const destinations = {
       dashboard: "dashboard", "new-request": "newRequest", "leave-request": "leaveRequest",
       "my-requests": "myRequests", "my-leaves": "myLeaves", "document-requests": "myRequests",
-      "account-requests": "accountRequests", users: "users", "document-catalog": "documentCatalog",
+      users: "users", "document-catalog": "documentCatalog",
       "leave-types": "leaveTypes", "queue-submitted": "requests", "queue-in_progress": "requests",
       "queue-approved": "requests", requests: "requests"
     };

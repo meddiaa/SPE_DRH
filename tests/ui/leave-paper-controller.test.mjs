@@ -14,6 +14,22 @@ const employeeState = () => ({ ...structuredClone(initialState), signedIn: true,
   ] }],
   employeeLeaveDraft: { typeId: "sick", startDate: "2026-10-20", endDate: "2026-10-21", reason: "", details: {} } });
 
+test("fixed-period leave calculates its end date and rejects a changed invalid duration before review", () => {
+  const state = employeeState();
+  state.employeeLeaveCatalog = [{ id: "birth", active: true, templateKey: "birth-leave", requestFields: [] }];
+  state.employeeLeaveDraft.typeId = "birth";
+  const controller = createEmployeeLeaveController({ state, draw() {} });
+  controller.updateField("startDate", "2026-12-31");
+  assert.equal(state.employeeLeaveDraft.endDate, "2027-01-02");
+  controller.updateField("endDate", "2027-01-10");
+  controller.next();
+  assert.equal(state.employeeLeaveError, "leaveDurationInvalid");
+  assert.equal(state.employeeLeaveStep, 1);
+  controller.updateField("startDate", "2026-12-31");
+  controller.next();
+  assert.equal(state.employeeLeaveStep, 2);
+});
+
 test("leave paper fields update only declared keys and reject future supporting dates", () => {
   const state = employeeState();
   const controller = createEmployeeLeaveController({ state, draw() {} });

@@ -1,3 +1,4 @@
+import { denyRequest } from "../lib/security-events.mjs";
 import { sendJson } from "../lib/http.mjs";
 import { inTransaction } from "../db/mysql.mjs";
 import { appendAudit } from "../db/audit.mjs";
@@ -15,9 +16,9 @@ export function createPersonnelFeature(auth, pool) {
       sendJson(response, 405, { error: "Method not allowed" }, { Allow: "GET" }); return true;
     }
     const current = await auth.getSession(request);
-    if (!current) { sendJson(response, 401, { error: "Authentication required" }); return true; }
+    if (!current) { await denyRequest(pool, request, response, 401, { error: "Authentication required" }, current); return true; }
     if (current.session.user.role !== "hr" || !auth.hasPermission(current, "employees.view")) {
-      sendJson(response, 403, { error: "Forbidden" }); return true;
+      await denyRequest(pool, request, response, 403, { error: "Forbidden" }, current); return true;
     }
     const ip = request.socket.remoteAddress || null;
     const userId = current.session.userId;

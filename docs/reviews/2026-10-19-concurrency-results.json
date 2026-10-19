@@ -1,0 +1,105 @@
+{
+  "runtime": "v24.12.0",
+  "users": 100,
+  "poolConnections": 10,
+  "caveats": "Local synthetic workload; pre-created authenticated sessions; no real Word conversion or production capacity claim",
+  "phases": [
+    {
+      "concurrency": 10,
+      "requests": 400,
+      "statuses": {
+        "200": 400
+      },
+      "elapsedMs": 489.9,
+      "requestsPerSecond": 816.5,
+      "p50Ms": 10.4,
+      "p95Ms": 20,
+      "p99Ms": 53.9,
+      "peakRssMiB": 134.3,
+      "eventLoopP99Ms": 12.2
+    },
+    {
+      "concurrency": 50,
+      "requests": 400,
+      "statuses": {
+        "200": 400
+      },
+      "elapsedMs": 367.8,
+      "requestsPerSecond": 1087.7,
+      "p50Ms": 42.7,
+      "p95Ms": 56.9,
+      "p99Ms": 59.7,
+      "peakRssMiB": 154.7,
+      "eventLoopP99Ms": 13.1
+    },
+    {
+      "concurrency": 100,
+      "requests": 400,
+      "statuses": {
+        "200": 400
+      },
+      "elapsedMs": 324.1,
+      "requestsPerSecond": 1234.3,
+      "p50Ms": 76.6,
+      "p95Ms": 89.5,
+      "p99Ms": 95.1,
+      "peakRssMiB": 164.5,
+      "eventLoopP99Ms": 12.7
+    }
+  ],
+  "concurrentSubmissions": {
+    "requests": 100,
+    "statuses": {
+      "201": 100
+    }
+  },
+  "crossEmployee": {
+    "status": 404,
+    "body": {
+      "error": "Not found"
+    }
+  },
+  "duplicateRetry": {
+    "statuses": [
+      201,
+      201
+    ],
+    "distinctRequests": 2
+  },
+  "conversionLock": {
+    "submissionFinishedWhileConversionPaused": false,
+    "unrelatedReadStatus": 200,
+    "issueStatus": 200,
+    "submissionStatus": 201,
+    "submissionMs": 1531.5
+  },
+  "integrity": {
+    "requests": 103,
+    "submissions": 103,
+    "submissionAudits": 103,
+    "readAudits": 1202
+  },
+  "civilSignupApproval": {
+    "status": 409,
+    "error": "employee_record_mismatch"
+  },
+  "fixedDurationLeave": {
+    "submissionStatus": 201,
+    "approvalStatus": 200,
+    "approvedDays": 10,
+    "sourceTemplateDays": 3
+  },
+  "authorizationDenial": {
+    "status": 403,
+    "newAuditEntries": 0
+  },
+  "loginBurst": {
+    "attempts": 24,
+    "elapsedMs": 2451.9,
+    "statuses": {
+      "200": 18,
+      "503": 6
+    },
+    "peakRssMiB": 439.8
+  }
+}

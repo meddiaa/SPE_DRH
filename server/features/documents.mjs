@@ -1,6 +1,8 @@
+import { denyRequest } from "../lib/security-events.mjs";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
-import { listDocumentRequests, getDocumentRequest, submitDocumentRequest, changeDocumentRequest, downloadDocument } from "../db/documents.mjs";
+import { pageDocumentRequests, getDocumentRequest, submitDocumentRequest, changeDocumentRequest, downloadDocument } from "../db/documents.mjs";
+import { requestListQuery } from "../lib/request-list-query.mjs";
 import { auditedRead } from "../db/read-audit.mjs";
 
 export function createDocumentFeature(auth, db, protection, paperConverter) {
@@ -12,34 +14,40 @@ export function createDocumentFeature(auth, db, protection, paperConverter) {
     const method = list ? (request.method === "GET" || request.method === "POST") : action === "download" || !action ? request.method === "GET" : request.method === "POST";
     if (!method) { sendJson(response, 405, { error: "Method not allowed" }); return true; }
     const current = await auth.getSession(request);
-    if (!current) { sendJson(response, 401, { error: "Authentication required" }); return true; }
+    if (!current) { await denyRequest(db, request, response, 401, { error: "Authentication required" }, current); return true; }
     const viewer = { role: current.session.user.role, employeeId: current.session.employeeId };
     if (!["employee", "hr"].includes(viewer.role) || (action && action !== "download" && viewer.role !== "hr")) {
-      sendJson(response, 403, { error: "Forbidden" }); return true;
+      await denyRequest(db, request, response, 403, { error: "Forbidden" }, current); return true;
     }
     const permission = list && request.method === "POST" ? "requests.create" :
       action === "download" ? (viewer.role === "employee" ? "documents.view_own" : "documents.issue") :
       action === "issue" ? "documents.issue" : action ? "requests.process" :
       viewer.role === "employee" ? "requests.view_own" : "requests.view";
-    if (!auth.hasPermission(current, permission)) { sendJson(response, 403, { error: "Forbidden" }); return true; }
+    if (!auth.hasPermission(current, permission)) { await denyRequest(db, request, response, 403, { error: "Forbidden" }, current); return true; }
     if (request.method !== "GET" && (!hasSameOrigin(request) || !safeTokenMatch(current.session.csrfToken, request.headers["x-csrf-token"]))) {
-      sendJson(response, 403, { error: "Request verification failed" }); return true;
+      await denyRequest(db, request, response, 403, { error: "Request verification failed" }, current); return true;
     }
     const userId = current.session.userId;
     const ip = request.socket.remoteAddress || null;
     if (list && request.method === "GET") {
-      const requests = await auditedRead(db, { userId, ip, entityType: "DOCUMENT_REQUEST_LIST" },
-        connection => listDocumentRequests(connection, viewer, protection));
-      sendJson(response, 200, { requests }); return true;
+      const query = requestListQuery(request.url, "document");
+      if (!query) { sendJson(response, 400, { error: "Invalid list filters" }); return true; }
+      const result = await auditedRead(db, { userId, ip, entityType: "DOCUMENT_REQUEST_LIST" },
+        connection => pageDocumentRequests(connection, viewer, protection, query));
+      sendJson(response, 200, result); return true;
     }
     if (list) {
-      if (viewer.role !== "employee" || !viewer.employeeId) { sendJson(response, 403, { error: "Forbidden" }); return true; }
+      if (viewer.role !== "employee" || !viewer.employeeId) { await denyRequest(db, request, response, 403, { error: "Forbidden" }, current); return true; }
       const parsed = await readJsonBody(request);
       const typeId = parsed.value?.typeId;
+      const idempotencyKey = request.headers["idempotency-key"];
       if (parsed.error || Object.keys(parsed.value).some(key => !["typeId", "details"].includes(key)) || typeof typeId !== "string" ||
-          !/^[a-zA-Z0-9-]{1,100}$/u.test(typeId)) { sendJson(response, 400, { error: "Invalid document type" }); return true; }
+          !/^[a-zA-Z0-9-]{1,100}$/u.test(typeId) || (idempotencyKey !== undefined &&
+          (typeof idempotencyKey !== "string" || !/^[a-zA-Z0-9_-]{16,100}$/u.test(idempotencyKey)))) {
+        sendJson(response, 400, { error: "Invalid document request" }); return true;
+      }
       const result = await submitDocumentRequest(db, { typeId, details: parsed.value.details ?? {},
-        userId, employeeId: viewer.employeeId, ip, viewer }, protection);
+        idempotencyKey, userId, employeeId: viewer.employeeId, ip, viewer }, protection);
       sendJson(response, result.status, result.request ? { request: result.request } : { error: result.error }); return true;
     }
     const id = Number(match[1]);
@@ -70,7 +78,10 @@ export function createDocumentFeature(auth, db, protection, paperConverter) {
     }
     const result = await changeDocumentRequest(db, { id, action, reason: parsed.value.reason,
       paperData: parsed.value.paperData ?? {}, templateReviewConfirmed: parsed.value.templateReviewConfirmed,
-      userId, ip, viewer }, protection, paperConverter);
+      userId, ip, viewer, authorize: async connection => {
+        const fresh = await auth.getSession(request, connection);
+        return fresh?.session.userId === userId && fresh.session.user.role === "hr" && auth.hasPermission(fresh, "documents.issue");
+      } }, protection, paperConverter);
     sendJson(response, result.status, result.request ? { request: result.request } : { error: result.error || "Not found" });
     return true;
   }

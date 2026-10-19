@@ -1,5 +1,6 @@
 import { readMinistryTemplate, fillMinistryDocx, templateError } from "./ministry-docx.mjs";
 import { convertWordToPdf } from "./word-pdf.mjs";
+import { readMinistryLetterhead, applyMinistryLetterhead } from "./ministry-letterhead.mjs";
 import { paperLanguage, paperIssueFields, paperValueMatchesScript } from "../../src/shared/ministry-papers.js";
 
 function dateText(value) {
@@ -9,13 +10,6 @@ function dateText(value) {
   if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== iso) return "";
   const [year, month, day] = iso.split("-");
   return `${day}/${month}/${year}`;
-}
-
-function issueDate(value) {
-  if (typeof value !== "string" || !value.includes("T")) return dateText(value);
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Algiers", day: "2-digit", month: "2-digit", year: "numeric" }).format(date);
 }
 
 function calendarDays(value) {
@@ -50,8 +44,7 @@ export async function prepareMinistryDocx(input) {
     throw templateError("Verify source-language fields", "ERR_MINISTRY_TEMPLATE_FIELDS");
   }
   const values = { ...details, ...input, grade: input.grade ?? input.rank,
-    reference: String(input.reference || "").replace(/^[A-Z]+-/u, ""),
-    issuedAt: issueDate(input.issuedAt), returnDate: dateText(nextCalendarDay(input.endDate)),
+    returnDate: dateText(nextCalendarDay(input.endDate)),
     remainingBalance: input.remainingBalance === undefined ? "" : String(input.remainingBalance),
     days: Number.isSafeInteger(input.days) ? String(input.days) : "" };
   if (["annual-leave", "annual-leave-abroad"].includes(input.templateKey)) {
@@ -62,8 +55,15 @@ export async function prepareMinistryDocx(input) {
     "startDate", "endDate", "medicalCertificateDate", "medicalCorrespondenceDate", "legalDecreeDate"]) {
     if (values[key] !== undefined) values[key] = dateText(values[key]);
   }
-  const docx = fillMinistryDocx(template.original, template.specification, values);
-  return { docx, metadata: template.metadata };
+  // Leave the outgoing number and delivery date for handwriting. The actual
+  // reference and issuance timestamp remain in the database and audit records.
+  const specification = { ...template.specification, parts: Object.fromEntries(
+    Object.entries(template.specification.parts).map(([part, fields]) => [part,
+      fields.filter(field => !["reference", "issuedAt"].includes(field.key))])) };
+  const filled = fillMinistryDocx(template.original, specification, values);
+  const letterhead = await readMinistryLetterhead();
+  const docx = applyMinistryLetterhead(filled, letterhead);
+  return { docx, metadata: { ...template.metadata, ...letterhead.metadata } };
 }
 
 export async function buildMinistryPaper(input, { convert = convertWordToPdf } = {}) {

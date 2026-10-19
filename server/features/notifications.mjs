@@ -1,3 +1,4 @@
+import { denyRequest } from "../lib/security-events.mjs";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { inTransaction } from "../db/mysql.mjs";
@@ -14,10 +15,10 @@ export function createNotificationFeature(auth, pool) {
       return true;
     }
     const current = await auth.getSession(request);
-    if (!current) { sendJson(response, 401, { error: "Authentication required" }); return true; }
+    if (!current) { await denyRequest(pool, request, response, 401, { error: "Authentication required" }, current); return true; }
     if (current.session.user?.role !== "employee" || !current.session.employeeId ||
         !auth.hasPermission(current, "requests.view_own")) {
-      sendJson(response, 403, { error: "Forbidden" }); return true;
+      await denyRequest(pool, request, response, 403, { error: "Forbidden" }, current); return true;
     }
     const userId = current.session.userId;
     const employeeId = current.session.employeeId;
@@ -29,7 +30,7 @@ export function createNotificationFeature(auth, pool) {
       return true;
     }
     if (!hasSameOrigin(request) || !safeTokenMatch(current.session.csrfToken, request.headers["x-csrf-token"])) {
-      sendJson(response, 403, { error: "Request verification failed" }); return true;
+      await denyRequest(pool, request, response, 403, { error: "Request verification failed" }, current); return true;
     }
     if (!/^\d+$/u.test(match[1])) { sendJson(response, 404, { error: "Not found" }); return true; }
     const id = Number(match[1]);

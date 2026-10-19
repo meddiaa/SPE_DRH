@@ -15,6 +15,10 @@ if ($Action -eq 'convert' -and -not ('WordComBridge' -as [type])) {
 using System;
 using System.Runtime.InteropServices;
 public static class WordComBridge {
+  [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
+  public static extern int AddFontResourceEx(string path, uint flags, IntPtr reserved);
+  [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
+  public static extern bool RemoveFontResourceEx(string path, uint flags, IntPtr reserved);
   public static object OpenReadOnly(object app, string path) {
     dynamic application = app;
     object documents = application.Documents;
@@ -23,6 +27,39 @@ public static class WordComBridge {
     } finally {
       Marshal.FinalReleaseComObject(documents);
     }
+  }
+  private static void CopyRangeFont(object sourceObject, object targetObject) {
+    dynamic source = sourceObject;
+    dynamic target = targetObject;
+    if (source.Characters.Count != target.Characters.Count) throw new InvalidOperationException("Header text changed");
+    for (int index = 1; index <= source.Characters.Count; index++) {
+      target.Characters.Item(index).Font = source.Characters.Item(index).Font;
+    }
+  }
+  public static void CopyLetterheadContext(object sourceObject, object targetObject) {
+    dynamic source = sourceObject;
+    dynamic target = targetObject;
+    dynamic sourceSection = source.Sections.Item(1);
+    dynamic targetSection = target.Sections.Item(1);
+    dynamic sourceHeader = sourceSection.Headers.Item(2);
+    dynamic targetHeader = targetSection.Headers.Item(2);
+    dynamic sourceRange = sourceHeader.Range;
+    dynamic targetRange = targetHeader.Range;
+    if (sourceRange.Paragraphs.Count != targetRange.Paragraphs.Count || sourceHeader.Shapes.Count != targetHeader.Shapes.Count)
+      throw new InvalidOperationException("Header layout changed");
+    // Copy effective source formatting inside the header only. This prevents
+    // the paper's Normal style from replacing the letterhead's original defaults.
+    // The input packages are read-only; no body font, margin or wording changes.
+    for (int index = 1; index <= sourceRange.Paragraphs.Count; index++) {
+      targetRange.Paragraphs.Item(index).Format = sourceRange.Paragraphs.Item(index).Format;
+    }
+    CopyRangeFont(sourceRange, targetRange);
+    for (int index = 1; index <= sourceHeader.Shapes.Count; index++) {
+      dynamic shape = sourceHeader.Shapes.Item(index);
+      if (shape.Type == 17 && shape.TextFrame.HasText != 0)
+        CopyRangeFont(shape.TextFrame.TextRange, targetHeader.Shapes.Item(index).TextFrame.TextRange);
+    }
+    targetSection.PageSetup.HeaderDistance = sourceSection.PageSetup.HeaderDistance;
   }
   public static void ExportPdf(object document, string path) {
     dynamic doc = document;
@@ -89,18 +126,62 @@ if ($Action -eq 'cleanup') {
 $word = $null
 $wordOptions = $null
 $document = $null
+$letterheadDocument = $null
 $success = $false
 $ownsWordProcess = $false
 $ownedProcessId = 0
 $ownedProcessTicks = 0L
 $originalAutomationSecurity = $null
 $originalUpdateLinksAtOpen = $null
+$loadedFonts = @()
 $knownWordIds = @(Get-Process -Name WINWORD -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
 try {
   if (-not (Test-Path -LiteralPath $WordPath -PathType Leaf)) { exit 30 }
   $inputPath = Join-Path $job 'filled.docx'
   $outputPath = Join-Path $job 'paper.pdf'
   if (-not (Test-Path -LiteralPath $inputPath -PathType Leaf)) { exit 31 }
+
+  # Register only the checksum-pinned supplied fonts for this Windows session.
+  # Word runs in a separate process, so FR_PRIVATE would not make them available.
+  # No font is installed permanently or downloaded; unload after our Word exits.
+  $fontRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\assets\fonts'))
+  $fontManifestPath = Join-Path $PSScriptRoot '..\templates\ministry\letterhead.json'
+  $fontManifest = Get-Content -LiteralPath $fontManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+  if ([System.IO.Path]::GetFileName($fontManifest.file) -ne $fontManifest.file) { throw 'Invalid ministry letterhead' }
+  $letterheadPath = Join-Path ([System.IO.Path]::GetDirectoryName($fontRoot)) $fontManifest.file
+  if ((Get-FileHash -LiteralPath $letterheadPath -Algorithm SHA256).Hash -ne $fontManifest.sha256) { throw 'Ministry letterhead checksum changed' }
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $sourceArchive = $null
+  $inputArchive = $null
+  $sourceStream = $null
+  $inputStream = $null
+  $headerHash = [System.Security.Cryptography.SHA256]::Create()
+  $copyLetterheadContext = $false
+  try {
+    $sourceArchive = [System.IO.Compression.ZipFile]::OpenRead($letterheadPath)
+    $inputArchive = [System.IO.Compression.ZipFile]::OpenRead($inputPath)
+    $sourceEntry = $sourceArchive.GetEntry('word/header1.xml')
+    $inputEntry = $inputArchive.GetEntry('word/header2.xml')
+    if ($sourceEntry -and $inputEntry) {
+      $sourceStream = $sourceEntry.Open()
+      $inputStream = $inputEntry.Open()
+      $copyLetterheadContext = [Convert]::ToBase64String($headerHash.ComputeHash($sourceStream)) -eq
+        [Convert]::ToBase64String($headerHash.ComputeHash($inputStream))
+    }
+  } finally {
+    if ($sourceStream) { $sourceStream.Dispose() }
+    if ($inputStream) { $inputStream.Dispose() }
+    if ($sourceArchive) { $sourceArchive.Dispose() }
+    if ($inputArchive) { $inputArchive.Dispose() }
+    $headerHash.Dispose()
+  }
+  foreach ($font in $fontManifest.fonts) {
+    if ($font.file -cnotmatch '^[A-Z0-9 .]+\.TTF$') { throw 'Invalid ministry font' }
+    $fontPath = Join-Path $fontRoot $font.file
+    if ((Get-FileHash -LiteralPath $fontPath -Algorithm SHA256).Hash -ne $font.sha256) { throw 'Ministry font checksum changed' }
+    if ([WordComBridge]::AddFontResourceEx($fontPath, 0, [IntPtr]::Zero) -eq 0) { throw 'Ministry font unavailable' }
+    $loadedFonts += $fontPath
+  }
 
   $word = New-Object -ComObject Word.Application
   $expectedWordPath = [System.IO.Path]::GetFullPath($WordPath)
@@ -135,12 +216,23 @@ try {
 
   $document = [WordComBridge]::OpenReadOnly($word, $inputPath)
   $document.UpdateStylesOnOpen = $false
+  if ($copyLetterheadContext) {
+    $letterheadDocument = [WordComBridge]::OpenReadOnly($word, $letterheadPath)
+    [WordComBridge]::CopyLetterheadContext($letterheadDocument, $document)
+    $letterheadDocument.Close(0)
+    [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($letterheadDocument)
+    $letterheadDocument = $null
+  }
   [WordComBridge]::ExportPdf($document, $outputPath)
   if (-not (Test-Path -LiteralPath $outputPath -PathType Leaf)) { exit 33 }
   $success = $true
 } catch {
   exit 34
 } finally {
+  if ($letterheadDocument) {
+    try { $letterheadDocument.Close(0) } catch { }
+    try { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($letterheadDocument) } catch { }
+  }
   if ($document) {
     try { $document.Close(0) } catch { }
     try { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($document) } catch { }
@@ -184,6 +276,9 @@ try {
         }
       }
     } catch { }
+  }
+  foreach ($fontPath in $loadedFonts) {
+    try { [void][WordComBridge]::RemoveFontResourceEx($fontPath, 0, [IntPtr]::Zero) } catch { }
   }
   if ($success) { try { Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue } catch { } }
 }

@@ -1,5 +1,7 @@
 # Security review — 9–10 October 2026
 
+Follow-up: [20 October remediation, application changes, load evidence and remaining deployment controls](security-remediation.md). The original dated observations below are retained as history.
+
 Reviewed the Node portal, presentation isolation, database access, frontend rendering/state cleanup, migrations, dependencies, accounts, careers, documents, leave, profiles, payroll and audit activity. Verification uses synthetic records in disposable MySQL schemas, UI tests and a real browser. This is an application review, not a ministry infrastructure penetration test or certification.
 
 ## Findings fixed

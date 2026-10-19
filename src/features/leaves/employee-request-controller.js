@@ -1,6 +1,8 @@
-import { apiRequest } from "../../api/request.js";
+import { createSubmissionKey } from "../../api/submission-key.js";
+import { apiRequest, updateRequestPageSummary } from "../../api/request.js";
 import { hasPermission } from "../../app/access.js";
 import { paperFieldValues, updatePaperDetail, validatePaperDetails } from "../documents/paper-fields.js";
+import { requiredLeaveDuration } from "../../shared/ministry-papers.js";
 
 const emptyDraft = () => ({ typeId: "", startDate: "", endDate: "", reason: "" });
 const REASON_LIMIT = 1000;
@@ -19,8 +21,18 @@ export function isValidLeaveDateRange(startDate, endDate) {
 }
 
 export function createEmployeeLeaveController({ state, draw }) {
+  const submissionKey = createSubmissionKey();
   const canRequest = () => state.signedIn && state.role === "employee" && hasPermission(state, "requests.create");
   const currentFlow = (epoch, version) => state.authEpoch === epoch && state.employeeLeaveFlowVersion === version;
+
+  function updateFixedEndDate() {
+    const type = state.employeeLeaveCatalog.find(item => item.id === state.employeeLeaveDraft.typeId);
+    const days = requiredLeaveDuration(type?.templateKey);
+    if (days === null || !isStrictIsoDate(state.employeeLeaveDraft.startDate)) return;
+    const end = new Date(`${state.employeeLeaveDraft.startDate}T00:00:00Z`);
+    end.setUTCDate(end.getUTCDate() + days - 1);
+    state.employeeLeaveDraft.endDate = end.toISOString().slice(0, 10);
+  }
 
   async function readActiveTypes() {
     const result = await apiRequest("/api/leave-types");
@@ -56,6 +68,7 @@ export function createEmployeeLeaveController({ state, draw }) {
     if (state.employeeLeaveDraft.typeId === id) return;
     state.employeeLeaveDraft.typeId = id;
     state.employeeLeaveDraft.details = {};
+    updateFixedEndDate();
     state.employeeLeaveError = "";
     draw();
   }
@@ -72,6 +85,7 @@ export function createEmployeeLeaveController({ state, draw }) {
     if (!canRequest() || state.page !== "leaveRequest" || state.employeeLeaveStep !== 1) return;
     if (!["startDate", "endDate", "reason"].includes(field)) return;
     state.employeeLeaveDraft[field] = String(value ?? "");
+    if (field === "startDate") updateFixedEndDate();
     state.employeeLeaveError = "";
   }
 
@@ -89,6 +103,11 @@ export function createEmployeeLeaveController({ state, draw }) {
       return false;
     }
     const type = state.employeeLeaveCatalog.find(item => item.id === state.employeeLeaveDraft.typeId && item.active === true);
+    const requiredDays = requiredLeaveDuration(type?.templateKey);
+    if (requiredDays !== null && (Date.parse(state.employeeLeaveDraft.endDate) - Date.parse(state.employeeLeaveDraft.startDate)) / 86400000 + 1 !== requiredDays) {
+      state.employeeLeaveError = "leaveDurationInvalid";
+      return false;
+    }
     if (type?.templateKey) {
       const today = new Date().toISOString().slice(0, 10);
       const detailsError = validatePaperDetails(type.requestFields, state.employeeLeaveDraft.details || {}, { today, rejectFuture: true });
@@ -137,21 +156,13 @@ export function createEmployeeLeaveController({ state, draw }) {
         return;
       }
       const selectedType = state.employeeLeaveCatalog.find(type => type.id === state.employeeLeaveDraft.typeId);
-      if (!isValidLeaveDateRange(state.employeeLeaveDraft.startDate, state.employeeLeaveDraft.endDate)) {
-        state.employeeLeaveStep = 1;
-        state.employeeLeaveError = "leaveDatesInvalid";
-        return;
-      }
-      if (selectedType?.templateKey) {
-        const detailsError = validatePaperDetails(selectedType.requestFields, state.employeeLeaveDraft.details || {},
-          { today: new Date().toISOString().slice(0, 10), rejectFuture: true });
-        if (detailsError) { state.employeeLeaveStep = 1; state.employeeLeaveError = detailsError; return; }
-      }
+      if (!validateDraft()) { state.employeeLeaveStep = 1; return; }
       const requestBody = { ...state.employeeLeaveDraft, reason: state.employeeLeaveDraft.reason.trim() };
       if (selectedType?.templateKey) requestBody.details = paperFieldValues(selectedType.requestFields, state.employeeLeaveDraft.details || {});
       else delete requestBody.details;
       const result = await apiRequest("/api/leave-requests", { method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken },
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken,
+          "Idempotency-Key": submissionKey([epoch, version], requestBody) },
         body: JSON.stringify(requestBody) });
       if (!currentFlow(epoch, version) || !canRequest() || state.page !== "leaveRequest") return;
       if (!result.ok || !result.body?.request) {
@@ -160,7 +171,9 @@ export function createEmployeeLeaveController({ state, draw }) {
         return;
       }
       const request = result.body.request;
-      state.employeeLeaveRequests.unshift(request);
+      state.leaveRequestPage = updateRequestPageSummary(state.leaveRequestPage,
+        state.employeeLeaveRequests.find(item => item.id === request.id), request, "leave");
+      state.employeeLeaveRequests = [request, ...state.employeeLeaveRequests.filter(item => item.id !== request.id)];
       state.employeeLeaveCreatedId = request.reference;
       state.employeeLeaveDraft.reason = request.reason;
       state.employeeLeaveStep = 3;

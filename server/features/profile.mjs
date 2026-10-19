@@ -1,3 +1,4 @@
+import { denyRequest } from "../lib/security-events.mjs";
 import { sendJson } from "../lib/http.mjs";
 import { inTransaction } from "../db/mysql.mjs";
 import { appendAudit } from "../db/audit.mjs";
@@ -15,12 +16,12 @@ export function createEmployeeProfileFeature(auth, pool) {
     }
     const current = await auth.getSession(request);
     if (!current) {
-      sendJson(response, 401, { error: "Authentication required" });
+      await denyRequest(pool, request, response, 401, { error: "Authentication required" }, current);
       return true;
     }
     const employeeId = Number(current.session.employeeId);
     if (current.session.user?.role !== "employee" || !Number.isSafeInteger(employeeId) || employeeId < 1) {
-      sendJson(response, 403, { error: "Forbidden" });
+      await denyRequest(pool, request, response, 403, { error: "Forbidden" }, current);
       return true;
     }
 

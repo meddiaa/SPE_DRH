@@ -1,4 +1,4 @@
-import { t } from "./shared/i18n.js";
+import { t, readLanguagePreference, saveLanguagePreference } from "./shared/i18n.js";
 import { render, queueResults } from "./views.js";
 import { normalizePayrollPeriod } from "./features/hr/views.js";
 import { createPayrollController } from "./features/hr/payroll-controller.js";
@@ -7,6 +7,7 @@ import { createActivityController } from "./features/activity/controller.js";
 import { createCareerController } from "./features/hr/career-controller.js";
 import { createCareerHistoryController } from "./features/hr/career-history-controller.js";
 import { careerHistoryPages } from "./features/hr/career-history-api.js";
+import { createCareerDossierNavigation } from "./features/hr/career-dossier-navigation.js";
 import { createCivilStatusController, careerSectionPages } from "./features/hr/civil-status-controller.js";
 import { createAdministrativeStatusController } from "./features/hr/administrative-status-controller.js";
 import { updateCareerFilter, readCareerFilters, resetCareerFilters } from "./features/hr/career-registry-filters.js";
@@ -19,7 +20,6 @@ import { createEmployeeController } from "./features/hr/employee-controller.js";
 import { state, rolePages } from "./app/state.js";
 import { canPage, hasPermission } from "./app/access.js";
 import { createAuthController } from "./features/auth/controller.js";
-import { createRegistrationController } from "./features/registration/controller.js";
 import { createDocumentController } from "./features/documents/controller.js";
 import { createAccessController } from "./features/access/controller.js";
 import { createLeaveController } from "./features/leaves/controller.js";
@@ -28,26 +28,32 @@ import { createLeaveJourneyController } from "./features/leaves/journey-controll
 import { updatePaperDetail } from "./features/documents/paper-fields.js";
 import { createNotificationsController } from "./features/notifications/controller.js";
 import { createManualSignatureController } from "./features/documents/manual-signature.js";
-import { accountRequestResults, catalogResults } from "./features/admin/views.js";
+import { catalogResults } from "./features/admin/views.js";
 import { leaveResults } from "./features/admin/leave-views.js";
 import { userResults } from "./features/access/views.js";
-import { createMenuController, focusFormStep } from "./ui/navigation.js";
+import { createMenuController, createWorkspaceScrolling, focusCareerMenu, focusFormStep } from "./ui/navigation.js";
 import { rememberPageLocation } from "./app/location.js";
 import { createCareerExportController } from "./features/hr/career-export-controller.js";
+import { createActionConfirmation } from "./ui/action-confirmation.js";
 
+state.lang = readLanguagePreference();
 const app = document.getElementById("app");
+const workspaceScrolling = createWorkspaceScrolling({ root: app });
 const menu = createMenuController({ state, root: app });
 let toastTimer;
+let requestSearchTimer, leaveSearchTimer, userSearchTimer;
 const requestKinds = new Set(["attestation", "certificat", "autre"]);
 const auth = createAuthController({ state, draw, go, flash, onAdminSession: () => {
-  void registration.loadRegistrationRequests();
   void access.loadUsers();
   void leaves.loadTypes();
 }, onSession: () => { void documents.loadCatalog(); void documents.loadRequests(); void leaveJourney.loadRequests(); void profile.load(); void notifications.load(); startNotificationPolling(); },
-  onClearSession: () => { stopNotificationPolling(); notifications.reset(); careerExports.reset(); careerReferences.reset(); careerHistory.reset(); payroll.clear(); profile.reset(); activity.reset(); } });
-const registration = createRegistrationController({
-  state, draw, go, clearSession: auth.clearSession, refreshGuestToken: auth.refreshGuestToken,
-  onReviewComplete: () => access.loadUsers()
+  onClearSession: () => { actionConfirmation.invalidate(); stopNotificationPolling(); notifications.reset(); careerExports.reset(); careerReferences.reset(); careerHistory.reset(); careerRecords.reset(); payroll.clear(); profile.reset(); activity.reset(); } });
+window.addEventListener?.("portal:session-expired", () => {
+  if (!state.signedIn) return;
+  auth.clearSession();
+  state.page = "login";
+  state.authError = "sessionExpired";
+  draw();
 });
 const documents = createDocumentController({ state, flash, draw });
 const access = createAccessController({ state, draw });
@@ -61,6 +67,7 @@ careerHistory.reset();
 const civilStatus = createCivilStatusController({ state, draw });
 const administrativeStatus = createAdministrativeStatusController({ state, draw });
 const careerRecords = createCareerRecordController({ state, civilStatus, administrativeStatus, draw });
+const careerDossier = createCareerDossierNavigation({ state, records: careerRecords, history: careerHistory });
 const careerExports = createCareerExportController({ state, draw });
 const careerSections = createCareerSectionController({ state, civilStatus, administrativeStatus, draw, invalidate: career.invalidate, records: careerRecords });
 const careerReferences = createCareerReferenceManagement({ state, draw });
@@ -70,6 +77,71 @@ const activity = createActivityController({ state, draw });
 const notifications = createNotificationsController({ state, draw });
 const manualSignature = createManualSignatureController({ state, draw,
   refreshDocument: () => documents.refreshSelected(), refreshLeave: () => leaveJourney.refreshSelected() });
+let actionReturnFocus = null;
+const actionConfirmation = createActionConfirmation({ state, draw,
+  getContext: () => ({ epoch: state.authEpoch, userId: state.user?.id, role: state.role,
+    signedIn: state.signedIn, page: state.page, selectedId: state.selectedId,
+    requestStatus: state.requests.find(item => item.id === state.selectedId)?.status,
+    documentFlow: state.documentFlowVersion, type: state.formType, step: state.step,
+    leaveFlow: state.employeeLeaveFlowVersion, leaveStep: state.employeeLeaveStep,
+    selectedLeaveId: state.selectedLeaveId, leaveDraft: state.employeeLeaveDraft,
+    catalogDraft: state.catalogDraft, leaveTypeDraft: state.leaveDraft,
+    careerEmployee: state.careerSelectedEmployeeId, careerVersion: state.careerRecordVersion,
+    referenceVersion: state.careerReferenceVersion }),
+  execute: ({ action, dataset }) => handleActionClick({ target: { closest: () => ({ dataset: { ...dataset, action } }) } }, true),
+  restoreFocus: () => {
+    const target = actionReturnFocus;
+    actionReturnFocus = null;
+    if (target?.id) app.querySelector(`#${target.id}`)?.focus({ preventScroll: true });
+    else if (target?.action) app.querySelector(`[data-action="${target.action}"]`)?.focus({ preventScroll: true });
+  }
+});
+
+function captureDialogDrafts() {
+  careerSections.capture(app.querySelector("#civil-status-form, #administrative-status-form"));
+  const catalogForm = app.querySelector("#catalog-form");
+  if (state.catalogFormOpen && catalogForm) for (const key of ["kind", "nameFr", "nameEn", "nameAr"]) {
+    state.catalogDraft[key] = catalogForm.elements[key]?.value ?? state.catalogDraft[key];
+  }
+  const leaveForm = app.querySelector("#leave-form");
+  if (state.leaveFormOpen && leaveForm) {
+    for (const key of ["nameFr", "nameEn", "nameAr", "defaultDays"]) state.leaveDraft[key] = leaveForm.elements[key]?.value ?? state.leaveDraft[key];
+    state.leaveDraft.requiresBalance = leaveForm.elements.requiresBalance?.checked ?? state.leaveDraft.requiresBalance;
+  }
+}
+
+function hasUnsavedEntry() {
+  if (careerFormHasUnsavedChanges(state)) return true;
+  if (state.page === "newRequest" && state.step < 3 && state.formType) return true;
+  if (state.page === "leaveRequest" && state.employeeLeaveStep < 3 &&
+      Object.values(state.employeeLeaveDraft || {}).some(value => typeof value === "string" && value)) return true;
+  if (state.catalogFormOpen && ["nameFr", "nameEn", "nameAr"].some(key => state.catalogDraft[key]?.trim())) return true;
+  if (state.leaveFormOpen && ["nameFr", "nameEn", "nameAr", "defaultDays"].some(key => String(state.leaveDraft[key] || "").trim())) return true;
+  if (state.careerFormOpen && state.careerDraft) return true;
+  return !!(state.careerReferenceOpen && state.careerReferenceDraft &&
+    (JSON.stringify(state.careerReferenceDraft) !== JSON.stringify(state.careerReferenceActive?.data) || state.careerReferenceReason?.trim()));
+}
+
+function requestActionConfirmation(action, target) {
+  if (!state.signedIn || state.authBusy || state.documentSubmitBusy || state.employeeLeaveSubmitBusy ||
+      state.catalogBusy || state.leaveBusy || state.careerBusy || state.careerReferenceBusy) return false;
+  captureDialogDrafts();
+  let kind = null;
+  if (action === "sign-out") kind = hasUnsavedEntry() ? "discard" : "logout";
+  else if ((action === "request-submit" && state.step === 2) ||
+      (action === "leave-submit" && state.employeeLeaveStep === 2) || ["take", "approve"].includes(action)) kind = "submit";
+  else if ((action === "request-back" && state.step === 2) || (action === "leave-back" && state.employeeLeaveStep === 2)) kind = "back";
+  else if ((action === "civil-status-back" && state.civilStatusStep > 1) ||
+      (action === "administrative-status-back" && state.careerAdministrativeStep > 1)) kind = "back";
+  else if (["edit-career-event", "career-reference-edit"].includes(action)) kind = "edit";
+  else if (["cancel-catalog-form", "cancel-leave-form", "career-reference-close", "cancel-career-form"].includes(action) && hasUnsavedEntry()) kind = "discard";
+  else if (["navigate", "dashboard", "users", "requests", "my-requests", "my-documents", "new-request", "help", "history",
+    "page-return", "leave-request", "my-leaves", "leave-queue", "document-catalog", "leave-types", "new-leave-request"].includes(action) &&
+    !careerSectionPages.has(state.page) && hasUnsavedEntry()) kind = "discard";
+  if (!kind) return false;
+  actionReturnFocus = { id: target.id, action };
+  return actionConfirmation.request(kind, { action, dataset: { ...target.dataset } });
+}
 let notificationTimer;
 function stopNotificationPolling() { clearInterval(notificationTimer); notificationTimer = null; }
 function startNotificationPolling() {
@@ -114,20 +186,23 @@ function draw(focusHeading = false) {
   const searchControl = document.activeElement?.id === "payroll-search" ? document.activeElement : null;
   const searchSelection = searchControl ? [searchControl.selectionStart, searchControl.selectionEnd] : null;
   const previousScroll = window.scrollY || 0;
-  const sidebarScroll = app.querySelector("#workspace-sidebar")?.scrollTop || 0;
+  const sidebarScroll = app.querySelector(".sidebar__links")?.scrollTop || 0;
   document.documentElement.lang = state.lang;
   document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
   document.title = `${t(state.lang, "portal")} · ${t(state.lang, "ministry")}`;
   app.innerHTML = render(state);
+  workspaceScrolling.sync();
   if (searchSelection && state.page === "payroll") {
     const input = app.querySelector("#payroll-search");
     input?.focus({ preventScroll: true });
     input?.setSelectionRange(...searchSelection);
   }
   rememberPageLocation(state);
-  const sidebar = app.querySelector("#workspace-sidebar");
+  const sidebar = app.querySelector(".sidebar__links");
   if (sidebar) sidebar.scrollTop = sidebarScroll;
-  if (state.careerHistory?.actionConfirmation) {
+  if (state.actionConfirmation) {
+    app.querySelector('[data-action="action-cancel"]')?.focus({ preventScroll: true });
+  } else if (state.careerHistory?.actionConfirmation) {
     app.querySelector('[data-action="career-history-action-confirm"]')?.focus({ preventScroll: true });
   } else if (state.careerHistory?.modal) {
     const control = app.querySelector('.career-history-dialog [aria-invalid="true"]') ||
@@ -139,12 +214,6 @@ function draw(focusHeading = false) {
     app.querySelector('[data-action="career-action-confirm"]')?.focus({ preventScroll: true });
   } else if (state.manualSignatureTarget) {
     app.querySelector('[data-action="manual-signature-cancel"]')?.focus({ preventScroll: true });
-  } else if (!state.signedIn && ["accountPendingLogin", "accountRejectedLogin"].includes(state.authError)) {
-    app.querySelector('[data-action="dismiss-account-status"]')?.focus({ preventScroll: true });
-  } else if (!state.signedIn && state.page === "registrationSubmitted") {
-    app.querySelector('.confirm-dialog [data-action="login"]')?.focus({ preventScroll: true });
-  } else if (state.page === "register") {
-    app.querySelector("#reg-employeeNumber")?.focus({ preventScroll: true });
   } else if (state.careerReferenceOpen) {
     app.querySelector('.career-reference-dialog [data-action="career-reference-close"]')?.focus({ preventScroll: true });
   } else if (state.careerFormOpen) {
@@ -153,7 +222,7 @@ function draw(focusHeading = false) {
     app.querySelector(focusTarget)?.focus({ preventScroll: true });
   } else if (state.careerRecordConfirm) {
     app.querySelector("#career-record-reason, .confirm-dialog [data-action='career-record-cancel-save']")?.focus({ preventScroll: true });
-  } else if (state.catalogConfirmAction || state.leaveConfirmAction || state.registrationConfirmAction) {
+  } else if (state.catalogConfirmAction || state.leaveConfirmAction) {
     app.querySelector(".confirm-dialog [data-action^='cancel-']")?.focus({ preventScroll: true });
   } else if (state.catalogFormOpen) {
     app.querySelector("#catalog-kind")?.focus({ preventScroll: true });
@@ -164,28 +233,30 @@ function draw(focusHeading = false) {
   } else if (state.confirmAction) {
     app.querySelector('[data-action="cancel-confirm"]')?.focus({ preventScroll: true });
   }
-  if (focusHeading && !["register", "registrationSubmitted"].includes(state.page)) {
+  if (focusHeading) {
     if (!state.careerRecordConfirm && focusFormStep(app)) return;
     const heading = app.querySelector("main h1");
     if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
-    // Start the new page without bringing an already dismissed header back into view.
-    const headerHeight = state.signedIn ? app.querySelector("header")?.offsetHeight || 0 : 0;
-    window.scrollTo({ top: Math.min(previousScroll, headerHeight), behavior: "instant" });
+    // Keep the dismissed toolbar out of view when switching workspace pages.
+    window.scrollTo({ top: state.signedIn ? workspaceScrolling.pageTop(previousScroll) : 0, behavior: "instant" });
   }
 }
 
 function go(page) {
+  const previousPage = state.page;
+  clearTimeout(requestSearchTimer); clearTimeout(leaveSearchTimer); clearTimeout(userSearchTimer);
+  actionConfirmation.invalidate();
   careerActionConfirmation.invalidate();
   if (state.signedIn && (!rolePages[state.role].has(page) || !canPage(state, page))) return;
-  if (!state.signedIn && !["login", "help", "register", "registrationSubmitted"].includes(page)) return;
+  if (!state.signedIn && !["login", "help"].includes(page)) return;
   careerExports.reset();
   if (page !== "payroll") { clearTimeout(payrollSearchTimer); payroll.clear(); }
   if (page !== "history") activity.reset();
   careerSections.reset();
   careerHistory.reset();
   careerReferences.reset();
-  if (careerSectionPages.has(page) || careerHistoryPages[page] || page === "careers") state.careerMenuOpen = true;
-  else state.careerWorkbookContext = {};
+  state.careerMenuOpen = careerSectionPages.has(page) || !!careerHistoryPages[page] || page === "careers";
+  if (!state.careerMenuOpen) state.careerWorkbookContext = {};
   if (state.page === "newRequest" && page !== "newRequest") {
     state.documentFlowVersion += 1;
     state.documentSubmitBusy = false;
@@ -210,9 +281,6 @@ function go(page) {
   state.leaveDecision = null;
   state.leaveDecisionReason = "";
   if (page !== "leaveDetail") state.selectedLeaveId = null;
-  state.registrationConfirmAction = null;
-  state.registrationRejectReason = "";
-  state.registrationRejectReasonError = false;
   if (page === "newRequest") {
     state.documentFlowVersion += 1;
     state.documentSubmitBusy = false;
@@ -248,7 +316,10 @@ function go(page) {
   if (careerSectionPages.has(page) && !state.presentationMode) void careerRecords.loadList(1);
   if (careerHistoryPages[page]) void careerHistory.loadEmployees(1);
   if (page === "leaveTypes") void leaves.loadTypes();
-  if (page === "myLeaves" || page === "leave") void leaveJourney.loadRequests();
+  if (page === "myLeaves" || page === "leave") void leaveJourney.loadRequests(previousPage === "leaveDetail" ? state.leaveRequestPage?.page || 1 : 1);
+  if (page === "users") void access.loadUsers();
+  if (["dashboard", "requests", "myRequests", "myDocuments"].includes(page)) void documents.loadRequests(previousPage === "detail" ? state.documentRequestPage?.page || 1 : 1);
+  if (["dashboard", "myDocuments"].includes(page)) void leaveJourney.loadRequests();
 }
 
 function performConfirmedCareerAction({ action, page, employeeId, step }) {
@@ -263,12 +334,11 @@ function performConfirmedCareerAction({ action, page, employeeId, step }) {
     if (!state.presentationMode) careerRecords.close();
     else { administrativeStatus.clear(); go(state.page); }
   } else if (action === "navigate") go(page);
-  else if (action === "career-record-link") void careerRecords.openLinked(page, employeeId);
+  else if (action === "career-record-link") void careerDossier.openLinked(page, employeeId);
   else if (["dashboard", "users", "requests", "my-requests", "my-documents", "new-request", "help", "history",
-    "account-requests", "login", "sign-out", "create-account", "open-request", "open-leave-request"].includes(action)) {
+    "login", "sign-out", "open-request", "open-leave-request"].includes(action)) {
     if (action === "sign-out") void auth.signOut();
-    else if (action === "create-account") { state.registrationError = ""; state.authError = ""; state.authDetail = ""; go("register"); }
-    else if (action === "login") { if (!state.registrationBusy) go("login"); }
+    else if (action === "login") go("login");
     else if (action === "open-request") {
       if (!canPage(state, "detail")) return;
       state.selectedId = Number(employeeId);
@@ -293,9 +363,9 @@ function performConfirmedCareerAction({ action, page, employeeId, step }) {
     go("requests");
   }
   else if (action === "page-return") {
+    if (careerDossier.backToList()) return;
     if (state.page === "detail") go(state.role === "employee" ? "myRequests" : "requests");
     else if (state.page === "leaveDetail") go(state.role === "employee" ? "myLeaves" : "leave");
-    else if (state.page === "accountRequestDetail") go("accountRequests");
     else if (careerSectionPages.has(state.page)) go(state.careerSectionMode === "list" ? "dashboard" : state.page);
     else if (state.page !== "dashboard" && !state.employeeLeaveSubmitBusy) go("dashboard");
   }
@@ -304,8 +374,8 @@ function performConfirmedCareerAction({ action, page, employeeId, step }) {
 function requestCareerActionConfirmation(action, target) {
   const isEdit = action === "civil-status-edit" || action === "administrative-status-edit";
   const isDiscard = ["civil-status-close", "administrative-status-close", "navigate", "career-record-link", "page-return",
-    "dashboard", "users", "requests", "my-requests", "my-documents", "new-request", "help", "history", "account-requests",
-    "login", "sign-out", "create-account", "open-request", "open-leave-request"].includes(action) || action.startsWith("queue-");
+    "dashboard", "users", "requests", "my-requests", "my-documents", "new-request", "help", "history",
+    "login", "sign-out", "open-request", "open-leave-request"].includes(action) || action.startsWith("queue-");
   if (!careerSectionPages.has(state.page) || state.careerSectionMode !== "form" || (!isEdit && !isDiscard)) return false;
   if (isEdit && ((action === "civil-status-edit" && state.civilStatusPhase !== "review") ||
       (action === "administrative-status-edit" && state.careerAdministrativePhase !== "review"))) return false;
@@ -346,33 +416,29 @@ async function openNotification(id) {
   }
 }
 
-function dismissAccountStatus() {
-  auth.dismissAccountStatus();
-  app.querySelector("#username")?.focus({ preventScroll: true });
-}
-
-app.addEventListener("click", event => {
+function handleActionClick(event, confirmed = false) {
   const target = event.target.closest("[data-action]");
   if (!target) return;
   const action = target.dataset.action;
+  if (action === "action-confirm") { void actionConfirmation.confirm(); return; }
+  if (action === "action-cancel") { actionConfirmation.cancel(); return; }
+  if (state.actionConfirmation) return;
   if (careerHistory.handleAction(action, target, app.querySelector("#career-history-form"))) return;
   if (state.careerHistory?.modal && !["language"].includes(action)) return;
   if (state.manualSignatureTarget && !["manual-signature-confirm", "manual-signature-cancel"].includes(action)) return;
   if (state.careerExportAction && !["career-export-confirm", "career-export-cancel"].includes(action)) return;
   if (state.careerExportBusy && action.startsWith("career-")) return;
   if (state.careerReferenceOpen && !action.startsWith("career-reference-")) return;
-  if (!state.signedIn && ["accountPendingLogin", "accountRejectedLogin"].includes(state.authError) && action !== "dismiss-account-status") return;
   if (state.catalogConfirmAction && !["cancel-catalog-confirm", "confirm-catalog-action"].includes(action)) return;
   if (state.catalogFormOpen && !state.catalogConfirmAction && action !== "cancel-catalog-form") return;
   if (state.leaveConfirmAction && !["cancel-leave-confirm", "confirm-leave-action"].includes(action)) return;
   if (state.leaveFormOpen && !state.leaveConfirmAction && action !== "cancel-leave-form") return;
   if (state.leaveDecision && !["cancel-leave-dialog", "confirm-leave-decision", "confirm-leave-allocation", "confirm-leave-issue"].includes(action)) return;
-  if (state.registrationConfirmAction && !["cancel-account-review", "confirm-approve-account", "confirm-reject-account"].includes(action)) return;
   if (state.careerRecordConfirm && !["career-record-cancel-save", "career-record-confirm-save"].includes(action)) return;
   if (state.careerActionConfirmation && !["career-action-cancel", "career-action-confirm"].includes(action)) return;
   if (state.careerBusy) return;
   if (state.careerFormOpen && !["cancel-career-form", "confirm-career-event", "reload-career-options", "edit-career-event"].includes(action)) return;
-  if (!state.signedIn && state.page === "register" && !["login", "language", "toggle-password"].includes(action)) return;
+  if (!confirmed && requestActionConfirmation(action, target)) return;
   if (["language", "menu", "toggle-career-menu"].includes(action)) {
     careerHistory.capture(app.querySelector("#career-history-form"));
     careerSections.capture(app.querySelector("#civil-status-form, #administrative-status-form"));
@@ -401,7 +467,7 @@ app.addEventListener("click", event => {
     careerActionConfirmation.cancel();
   } else if (action === "career-action-confirm") {
     careerActionConfirmation.confirm();
-  } else if (requestCareerActionConfirmation(action, target)) {
+  } else if (!confirmed && requestCareerActionConfirmation(action, target)) {
     return;
   } else if (action === "career-reference-open") {
     void careerReferences.open();
@@ -415,14 +481,9 @@ app.addEventListener("click", event => {
     careerReferences.edit();
   } else if (action === "career-reference-confirm") {
     void careerReferences.confirm();
-  } else if (action === "dismiss-account-status") {
-    dismissAccountStatus();
   } else if (action === "toggle-password") {
     const field = target.dataset.field;
-    if (state.signedIn || !(
-      (state.page === "login" && field === "password") ||
-      (state.page === "register" && ["reg-password", "reg-confirmPassword"].includes(field))
-    )) return;
+    if (state.signedIn || state.page !== "login" || field !== "password") return;
     const password = app.querySelector(`#${field}`);
     if (!password) return;
     const visible = password.type === "password";
@@ -434,6 +495,7 @@ app.addEventListener("click", event => {
   } else if (action === "language") {
     if (!["fr", "en", "ar"].includes(target.dataset.lang)) return;
     state.lang = target.dataset.lang;
+    saveLanguagePreference(state.lang);
     draw();
   } else if (action === "menu") {
     menu.toggle();
@@ -441,7 +503,7 @@ app.addEventListener("click", event => {
     if (!state.signedIn || state.role !== "hr" || !canPage(state, "careers")) return;
     state.careerMenuOpen = !state.careerMenuOpen;
     draw();
-    app.querySelector('[data-action="toggle-career-menu"]')?.focus({ preventScroll: true });
+    focusCareerMenu(app);
   } else if (action === "career-new-record") {
     careerSections.begin(target.dataset.section);
   } else if (action === "career-record-save") {
@@ -456,7 +518,7 @@ app.addEventListener("click", event => {
     if (!/^\d+$/u.test(target.dataset.page || "")) return;
     void careerRecords.loadCivilChoices(Number(target.dataset.page));
   } else if (action === "career-record-link") {
-    void careerRecords.openLinked(target.dataset.page, target.dataset.employeeId);
+    void careerDossier.openLinked(target.dataset.page, target.dataset.employeeId);
   } else if (action === "civil-status-edit") {
     civilStatus.edit(target.dataset.step ? Number(target.dataset.step) : 1);
   } else if (action === "civil-status-back") {
@@ -485,9 +547,9 @@ app.addEventListener("click", event => {
   } else if (action === "reload-leave-requests") {
     void leaveJourney.loadRequests();
   } else if (action === "page-return") {
+    if (careerDossier.backToList()) return;
     if (state.page === "detail") go(state.role === "employee" ? "myRequests" : "requests");
     else if (state.page === "leaveDetail") go(state.role === "employee" ? "myLeaves" : "leave");
-    else if (state.page === "accountRequestDetail") go("accountRequests");
     else if (careerSectionPages.has(state.page)) go(state.careerSectionMode === "list" ? "dashboard" : state.page);
     else if (state.page !== "dashboard" && !state.employeeLeaveSubmitBusy) go("dashboard");
   } else if (action === "career-open") {
@@ -535,16 +597,6 @@ app.addEventListener("click", event => {
     else void employees.loadEmployees();
   } else if (action === "sign-out") {
     void auth.signOut();
-  } else if (action === "create-account") {
-    state.registrationError = "";
-    state.authError = "";
-    state.authDetail = "";
-    go("register");
-  } else if (action === "login") {
-    if (state.page === "register" && state.registrationBusy) return;
-    go("login");
-  } else if (action === "account-requests") {
-    go("accountRequests");
   } else if (action === "reload-users") {
     void access.loadUsers();
   } else if (action === "reload-catalog") {
@@ -584,43 +636,6 @@ app.addEventListener("click", event => {
     leaves.cancelConfirmation();
   } else if (action === "confirm-leave-action") {
     void leaves.confirmAction();
-  } else if (action === "reload-account-requests") {
-    void registration.loadRegistrationRequests();
-  } else if (action === "open-account-request") {
-    if (!state.signedIn || !hasPermission(state, "accounts.review")) return;
-    if (!state.registrationRequests.some(item => item.requestId === target.dataset.id)) return;
-    state.selectedRegistrationId = target.dataset.id;
-    state.registrationConfirmAction = null;
-    state.registrationError = "";
-    state.selectedApprovalRoleId = "";
-    state.registrationRejectReason = "";
-    state.registrationRejectReasonError = false;
-    go("accountRequestDetail");
-  } else if (action === "show-approve-account" || action === "show-reject-account") {
-    state.registrationConfirmAction = action === "show-approve-account" ? "approve" : "reject";
-    state.registrationVerificationError = false;
-    state.registrationRoleError = false;
-    state.registrationRejectReason = "";
-    state.registrationRejectReasonError = false;
-    draw();
-  } else if (action === "cancel-account-review") {
-    if (state.registrationBusy) return;
-    state.registrationConfirmAction = null;
-    state.registrationVerificationError = false;
-    state.registrationRoleError = false;
-    state.registrationRejectReason = "";
-    state.registrationRejectReasonError = false;
-    draw();
-  } else if (action === "confirm-approve-account") {
-    if (state.registrationConfirmAction !== "approve") return;
-    state.selectedApprovalRoleId = app.querySelector("#account-role")?.value || "";
-    if (!state.selectedApprovalRoleId) {
-      state.registrationRoleError = true;
-      draw();
-    } else if (!app.querySelector("#identity-verified")?.checked) {
-      state.registrationVerificationError = true;
-      draw();
-    } else void registration.reviewAccount("approve");
   } else if (action === "document-catalog") {
     go("documentCatalog");
   } else if (action === "leave-types") {
@@ -691,6 +706,14 @@ app.addEventListener("click", event => {
       return;
     }
     void documents.submitRequest(state.formType);
+  } else if (action === "request-page") {
+    const page = Number(target.dataset.page);
+    const kind = target.dataset.kind;
+    const meta = kind === "user" ? state.accessUserPage : kind === "document" ? state.documentRequestPage : state.leaveRequestPage;
+    if (!Number.isSafeInteger(page) || page < 1 || !meta || page > meta.pageCount) return;
+    if (kind === "document" && ["requests", "myRequests", "myDocuments"].includes(state.page)) void documents.loadRequests(page);
+    else if (kind === "leave" && ["leave", "myLeaves", "myDocuments"].includes(state.page)) void leaveJourney.loadRequests(page);
+    else if (kind === "user" && state.page === "users") void access.loadUsers(page);
   } else if (action === "leave-next") {
     employeeLeaves.next();
   } else if (action === "leave-back") {
@@ -734,9 +757,11 @@ app.addEventListener("click", event => {
   } else if (action === "download") {
     documents.downloadDemo(Number(target.dataset.id));
   }
-});
+}
+app.addEventListener("click", event => handleActionClick(event));
 
 app.addEventListener("change", event => {
+  if (state.actionConfirmation) return;
   if (event.target.closest?.("#career-history-form")) {
     careerHistory.capture(event.target.form);
     if (event.target.tagName === "SELECT") {
@@ -768,9 +793,11 @@ app.addEventListener("change", event => {
     app.querySelector("#leave-type")?.focus({ preventScroll: true });
   } else if (event.target.id === "leave-start-date" || event.target.id === "leave-end-date") {
     employeeLeaves.updateField(event.target.id === "leave-start-date" ? "startDate" : "endDate", event.target.value);
+    const endDate = app.querySelector("#leave-end-date");
+    if (endDate) endDate.value = state.employeeLeaveDraft.endDate;
   } else if (event.target.id === "leave-request-status") {
     state.leaveRequestStatus = event.target.value;
-    draw();
+    if (state.leaveRequestPage) void leaveJourney.loadRequests(); else draw();
   } else if (event.target.id === "leave-allocation-year") {
     state.leaveAllocationYear = event.target.value;
   } else if (event.target.id === "request-category") {
@@ -804,16 +831,12 @@ app.addEventListener("change", event => {
     app.querySelector("#request-document-type")?.focus({ preventScroll: true });
   } else if (event.target.id === "queue-status") {
     state.filter = event.target.value;
-    document.getElementById("queue-results").innerHTML = queueResults(state);
-  } else if (event.target.id === "account-role") {
-    state.selectedApprovalRoleId = event.target.value;
-    state.registrationRoleError = false;
-  } else if (event.target.id === "account-request-status") {
-    state.accountRequestStatus = event.target.value;
-    document.getElementById("account-request-results").innerHTML = accountRequestResults(state);
+    if (state.documentRequestPage) void documents.loadRequests();
+    else document.getElementById("queue-results").innerHTML = queueResults(state);
   } else if (event.target.id === "user-role") {
     state.userRole = event.target.value;
-    document.getElementById("user-results").innerHTML = userResults(state);
+    if (state.accessUserPage) void access.loadUsers();
+    else document.getElementById("user-results").innerHTML = userResults(state);
   } else if (event.target.id === "catalog-kind-filter" || event.target.id === "catalog-status") {
     if (event.target.id === "catalog-kind-filter") state.catalogKindFilter = event.target.value;
     else state.catalogStatusFilter = event.target.value;
@@ -833,6 +856,15 @@ app.addEventListener("change", event => {
 });
 
 app.addEventListener("submit", async event => {
+  if (state.actionConfirmation) { event.preventDefault(); return; }
+  if (event.target.id === "activity-search-form" && state.signedIn && state.role === "admin" && canPage(state, "history")) {
+    event.preventDefault();
+    const fields = event.target.elements;
+    activity.setFilters({ q: fields.search.value, action: fields.action.value, from: fields.from.value,
+      to: fields.to.value, status: fields.status.value });
+    void activity.load(1);
+    return;
+  }
   if (event.target.id === "career-history-search") {
     event.preventDefault();
     state.careerHistory.search = String(event.target.elements.search.value || "").trim().slice(0, 100);
@@ -884,15 +916,6 @@ app.addEventListener("submit", async event => {
     career.prepareEvent(event.target);
     return;
   }
-  if (event.target.id === "account-reject-form") {
-    event.preventDefault();
-    if (state.registrationConfirmAction !== "reject") return;
-    state.registrationRejectReason = event.target.elements.reason.value.trim().replace(/\s+/gu, " ");
-    state.registrationRejectReasonError = false;
-    await registration.reviewAccount("reject");
-    if (state.registrationRejectReasonError) app.querySelector("#account-rejection-reason")?.focus();
-    return;
-  }
   if (event.target.id === "catalog-form") {
     event.preventDefault();
     documents.prepareCatalogType(event.target);
@@ -901,11 +924,6 @@ app.addEventListener("submit", async event => {
   if (event.target.id === "leave-form") {
     event.preventDefault();
     leaves.prepareType(event.target);
-    return;
-  }
-  if (event.target.id === "registration-form") {
-    event.preventDefault();
-    await registration.submitAccountRequest(event.target);
     return;
   }
   if (event.target.id !== "login-form") return;
@@ -944,6 +962,7 @@ function updatePaperInput(control) {
 }
 
 app.addEventListener("input", event => {
+  if (state.actionConfirmation) return;
   if (event.target.closest?.("#career-history-form")) { careerHistory.capture(event.target.form); return; }
   if (updatePaperInput(event.target)) return;
   if (state.careerActionConfirmation) return;
@@ -961,33 +980,39 @@ app.addEventListener("input", event => {
   }
   if (event.target.id === "queue-search") {
     state.search = event.target.value;
-    document.getElementById("queue-results").innerHTML = queueResults(state);
+    if (state.documentRequestPage) {
+      clearTimeout(requestSearchTimer);
+      const epoch = state.authEpoch;
+      requestSearchTimer = setTimeout(() => { if (state.authEpoch === epoch && state.page === "requests") void documents.loadRequests(); }, 250);
+    } else document.getElementById("queue-results").innerHTML = queueResults(state);
   } else if (event.target.id === "employee-search" && state.signedIn && state.role === "hr" && state.page === "employees" && canPage(state, "employees")) {
     state.employeeSearch = event.target.value;
   } else if (event.target.id === "payroll-search" && state.signedIn && state.role === "hr" && state.page === "payroll" && canPage(state, "payroll")) {
     state.payrollSearch = event.target.value;
     clearTimeout(payrollSearchTimer);
     payrollSearchTimer = setTimeout(() => { void payroll.loadRecords(1); }, 300);
-  } else if (event.target.id === "account-request-search") {
-    state.accountRequestSearch = event.target.value;
-    document.getElementById("account-request-results").innerHTML = accountRequestResults(state);
   } else if (event.target.id === "user-search") {
     state.userSearch = event.target.value;
-    document.getElementById("user-results").innerHTML = userResults(state);
+    if (state.accessUserPage) {
+      clearTimeout(userSearchTimer);
+      const epoch = state.authEpoch;
+      userSearchTimer = setTimeout(() => { if (state.authEpoch === epoch && state.page === "users") void access.loadUsers(); }, 250);
+    } else document.getElementById("user-results").innerHTML = userResults(state);
   } else if (event.target.id === "catalog-search") {
     state.catalogSearch = event.target.value;
     document.getElementById("catalog-results").innerHTML = catalogResults(state);
   } else if (event.target.id === "leave-search") {
     state.leaveSearch = event.target.value;
     document.getElementById("leave-results").innerHTML = leaveResults(state);
-  } else if (event.target.id === "account-rejection-reason") {
-    state.registrationRejectReason = event.target.value;
-    state.registrationRejectReasonError = false;
   } else if (event.target.id === "leave-reason") {
     employeeLeaves.updateField("reason", event.target.value);
   } else if (event.target.id === "leave-request-search") {
     state.leaveRequestSearch = event.target.value;
-    draw();
+    if (state.leaveRequestPage) {
+      clearTimeout(leaveSearchTimer);
+      const epoch = state.authEpoch;
+      leaveSearchTimer = setTimeout(() => { if (state.authEpoch === epoch && ["leave", "myLeaves"].includes(state.page)) void leaveJourney.loadRequests(); }, 250);
+    } else draw();
   } else if (event.target.id === "leave-decision-reason") {
     state.leaveDecisionReason = event.target.value;
   } else if (event.target.id === "leave-allocation-days") {
@@ -1001,20 +1026,15 @@ app.addEventListener("input", event => {
   } else if (event.target.name && ["effectiveDate", "decisionNumber", "decisionDate", "description", "directionId", "positionId", "gradeId", "type"].includes(event.target.name) &&
       state.signedIn && state.role === "hr" && state.page === "careers" && canPage(state, "careers")) {
     career.updateDraft(event.target.name, event.target.value);
-  } else if (event.target.id?.startsWith("reg-") &&
-      ["employeeNumber", "firstName", "lastName", "dateOfBirth", "email", "phone"].includes(event.target.name)) {
-    state.registrationDraft[event.target.name] = event.target.value;
   } else if (event.target.id === "reject-reason") {
     state.rejectReason = event.target.value;
   }
 });
 
 app.addEventListener("keydown", event => {
-  const accountStatusOpen = !state.signedIn && ["accountPendingLogin", "accountRejectedLogin"].includes(state.authError);
-  const registrationSubmittedOpen = !state.signedIn && state.page === "registrationSubmitted";
-  const dialogOpen = accountStatusOpen || registrationSubmittedOpen || state.catalogConfirmAction || state.catalogFormOpen ||
-    state.leaveConfirmAction || state.leaveFormOpen || state.leaveDecision || state.confirmAction || state.registrationConfirmAction || state.careerRecordConfirm ||
-    state.careerActionConfirmation || state.careerExportAction || state.careerFormOpen || state.careerReferenceOpen || state.manualSignatureTarget || state.careerHistory?.modal || state.page === "register";
+  const dialogOpen = state.actionConfirmation || state.catalogConfirmAction || state.catalogFormOpen ||
+    state.leaveConfirmAction || state.leaveFormOpen || state.leaveDecision || state.confirmAction || state.careerRecordConfirm ||
+    state.careerActionConfirmation || state.careerExportAction || state.careerFormOpen || state.careerReferenceOpen || state.manualSignatureTarget || state.careerHistory?.modal;
   if (event.key === "Escape" && state.notificationsOpen && !dialogOpen) {
     event.preventDefault();
     notifications.close();
@@ -1029,15 +1049,14 @@ app.addEventListener("keydown", event => {
   if (!dialogOpen) return;
   if (event.key === "Escape") {
     event.preventDefault();
-    if (state.careerHistory?.modal) { careerHistory.capture(app.querySelector("#career-history-form")); careerHistory.close(); }
+    if (state.actionConfirmation) actionConfirmation.cancel();
+    else if (state.careerHistory?.modal) { careerHistory.capture(app.querySelector("#career-history-form")); careerHistory.close(); }
     else if (state.manualSignatureTarget) manualSignature.close();
     else if (state.careerExportAction) careerExports.cancel();
-    else if (state.careerReferenceOpen) careerReferences.close();
+    else if (state.careerReferenceOpen) handleActionClick({ target: { closest: () => ({ dataset: { action: "career-reference-close" } }) } });
     else if (state.careerActionConfirmation) careerActionConfirmation.cancel();
-    else if (accountStatusOpen) dismissAccountStatus();
-    else if (registrationSubmittedOpen) go("login");
     else if (state.catalogConfirmAction) documents.cancelCatalogConfirmation();
-    else if (state.catalogFormOpen && !state.catalogBusy) { state.catalogFormOpen = false; draw(); }
+    else if (state.catalogFormOpen && !state.catalogBusy) handleActionClick({ target: { closest: () => ({ dataset: { action: "cancel-catalog-form" } }) } });
     else if (state.leaveConfirmAction) leaves.cancelConfirmation();
     else if (state.leaveDecision) leaveJourney.closeDialog();
     else if (state.confirmAction && !state.documentSubmitBusy) {
@@ -1047,15 +1066,11 @@ app.addEventListener("keydown", event => {
       draw();
     }
     else if (state.careerRecordConfirm) careerRecords.cancelConfirmation();
-    else if (state.leaveFormOpen && !state.leaveBusy) { state.leaveFormOpen = false; draw(); }
-    else if (state.careerFormOpen) career.cancelEvent();
-    else if (state.page === "register" && !state.registrationBusy) go("login");
-    else if (!state.registrationBusy) {
-      state.registrationConfirmAction = null;
-      draw();
-    }
+    else if (state.leaveFormOpen && !state.leaveBusy) handleActionClick({ target: { closest: () => ({ dataset: { action: "cancel-leave-form" } }) } });
+    else if (state.careerFormOpen) handleActionClick({ target: { closest: () => ({ dataset: { action: "cancel-career-form" } }) } });
   } else if (event.key === "Tab") {
-    const controls = [...(app.querySelectorAll?.(state.careerHistory?.modal && !state.careerHistory.actionConfirmation ? ".career-history-dialog button:not(:disabled), .career-history-dialog input:not(:disabled), .career-history-dialog select:not(:disabled), .career-history-dialog textarea:not(:disabled)" : ".confirm-dialog button:not(:disabled), .confirm-dialog input:not(:disabled), .confirm-dialog select:not(:disabled), .confirm-dialog textarea:not(:disabled)") || [])];
+    const confirmation = state.actionConfirmation ? app.querySelector('[aria-labelledby="action-confirmation-title"]') : null;
+    const controls = confirmation ? [...confirmation.querySelectorAll("button:not(:disabled)")] : [...(app.querySelectorAll?.(state.careerHistory?.modal && !state.careerHistory.actionConfirmation ? ".career-history-dialog button:not(:disabled), .career-history-dialog input:not(:disabled), .career-history-dialog select:not(:disabled), .career-history-dialog textarea:not(:disabled)" : ".confirm-dialog button:not(:disabled), .confirm-dialog input:not(:disabled), .confirm-dialog select:not(:disabled), .confirm-dialog textarea:not(:disabled)") || [])];
     if (!controls.length) return;
     if (!controls.includes(document.activeElement)) { event.preventDefault(); controls[0].focus(); }
     else if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls.at(-1).focus(); }
@@ -1065,6 +1080,7 @@ app.addEventListener("keydown", event => {
 
 draw();
 window.addEventListener?.("pagehide", () => {
+  actionConfirmation.invalidate();
   careerHistory.reset();
   stopNotificationPolling();
   notifications.reset();
@@ -1079,5 +1095,12 @@ window.addEventListener?.("pagehide", () => {
   career.invalidate();
   state.careerWorkbookContext = {};
   draw();
+});
+window.addEventListener?.("beforeunload", event => {
+  captureDialogDrafts();
+  careerSections.capture(app.querySelector("#civil-status-form, #administrative-status-form"));
+  if (!hasUnsavedEntry()) return;
+  event.preventDefault();
+  event.returnValue = "";
 });
 void auth.initializeAuth();

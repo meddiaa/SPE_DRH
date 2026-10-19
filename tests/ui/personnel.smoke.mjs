@@ -51,9 +51,13 @@ assert.equal(document.documentElement.dir, "rtl");
 listeners.click({ target: { closest() { return { dataset: { action: "language", lang: "fr" } }; } } });
 await new Promise(setImmediate);
 const { state } = await import("../../src/app/state.js");
-function click(action, dataset = {}) {
+function dispatchClick(action, dataset = {}) {
   const target = { dataset: { action, ...dataset }, closest() { return this; } };
   listeners.click({ target });
+}
+function click(action, dataset = {}) {
+  dispatchClick(action, dataset);
+  if (action !== "action-confirm" && state.actionConfirmation) dispatchClick("action-confirm");
 }
 function input(target) { listeners.input({ target }); }
 async function submit(id) {

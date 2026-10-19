@@ -1,7 +1,8 @@
 import { inTransaction } from "./mysql.mjs";
 import { appendAudit, appendWorkflow } from "./audit.mjs";
-import { paperIssueFields, validatePaperValues } from "../../src/shared/ministry-papers.js";
+import { paperIssueFields, validatePaperValues, requiredLeaveDuration } from "../../src/shared/ministry-papers.js";
 import { paperContext, requestFields, readPaperPayload, paperPrefill } from "./paper-data.mjs";
+import { lockSubmissionKey, saveSubmissionResult } from "./request-idempotency.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const asIso = value => value instanceof Date ? value.toISOString() : value;
@@ -99,11 +100,27 @@ async function publicRequests(db, rows, viewer, protection, prefill = false) {
   }));
 }
 
-export async function listLeaveRequests(db, viewer, protection) {
-  const own = viewer.role === "employee";
-  const [rows] = await db.execute(`${requestQuery}${own ? " WHERE r.employee_id = ?" : ""}
-    ORDER BY r.leave_request_id DESC LIMIT 500`, own ? [viewer.employeeId] : []);
-  return publicRequests(db, rows, viewer, protection);
+export async function pageLeaveRequests(db, viewer, protection, { page, pageSize, q, status, issued }) {
+  const own = viewer.role === "employee", args = own ? [viewer.employeeId] : [];
+  const [counts] = await db.execute(`SELECT r.status, COUNT(*) AS total, SUM(ld.document_id IS NOT NULL) AS papers
+    FROM leave_requests r LEFT JOIN leave_request_documents ld ON ld.leave_request_id = r.leave_request_id
+    ${own ? "WHERE r.employee_id = ?" : ""} GROUP BY r.status`, args);
+  const summary = Object.fromEntries(counts.map(row => [row.status.toLowerCase(), Number(row.total)]));
+  summary.issued = counts.reduce((sum, row) => sum + Number(row.papers || 0), 0);
+  const clauses = own ? ["r.employee_id = ?"] : [];
+  if (status) { clauses.push("r.status = ?"); args.push(status.toUpperCase()); }
+  if (issued) clauses.push("ld.document_id IS NOT NULL");
+  if (q) {
+    clauses.push("INSTR(LOWER(CONCAT_WS(' ', e.employee_number, e.first_name, e.last_name, l.name, c.name_en, c.name_ar, CONCAT('CONGE-', LPAD(r.leave_request_id, 6, '0')))), LOWER(?)) > 0");
+    args.push(q);
+  }
+  const where = clauses.length ? ` WHERE ${clauses.join(" AND ")}` : "";
+  const from = requestQuery.slice(requestQuery.indexOf("\n  FROM"));
+  const [[count]] = await db.execute(`SELECT COUNT(*) AS total ${from}${where}`, args);
+  const [rows] = await db.execute(`${requestQuery}${where} ORDER BY r.leave_request_id DESC LIMIT ? OFFSET ?`,
+    [...args, pageSize, (page - 1) * pageSize]);
+  return { requests: await publicRequests(db, rows, viewer, protection), page, pageSize, total: Number(count.total),
+    pageCount: Math.ceil(Number(count.total) / pageSize), summary };
 }
 
 export async function getLeaveRequest(db, id, viewer, protection) {
@@ -113,29 +130,37 @@ export async function getLeaveRequest(db, id, viewer, protection) {
   return (await publicRequests(db, rows, viewer, protection, true))[0] || null;
 }
 
-export async function submitLeaveRequest(pool, { typeId, startDate, endDate, reason, details = {}, userId, employeeId, ip, viewer }, protection) {
+export async function submitLeaveRequest(pool, { typeId, startDate, endDate, reason, details = {}, idempotencyKey, userId, employeeId, ip, viewer }, protection) {
   const duration = calendarCharges(startDate, endDate);
   if (!duration) return { status: 400, error: "Invalid dates" };
   return inTransaction(pool, async db => {
+    const safeReason = reason || "";
+    if (idempotencyKey) {
+      const idem = await lockSubmissionKey(db, { userId, scope: "leave-submission", key: idempotencyKey,
+        payload: { typeId, startDate, endDate, reason: safeReason, details } });
+      if (idem.conflict) return { status: 409, error: "Idempotency key reused with different request" };
+      if (idem.entityId) return { status: 200, request: await getLeaveRequest(db, idem.entityId, viewer, protection) };
+    }
     const [types] = await db.execute(`SELECT c.* FROM leave_type_catalog c
       WHERE c.type_id = ? AND c.active = TRUE FOR UPDATE`, [typeId]);
     if (!types.length) return { status: 400, error: "Leave type unavailable" };
+    const requiredDuration = requiredLeaveDuration(types[0].template_key);
+    if (requiredDuration !== null && duration.days !== requiredDuration) return { status: 400, error: "Invalid leave duration" };
     if (!validatePaperValues(details, requestFields(types[0]))) return { status: 400, error: "Invalid request details" };
-    const ministryTemplate = !!types[0].template_key;
-    const safeReason = reason || "";
     const hasDetails = Object.keys(details).length > 0;
-    if ((hasDetails || (ministryTemplate && safeReason)) && !protection) {
+    if ((hasDetails || safeReason) && !protection) {
       return { status: 503, error: "Personnel protection unavailable" };
     }
     const [created] = await db.execute(`INSERT INTO leave_requests
       (employee_id, leave_type_id, start_date, end_date, reason, status,
        submitted_at, requested_by_user_id, requested_days)
       VALUES (?, ?, ?, ?, ?, 'SUBMITTED', UTC_TIMESTAMP(), ?, ?)`,
-    [employeeId, types[0].leave_type_id, startDate, endDate, ministryTemplate ? null : safeReason || null,
+    [employeeId, types[0].leave_type_id, startDate, endDate, null,
       userId, duration.days]);
     const id = created.insertId;
-    if (hasDetails || (ministryTemplate && safeReason)) {
-      const payload = { details, ...(ministryTemplate && safeReason ? { reason: safeReason } : {}) };
+    if (idempotencyKey) await saveSubmissionResult(db, { userId, scope: "leave-submission", key: idempotencyKey, entityId: id });
+    if (hasDetails || safeReason) {
+      const payload = { details, ...(safeReason ? { reason: safeReason } : {}) };
       await db.execute("UPDATE leave_requests SET protected_details = ? WHERE leave_request_id = ?",
         [protection.encrypt(payload, paperContext(employeeId, "leave-request", id)), id]);
     }
@@ -188,6 +213,11 @@ export async function decideLeaveRequest(pool, { id, decision, reason, overrideB
     const request = rows[0];
     if (!request) return { status: 404 };
     if (request.status !== "SUBMITTED") return { status: 409, error: "Request already decided" };
+    const requiredDuration = requiredLeaveDuration(request.template_key);
+    if (decision === "approve" && requiredDuration !== null &&
+        calendarCharges(asDate(request.start_date), asDate(request.end_date))?.days !== requiredDuration) {
+      return { status: 409, error: "Request duration does not match the source template" };
+    }
     if (decision === "reject") {
       await db.execute(`UPDATE leave_requests SET status = 'REJECTED', handled_by_user_id = ?,
         decision_reason = ? WHERE leave_request_id = ?`, [userId, reason, id]);

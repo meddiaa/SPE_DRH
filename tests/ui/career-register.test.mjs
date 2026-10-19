@@ -35,11 +35,11 @@ test("career register preserves each workbook table schema and maps calculated f
   assert.deepEqual(careerRegisterColumns.careerInitialSituation.slice(5, 12).map(column => column.sourceColumn), ["F", "G", "H", "I", "J", "K", "L"]);
   assert.equal(careerRegisterColumns.careerInitialSituation[5].label.en, "Work position");
   assert.equal(careerRegisterColumns.careerInitialSituation[20].fieldKey, "category");
-  assert.equal(careerRegisterColumns.careerInitialSituation[20].calculated, true);
+  assert.equal(careerRegisterColumns.careerInitialSituation[20].calculated, false);
   assert.equal(careerRegisterColumns.careerCurrentSituation[18].fieldKey, "gradeCategory");
   assert.equal(careerRegisterColumns.careerCurrentSituation[18].calculated, true);
   assert.equal(careerRegisterColumns.careerCurrentSituation[38].fieldKey, "seniorFunctionCategory");
-  assert.equal(careerRegisterColumns.careerCurrentSituation[38].calculated, true);
+  assert.equal(careerRegisterColumns.careerCurrentSituation[38].calculated, false);
 });
 
 test("career register renders authorized localized section lists with safe available data", () => {

@@ -1,12 +1,13 @@
 import { t, matchesSearch } from "../../shared/i18n.js";
 import { h, button, card, pageHeading, pill, detailGrid, dialogCloseButton, statusGuidance, recordCard, recordList, format } from "../../ui/components.js";
 import { renderPaperDetails, renderPaperFields } from "../documents/paper-fields.js";
+import { requestPagination } from "../../ui/components.js";
 
 const leaveName = (s, request) => request.typeNames?.[s.lang] || request.typeNames?.fr || "—";
 const count = (s, days) => `${h(days)} ${t(s.lang, "days")}`;
 
 function requestCards(s, employeeView) {
-  const requests = s.employeeLeaveRequests.filter(request =>
+  const requests = s.employeeLeaveRequests.filter(request => s.leaveRequestPage ||
     (s.leaveRequestStatus === "all" || request.status === s.leaveRequestStatus) &&
     matchesSearch(s.leaveRequestSearch, request.reference, request.employeeName, request.employeeNumber,
       leaveName(s, request)));
@@ -37,7 +38,7 @@ export function leaveList(s) {
   const add = employeeView ? button(t(s.lang, "leaveRequest"), "leave-request") : "";
   return pageHeading(title, t(s.lang, employeeView ? "myLeavesIntro" : "leaveQueueIntro"), add) +
     card(`${filters(s)}${s.leaveRequestsError ? `<p class="form-error" role="alert">${t(s.lang, s.leaveRequestsError)}</p>${button(t(s.lang, "reload"), "reload-leave-requests", "secondary")}` :
-      s.leaveRequestsLoading ? `<p role="status">${t(s.lang, "loadingLeaveRequests")}</p>` : requestCards(s, employeeView)}`, "card--list");
+      s.leaveRequestsLoading ? `<p role="status">${t(s.lang, "loadingLeaveRequests")}</p>` : requestCards(s, employeeView)}${requestPagination(s, "leave")}`, "card--list");
 }
 
 function balancePanel(s, request) {
@@ -62,7 +63,7 @@ function decisionDialog(s, request) {
   return `<div class="modal-backdrop"><section class="confirm-dialog ${issue ? "confirm-dialog--form" : ""} ${action === "reject" ? "confirm-dialog--danger" : ""}" role="dialog" aria-modal="true" aria-labelledby="leave-decision-title">
     ${dialogCloseButton(s, "cancel-leave-dialog", s.leaveDecisionBusy)}<h2 id="leave-decision-title">${title}</h2>
     <p>${h(request.employeeName)} · ${h(leaveName(s, request))} · ${count(s, request.days)}</p>
-    ${issue && request.templateKey ? `<p class="notice" role="note">${t(s.lang, "paperDraftNotice")}</p><div class="form-grid request-fields">${renderPaperFields(request.issueFields, s.paperIssueDraft, s.lang, "leave-issue")}</div>` : ""}
+    ${issue && request.templateKey ? `<div class="form-grid request-fields">${renderPaperFields(request.issueFields, s.paperIssueDraft, s.lang, "leave-issue")}</div>` : ""}
     ${issue && sourceWarning ? `<p class="notice" role="alert">${sourceWarning}</p>` : ""}
     ${issue && request.templateReviewRequired ? `<label class="field field--checkbox"><input id="paper-review-confirmed" type="checkbox" ${s.paperReviewConfirmed ? "checked" : ""} ${s.leaveDecisionBusy ? "disabled" : ""}><span>${t(s.lang, "paperReviewConfirmed")}</span></label>` : ""}
     ${allocation ? `<div class="field"><label for="leave-allocation-year">${t(s.lang, "leaveYear")}</label><select id="leave-allocation-year">${request.charges.map(charge => `<option value="${charge.year}" ${String(charge.year) === s.leaveAllocationYear ? "selected" : ""}>${charge.year}</option>`).join("")}</select></div>
@@ -102,8 +103,8 @@ export function leaveDetail(s) {
     (s.role === "employee" ? s.user?.permissions?.includes("documents.view_own") : s.role === "hr" && s.user?.permissions?.includes("documents.issue"));
   return `${s.leaveDetailLoading ? `<p role="status">${t(s.lang, "loadingLeaveRequests")}</p>` : ""}<div class="breadcrumbs"><button type="button" data-action="${back}">${t(s.lang, s.role === "employee" ? "myLeaves" : "leave")}</button><span>›</span>${h(request.reference)}</div>` +
     pageHeading(t(s.lang, "leaveDetail"), pill(request.status, s.lang)) +
-    `<div class="layout-two">${card(`<h2 class="section-title">${t(s.lang, "requestInfo")}</h2>${s.role === "employee" ? statusGuidance(s, request.status, "leave") : ""}${detailGrid(fields)}${renderPaperDetails(requestFields, request.details, s.lang)}${request.templateKey && (s.role === "hr" || request.documentAvailable) ? `<p class="notice" role="note">${t(s.lang, "paperDraftNotice")}</p>` : ""}
-      ${canDecide ? `<div class="button-row">${button(t(s.lang, "leaveApprove"), "show-leave-approve", "success")}${button(t(s.lang, "reject"), "show-leave-reject", "danger")}</div>` : ""}${canIssue ? `<div class="button-row">${button(t(s.lang, "leaveIssue"), "show-leave-issue", "success")}</div>` : ""}${request.documentAvailable ? `<p class="notice">${t(s.lang, "manualSignatureGuidance")}</p>${s.role === "hr" && !s.presentationMode && !request.manualSignedAt && s.user?.permissions?.includes("documents.issue") ? button(t(s.lang, "manualSignatureConfirm"), "manual-signature-open", "success", `data-kind="leave" data-id="${h(request.id)}"`) : ""}` : ""}${canDownload ? `<div class="button-row">${button(t(s.lang, "downloadLeavePaper"), "download-leave-paper", "primary", `data-id="${h(request.id)}"`)}</div>` : ""}${s.role === "hr" && !request.templateKey && request.documentAvailable ? `<p class="notice" role="note">${t(s.lang, "paperDraftNotice")}</p>` : ""}`)}
+    `<div class="layout-two">${card(`<h2 class="section-title">${t(s.lang, "requestInfo")}</h2>${s.role === "employee" ? statusGuidance(s, request.status, "leave") : ""}${detailGrid(fields)}${renderPaperDetails(requestFields, request.details, s.lang)}
+      ${canDecide ? `<div class="button-row">${button(t(s.lang, "leaveApprove"), "show-leave-approve", "success")}${button(t(s.lang, "reject"), "show-leave-reject", "danger")}</div>` : ""}${canIssue ? `<div class="button-row">${button(t(s.lang, "leaveIssue"), "show-leave-issue", "success")}</div>` : ""}${request.documentAvailable ? `<p class="notice">${t(s.lang, "manualSignatureGuidance")}</p>${s.role === "hr" && !s.presentationMode && !request.manualSignedAt && s.user?.permissions?.includes("documents.issue") ? button(t(s.lang, "manualSignatureConfirm"), "manual-signature-open", "success", `data-kind="leave" data-id="${h(request.id)}"`) : ""}` : ""}${canDownload ? `<div class="button-row">${button(t(s.lang, "downloadLeavePaper"), "download-leave-paper", "primary", `data-id="${h(request.id)}"`)}</div>` : ""}`)}
       ${card(`<h2 class="section-title">${t(s.lang, "leaveBalance")}</h2>${balancePanel(s, request)}
         ${request.balanceGroup === "ministryAnnual" ? `<p class="section-note">${t(s.lang, "paperSharedBalance")}</p>` : ""}${s.role === "hr" && request.requiresBalance ? `<div class="button-row">${button(t(s.lang, "leaveAllocate"), "show-leave-allocate", "secondary")}</div>` : ""}
         <h2 class="section-title">${t(s.lang, "progress")}</h2>${history}`)}</div>

@@ -40,6 +40,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.careerRecordCivilVersion = 0;
     state.careerRecords = null;
     state.careerRecordChoosingEmployee = false;
+    state.careerRecordSelectingEmployeeId = null;
     state.careerRecordSavingEmployeeId = null;
     state.careerRecordSaved = false;
     state.careerRecordSavedVersion = null;
@@ -87,13 +88,13 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
   function clearSession() {
     onClearSession?.();
     state.authEpoch += 1;
-    state.registrationLoadVersion += 1;
     state.signedIn = false;
     state.user = null;
     state.role = null;
     state.csrfToken = null;
-    state.authDetail = "";
     state.requests = [];
+    state.documentRequestPage = null;
+    state.leaveRequestPage = null;
     state.documentFlowVersion += 1;
     state.documentRequestsLoading = false;
     state.documentDetailLoading = false;
@@ -108,12 +109,10 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.manualSignatureTarget = null;
     state.manualSignatureBusy = false;
     state.manualSignatureError = false;
-    state.registrationRequests = [];
-    state.accountRequestSearch = "";
-    state.accountRequestStatus = "all";
     state.userSearch = "";
     state.userRole = "all";
     state.accessUsers = [];
+    state.accessUserPage = null;
     state.documentCatalog = [];
     state.catalogLoading = false;
     state.catalogBusy = false;
@@ -151,11 +150,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     clearCareerState();
     state.accessError = "";
     state.accessLoading = false;
-    state.selectedApprovalRoleId = "";
-    state.registrationRoleError = false;
-    state.registrationLoading = false;
     state.selectedId = null;
-    state.selectedRegistrationId = null;
     state.careerSearch = "";
     state.careerSelectedEmployeeId = null;
     state.payrollSearch = "";
@@ -178,10 +173,9 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.csrfToken = body.csrfToken;
     state.signedIn = true;
     state.authError = "";
-    state.authDetail = "";
     state.requests = [];
-    state.registrationDraft = {};
-    state.registrationError = "";
+    state.documentRequestPage = null;
+    state.leaveRequestPage = null;
     state.page = restorePage ? restorePageLocation(state, window.location?.hash) : "dashboard";
     window.history.replaceState(null, "", pageLocation(state));
     if (user.role === "admin") void onAdminSession();
@@ -223,7 +217,6 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     }
     clearSession();
     state.authError = "";
-    state.authDetail = "";
     try {
       const guest = await getSession();
       state.csrfToken = guest.body?.csrfToken || null;
@@ -249,8 +242,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
   }
 
   async function submitLogin(form) {
-    if (state.authBusy || state.signedIn || state.page !== "login" ||
-        ["accountPendingLogin", "accountRejectedLogin"].includes(state.authError)) return;
+    if (state.authBusy || state.signedIn || state.page !== "login") return;
     const username = form.elements.username.value.trim();
     const password = form.elements.password.value;
     if (!username || !password) {
@@ -261,19 +253,14 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.authBusy = true;
     state.formError = false;
     state.authError = "";
-    state.authDetail = "";
     try {
       const result = await login(username, password, state.csrfToken);
       if (result.ok && applySession(result.body)) {
         go("dashboard");
       } else {
-        const accountStatus = result.status === 403 && ["account_pending", "account_rejected"].includes(result.body?.error);
-        if (result.status === 403 && !accountStatus) await refreshGuestToken();
+        if (result.status === 403) await refreshGuestToken();
         state.authError = result.status === 429 ? "tooManyAttempts" :
-          result.status === 401 ? "invalidCredentials" :
-          result.body?.error === "account_pending" ? "accountPendingLogin" :
-          result.body?.error === "account_rejected" ? "accountRejectedLogin" : "loginUnavailable";
-        state.authDetail = result.body?.error === "account_rejected" && typeof result.body.reason === "string" ? result.body.reason : "";
+          result.status === 401 ? "invalidCredentials" : "loginUnavailable";
         draw();
       }
     } catch {
@@ -284,12 +271,5 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     }
   }
 
-  function dismissAccountStatus() {
-    if (!["accountPendingLogin", "accountRejectedLogin"].includes(state.authError)) return;
-    state.authError = "";
-    state.authDetail = "";
-    draw();
-  }
-
-  return { clearSession, initializeAuth, signOut, refreshGuestToken, submitLogin, dismissAccountStatus };
+  return { clearSession, initializeAuth, signOut, refreshGuestToken, submitLogin };
 }

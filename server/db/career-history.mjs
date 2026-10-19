@@ -13,7 +13,9 @@ const contextFor = (employeeId, kind, recordId, version, purpose = "payload") =>
   ({ employeeId: Number(employeeId), section: "career-history", kind, recordId: Number(recordId), version: Number(version), purpose });
 
 function eventFingerprint(protection, employeeId, kind, data) {
-  const values = historyFields(kind).filter(field => !field.calculated).map(field => field.name).sort()
+  // Keep event identity stable for existing entries: classification corrections
+  // belong to the same appointment and must not bypass duplicate detection.
+  const values = historyFields(kind).filter(field => !field.calculated && !(kind === "senior-function" && field.name === "category")).map(field => field.name).sort()
     .map(name => [name, data[name] ?? ""]);
   const digest = createHash("sha256").update(JSON.stringify([employeeId, kind, values])).digest("hex");
   return protection.blindIndex(digest, "career-history");

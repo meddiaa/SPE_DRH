@@ -49,6 +49,7 @@ test("administrative status metadata maps both workbook forms and retains source
       assert.ok(field.options.every(option => option.value && option.label.fr && option.label.en && option.label.ar));
       assert.ok(field.options.every(option => option.sourceValue !== undefined));
       for (const option of field.options) {
+        if (["category", "seniorFunctionCategory"].includes(field.name)) continue; // Classification codes retain their source alphabet.
         const frenchPrefix = option.label.fr.split(" — ")[0];
         const englishPrefix = option.label.en.split(" — ")[0];
         assert.doesNotMatch(frenchPrefix, /[\u0600-\u06ff]/u, `${field.name} French option prefix should be translated`);
@@ -75,11 +76,16 @@ test("administrative status metadata maps both workbook forms and retains source
   assert.equal(currentFields.B24.required, false);
   assert.equal(currentFields.B24.readonly, true);
   assert.equal(initialFields.B8.options.length, 91);
-  assert.equal(initialFields.B14.options.length, 62);
+  assert.equal(initialFields.B14.type, "text");
+  assert.equal(initialFields.B14.options, undefined);
+  assert.equal(initialFields.B22.type, "select");
+  assert.equal(initialFields.B22.required, true);
+  assert.equal(initialFields.B22.options.length, 13);
   assert.equal(currentFields.B6.options.length, 6);
   assert.equal(currentFields.B8.options.length, 15);
   assert.equal(currentFields.B22.options.length, 13);
-  assert.equal(currentFields.B35.options, initialFields.B14.options, "both forms reuse the same higher-function choices");
+  assert.equal(currentFields.B35.type, "text");
+  assert.equal(currentFields.B43.options, initialFields.B22.options, "both forms reuse the category scale");
 });
 
 test("initial recruitment form renders the active group with a review-only flow", () => {

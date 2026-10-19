@@ -5,6 +5,7 @@ import { appendAudit, appendWorkflow } from "./audit.mjs";
 import { buildMinistryPaper } from "../lib/ministry-paper.mjs";
 import { notifyPaperReady } from "./paper-notifications.mjs";
 import { paperIssueFields, validatePaperValues } from "../../src/shared/ministry-papers.js";
+import { lockSubmissionKey, saveSubmissionResult } from "./request-idempotency.mjs";
 import { paperContext, requestFields, readPaperDetails, readPaperPayload, paperPrefill,
   validateIssueData, saveProtectedPaper, readStoredPaper, paperEmployeeIdentity } from "./paper-data.mjs";
 
@@ -60,11 +61,24 @@ async function publicRequests(db, rows, viewer, protection, prefill = false) {
     history: history.get(row.document_request_id) || [] })));
 }
 
-export async function listDocumentRequests(db, viewer, protection) {
-  const own = viewer.role === "employee";
-  const [rows] = await db.execute(`${baseQuery}${own ? " WHERE r.employee_id = ?" : ""}
-    ORDER BY r.document_request_id DESC LIMIT 500`, own ? [viewer.employeeId] : []);
-  return publicRequests(db, rows, viewer, protection);
+export async function pageDocumentRequests(db, viewer, protection, { page, pageSize, q, status }) {
+  const own = viewer.role === "employee", scope = own ? "WHERE r.employee_id = ?" : "";
+  const args = own ? [viewer.employeeId] : [];
+  const [counts] = await db.execute(`SELECT status, COUNT(*) AS total FROM document_requests r ${scope} GROUP BY status`, args);
+  const summary = Object.fromEntries(counts.map(row => [row.status === "IN_REVIEW" ? "in_progress" : row.status.toLowerCase(), Number(row.total)]));
+  const clauses = own ? ["r.employee_id = ?"] : [];
+  if (status) { clauses.push("r.status = ?"); args.push(status === "in_progress" ? "IN_REVIEW" : status.toUpperCase()); }
+  if (q) {
+    clauses.push("INSTR(LOWER(CONCAT_WS(' ', e.employee_number, e.first_name, e.last_name, d.name_fr, d.name_en, d.name_ar, CONCAT('DEM-', LPAD(r.document_request_id, 6, '0')))), LOWER(?)) > 0");
+    args.push(q);
+  }
+  const where = clauses.length ? ` WHERE ${clauses.join(" AND ")}` : "";
+  const from = baseQuery.slice(baseQuery.indexOf("\n  FROM"));
+  const [[count]] = await db.execute(`SELECT COUNT(*) AS total ${from}${where}`, args);
+  const [rows] = await db.execute(`${baseQuery}${where} ORDER BY r.document_request_id DESC LIMIT ? OFFSET ?`,
+    [...args, pageSize, (page - 1) * pageSize]);
+  return { requests: await publicRequests(db, rows, viewer, protection), page, pageSize, total: Number(count.total),
+    pageCount: Math.ceil(Number(count.total) / pageSize), summary };
 }
 
 export async function getDocumentRequest(db, id, viewer, protection) {
@@ -74,8 +88,14 @@ export async function getDocumentRequest(db, id, viewer, protection) {
   return (await publicRequests(db, rows, viewer, protection, true))[0] || null;
 }
 
-export async function submitDocumentRequest(pool, { typeId, details = {}, userId, employeeId, ip, viewer }, protection) {
+export async function submitDocumentRequest(pool, { typeId, details = {}, idempotencyKey, userId, employeeId, ip, viewer }, protection) {
   return inTransaction(pool, async db => {
+    if (idempotencyKey) {
+      const idem = await lockSubmissionKey(db, { userId, scope: "document-submission", key: idempotencyKey,
+        payload: { typeId, details } });
+      if (idem.conflict) return { status: 409, error: "Idempotency key reused with different request" };
+      if (idem.entityId) return { status: 200, request: await getDocumentRequest(db, idem.entityId, viewer, protection) };
+    }
     const [catalog] = await db.execute("SELECT * FROM document_catalog_types WHERE type_id = ? AND active = TRUE FOR UPDATE", [typeId]);
     if (!catalog.length) return { status: 400, error: "Document type unavailable" };
     if (!validatePaperValues(details, requestFields(catalog[0]))) return { status: 400, error: "Invalid request details" };
@@ -83,6 +103,7 @@ export async function submitDocumentRequest(pool, { typeId, details = {}, userId
     const [created] = await db.execute(`INSERT INTO document_requests
       (employee_id, requested_by_user_id, document_type) VALUES (?, ?, ?)`, [employeeId, userId, typeId]);
     const id = created.insertId;
+    if (idempotencyKey) await saveSubmissionResult(db, { userId, scope: "document-submission", key: idempotencyKey, entityId: id });
     if (Object.keys(details).length) await db.execute("UPDATE document_requests SET protected_details = ? WHERE document_request_id = ?",
       [protection.encrypt({ details }, paperContext(employeeId, "document-request", id)), id]);
     await appendWorkflow(db, { entityType: "DOCUMENT_REQUEST", entityId: id, userId, action: "SUBMITTED" });
@@ -112,9 +133,98 @@ async function demoPdf({ reference, employeeName, employeeNumber, typeName }) {
   return finished;
 }
 
+async function documentIssueSnapshot(db, id) {
+  const [rows] = await db.execute(`${baseQuery} WHERE r.document_request_id = ? FOR UPDATE`, [id]);
+  const row = rows[0];
+  if (!row) return { status: 404 };
+  if (row.status !== "APPROVED") return { status: 409, error: "Request state changed" };
+  const [versions] = await db.execute(`SELECT section, version FROM employee_career_records
+    WHERE employee_id = ? AND section IN ('initial', 'current', 'civil') ORDER BY section FOR UPDATE`, [row.employee_id]);
+  const [employeeRows] = await db.execute(`SELECT e.recruitment_date, g.grade_name FROM employees e
+    LEFT JOIN grades g ON g.grade_id = e.grade_id WHERE e.employee_id = ? FOR UPDATE`, [row.employee_id]);
+  return { row, versions, employee: employeeRows[0] || {} };
+}
+
+function documentIssueFingerprint(snapshot) {
+  const { row, versions, employee } = snapshot;
+  return JSON.stringify({ requestId: row.document_request_id, status: row.status, employeeId: row.employee_id,
+    documentType: row.document_type, protectedDetails: row.protected_details, issuedDocumentId: row.issued_document_id,
+    templateKey: row.template_key, templateReviewRequired: row.template_review_required, requestFields: row.request_fields,
+    typeName: row.type_name, kind: row.kind, employeeNumber: row.employee_number, firstName: row.first_name,
+    lastName: row.last_name, recruitmentDate: employee.recruitment_date, gradeName: employee.grade_name,
+    careerVersions: versions.map(item => [item.section, Number(item.version)]) });
+}
+
+async function issueDocumentRequest(pool, { id, paperData = {}, templateReviewConfirmed, userId, ip, viewer, authorize }, protection, paperConverter) {
+  const captured = await inTransaction(pool, async db => {
+    const snapshot = await documentIssueSnapshot(db, id);
+    if (snapshot.status) return snapshot;
+    const { row, versions, employee } = snapshot;
+    if (!protection) return { status: 503, error: "Personnel protection unavailable" };
+    if (row.template_key) paperData = { ...await paperPrefill(db, row.employee_id, row.template_key, protection), ...paperData };
+    if (row.template_key && (!validateIssueData(row.template_key, paperData) ||
+        (row.template_review_required && templateReviewConfirmed !== true))) {
+      return { status: 400, error: "Verify paper fields and template review" };
+    }
+    if (!row.template_key && (Object.keys(paperData).length || templateReviewConfirmed !== undefined)) return { status: 400 };
+    const details = readPaperDetails(row, "document-request", id, protection);
+    const identity = row.template_key ? await paperEmployeeIdentity(db, row, row.template_key, protection) : null;
+    return { row, versions, employee, fingerprint: documentIssueFingerprint(snapshot), paperData, details, identity };
+  });
+  if (captured.status) return captured;
+  const { row, paperData: finalPaperData, details, identity, fingerprint } = captured;
+  const reference = `DEM-${String(id).padStart(6, "0")}`;
+  let pdf;
+  try { pdf = row.template_key ? await buildMinistryPaper({ ...finalPaperData, grade: finalPaperData.rank,
+    templateKey: row.template_key, reference, ...identity, employeeNumber: row.employee_number,
+    issuedAt: new Date().toISOString(), details }, { convert: paperConverter }) :
+    await demoPdf({ reference, employeeName: `${row.first_name} ${row.last_name}`,
+      employeeNumber: row.employee_number, typeName: row.type_name }); }
+  catch (error) {
+    if (["ERR_MINISTRY_TEMPLATE_FIELDS", "ERR_MINISTRY_TEMPLATE_PROVISIONAL"].includes(error.code)) return { status: 400, error: "Verify source template fields and duration" };
+    if (error.code?.startsWith("WORD_PDF_")) return { status: 503, error: "Paper conversion unavailable" };
+    throw error;
+  }
+  if (pdf.length > 1048576) throw new Error("Generated document too large");
+  return inTransaction(pool, async db => {
+    if (authorize && !await authorize(db)) return { status: 403, error: "Forbidden" };
+    const current = await documentIssueSnapshot(db, id);
+    if (current.status) return current;
+    if (current.row.status !== "APPROVED" || documentIssueFingerprint(current) !== fingerprint) {
+      return { status: 409, error: "Request changed during paper generation" };
+    }
+    const fresh = current.row;
+    const sourceTemplate = pdf.sourceTemplate || null;
+    const [created] = await db.execute(`INSERT INTO documents
+      (employee_id, document_type, document_name, reference_number) VALUES (?, ?, ?, ?)`,
+    [fresh.employee_id, fresh.document_type, fresh.type_name, reference]);
+    const documentId = created.insertId;
+    const issuedHash = await saveProtectedPaper(db, { employeeId: fresh.employee_id, documentId,
+      fileName: fresh.template_key ? `${reference}.pdf` : `${reference}-DEMO.pdf`, pdf, protection });
+    if (fresh.template_key) {
+      await db.execute("UPDATE document_requests SET protected_details = ? WHERE document_request_id = ?",
+        [protection.encrypt({ details, paperData: finalPaperData, templateKey: fresh.template_key, sourceTemplate,
+          templateReviewConfirmed: templateReviewConfirmed === true }, paperContext(fresh.employee_id, "document-request", id)), id]);
+    }
+    if (fresh.kind === "attestation") await db.execute(`INSERT INTO attestations
+      (employee_id, attestation_type, reference_number, issue_date, document_id, status)
+      VALUES (?, 'OTHER', ?, UTC_DATE(), ?, 'GENERATED')`, [fresh.employee_id, reference, documentId]);
+    await db.execute(`UPDATE document_requests SET status = 'ISSUED', handled_by_user_id = ?, issued_document_id = ?
+      WHERE document_request_id = ? AND status = 'APPROVED'`, [userId, documentId, id]);
+    await appendWorkflow(db, { entityType: "DOCUMENT_REQUEST", entityId: id, userId, action: "ISSUED" });
+    await appendAudit(db, { userId, action: "GENERATE_DOCUMENT", entityType: "DOCUMENT_REQUEST", entityId: id, ip,
+      description: "Document request issue", newValues: { documentId, sha256: issuedHash,
+        ...(sourceTemplate ? { templateKey: fresh.template_key, templateVersion: sourceTemplate.templateVersion,
+          sourceTemplate, templateReviewConfirmed: templateReviewConfirmed === true } : {}) } });
+    await notifyPaperReady(db, { employeeId: fresh.employee_id, entityType: "DOCUMENT_REQUEST", entityId: id, userId, ip });
+    return { status: 200, request: await getDocumentRequest(db, id, viewer, protection) };
+  });
+}
+
 export async function changeDocumentRequest(pool, { id, action, reason, paperData = {}, templateReviewConfirmed,
-  userId, ip, viewer }, protection, paperConverter) {
+  userId, ip, viewer, authorize }, protection, paperConverter) {
   if (!transition[action]) return { status: 400 };
+  if (action === "issue") return issueDocumentRequest(pool, { id, paperData, templateReviewConfirmed, userId, ip, viewer, authorize }, protection, paperConverter);
   return inTransaction(pool, async db => {
     const [rows] = await db.execute(`${baseQuery} WHERE r.document_request_id = ? FOR UPDATE`, [id]);
     const row = rows[0];
@@ -122,61 +232,12 @@ export async function changeDocumentRequest(pool, { id, action, reason, paperDat
     const { from, to } = transition[action];
     if (!from.includes(row.status)) return { status: 409, error: "Request state changed" };
     if (action === "reject" && (!reason || reason.length < 5 || reason.length > 500)) return { status: 400, error: "Reason required" };
-    let documentId = null;
-    let issuedHash = null;
-    let sourceTemplate = null;
-    if (action === "issue") {
-      if (row.template_key && !protection) return { status: 503, error: "Personnel protection unavailable" };
-      if (row.template_key) paperData = { ...await paperPrefill(db, row.employee_id, row.template_key, protection), ...paperData };
-      if (row.template_key && (!validateIssueData(row.template_key, paperData) ||
-          (row.template_review_required && templateReviewConfirmed !== true))) {
-        return { status: 400, error: "Verify paper fields and template review" };
-      }
-      if (!row.template_key && (Object.keys(paperData).length || templateReviewConfirmed !== undefined)) return { status: 400 };
-      const reference = `DEM-${String(id).padStart(6, "0")}`;
-      const details = readPaperDetails(row, "document-request", id, protection);
-      let pdf;
-      try { pdf = row.template_key ? await buildMinistryPaper({ ...paperData, grade: paperData.rank,
-        templateKey: row.template_key, reference, ...await paperEmployeeIdentity(db, row, row.template_key, protection),
-        employeeNumber: row.employee_number, issuedAt: new Date().toISOString(), details }, { convert: paperConverter }) :
-        await demoPdf({ reference, employeeName: `${row.first_name} ${row.last_name}`,
-          employeeNumber: row.employee_number, typeName: row.type_name }); }
-      catch (error) {
-        if (["ERR_MINISTRY_TEMPLATE_FIELDS", "ERR_MINISTRY_TEMPLATE_PROVISIONAL"].includes(error.code)) return { status: 400, error: "Verify source template fields and duration" };
-        if (error.code?.startsWith("WORD_PDF_")) return { status: 503, error: "Paper conversion unavailable" };
-        throw error;
-      }
-      sourceTemplate = pdf.sourceTemplate || null;
-      if (pdf.length > 1048576) throw new Error("Generated document too large");
-      const [created] = await db.execute(`INSERT INTO documents
-        (employee_id, document_type, document_name, reference_number)
-        VALUES (?, ?, ?, ?)`, [row.employee_id, row.document_type, row.type_name, reference]);
-      documentId = created.insertId;
-      if (row.template_key) {
-        issuedHash = await saveProtectedPaper(db, { employeeId: row.employee_id, documentId,
-          fileName: `${reference}.pdf`, pdf, protection });
-        await db.execute("UPDATE document_requests SET protected_details = ? WHERE document_request_id = ?",
-          [protection.encrypt({ details, paperData, templateKey: row.template_key, sourceTemplate, templateReviewConfirmed: templateReviewConfirmed === true },
-            paperContext(row.employee_id, "document-request", id)), id]);
-      } else await db.execute(`INSERT INTO document_files
-        (document_id, mime_type, file_name, byte_length, sha256, content) VALUES (?, ?, ?, ?, ?, ?)`,
-      [documentId, "application/pdf", `${reference}-DEMO.pdf`, pdf.length, createHash("sha256").update(pdf).digest(), pdf]);
-      if (row.kind === "attestation") {
-        await db.execute(`INSERT INTO attestations
-          (employee_id, attestation_type, reference_number, issue_date, document_id, status)
-          VALUES (?, 'OTHER', ?, UTC_DATE(), ?, 'GENERATED')`, [row.employee_id, reference, documentId]);
-      }
-    }
-    await db.execute(`UPDATE document_requests SET status = ?, handled_by_user_id = ?,
-      issued_document_id = COALESCE(?, issued_document_id) WHERE document_request_id = ?`, [to, userId, documentId, id]);
+    await db.execute(`UPDATE document_requests SET status = ?, handled_by_user_id = ?
+      WHERE document_request_id = ?`, [to, userId, id]);
     await appendWorkflow(db, { entityType: "DOCUMENT_REQUEST", entityId: id, userId,
       action: to, comments: action === "reject" ? reason : null });
-    await appendAudit(db, { userId, action: action === "approve" ? "APPROVE" : action === "reject" ? "REJECT" : action === "issue" ? "GENERATE_DOCUMENT" : "UPDATE",
-      entityType: "DOCUMENT_REQUEST", entityId: id, ip, description: `Document request ${action}`,
-      ...(issuedHash ? { newValues: { templateKey: row.template_key, templateVersion: sourceTemplate.templateVersion, documentId,
-        sha256: issuedHash, sourceTemplate, templateReviewConfirmed: templateReviewConfirmed === true } } : {}) });
-    if (action === "issue") await notifyPaperReady(db, { employeeId: row.employee_id,
-      entityType: "DOCUMENT_REQUEST", entityId: id, userId, ip });
+    await appendAudit(db, { userId, action: action === "approve" ? "APPROVE" : action === "reject" ? "REJECT" : "UPDATE",
+      entityType: "DOCUMENT_REQUEST", entityId: id, ip, description: `Document request ${action}` });
     return { status: 200, request: await getDocumentRequest(db, id, viewer, protection) };
   });
 }

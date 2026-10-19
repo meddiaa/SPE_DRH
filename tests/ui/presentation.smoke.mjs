@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { t } from "../../src/shared/i18n.js";
 
 const listeners = {};
 const windowListeners = {};
@@ -30,6 +31,10 @@ assert.match(app.innerHTML, /option value="hr" selected/u);
 assert.match(app.innerHTML, /data-page="careers"/u);
 assert.equal(paths.at(-1), "#hr");
 const click = (action, data = {}) => listeners.click({ target: { closest() { return { dataset: { action, ...data } }; } } });
+listeners.click({ target: { closest() { return { dataset: { action: "language", lang: "ar" } }; } } });
+click("unavailable-action");
+assert.ok(app.innerHTML.includes(t("ar", "actionUnavailable")), "unavailable actions show localized feedback without a persistent presentation notice");
+listeners.click({ target: { closest() { return { dataset: { action: "language", lang: "fr" } }; } } });
 click("toggle-career-menu");
 assert.match(app.innerHTML, /aria-controls="career-submenu" aria-expanded="true"/u);
 assert.doesNotMatch(app.innerHTML, /id="career-search-form"/u, "Career Management only expands the submenu");
@@ -38,7 +43,8 @@ assert.match(app.innerHTML, /id="career-search-form"/u);
 assert.match(app.innerHTML, /DEMO-19901/u);
 listeners.input({ target: { id: "career-name-filter", value: "Nadia" } });
 listeners.submit({ preventDefault() {}, target: { id: "career-search-form" } });
-assert.match(app.innerHTML, /Nadia/u);
+assert.match(app.innerHTML, /class="toast" role="status"/u);
+assert.doesNotMatch(app.innerHTML, /presentationNotice|actionUnavailable/u);
 assert.doesNotMatch(app.innerHTML, /Amine/u);
 click("career-reset-filters");
 assert.match(app.innerHTML, /Amine/u);
@@ -88,7 +94,7 @@ listeners.change({ target: { id: "presentation-role", value: "admin" } });
 assert.match(app.innerHTML, /id="career-action-confirmation-title"/u, "changing presentation roles also protects a dirty career draft");
 click("career-action-confirm");
 assert.match(app.innerHTML, /option value="admin" selected/u);
-assert.match(app.innerHTML, /Demandes de comptes/u);
+assert.doesNotMatch(app.innerHTML, /create-account|accountRequests|approve-account|reject-account/u);
 assert.equal(paths.at(-1), "#admin");
 assert.doesNotMatch(app.innerHTML, /PrivateDraft/u);
 listeners.change({ target: { id: "presentation-role", value: "hr" } });
@@ -102,8 +108,6 @@ assert.equal(document.documentElement.dir, "rtl");
 assert.match(app.innerHTML, /id="presentation-role"/u);
 assert.doesNotMatch(app.innerHTML, /id="login-form"/u);
 
-listeners.submit({ preventDefault() { this.prevented = true; } });
-assert.match(app.innerHTML, /عرض محلي/u);
 console.log("Presentation smoke test passed: direct dashboard, role switch, Arabic and read-only forms.");
 
 

@@ -192,13 +192,39 @@ test("server accepts published mixed-case NFC seniority categories for initial a
     ["current", "careerCurrentSituation", "seniorFunctionCategory"]
   ]) {
     const fields = administrativeStatusForms[page].fields;
-    const submitted = { ...validData(fields), seniorFunction: functionRow.function,
+    const submitted = { ...validData(fields), seniorFunction: "Freely entered title", [categoryField]: linkedCategory,
       seniorFunctionSeniority: "0", ...(section === "current" ? { seniorPositionLevel: "1" } : {}) };
     const result = validateCareerRecord(section, submitted, context);
     assert.deepEqual(result.fields, [], `${section} accepts the publication-valid category link`);
-    assert.equal(result.data[categoryField], linkedCategory);
+    assert.equal(result.data[categoryField], linkedCategory.toLowerCase());
     assert.equal(result.data.seniorFunctionIndex, matchingIndexes.values[0]);
   }
   assert.equal(references.seniorityIndexTable.at(-1).category, storedCategory);
   assert.equal(functionRow.category, linkedCategory);
+});
+
+test("RH can enter a free function title and select its category while the server owns the index", () => {
+  const context = { employeeId: 19, internalCode: "000001900123", references: workbookCareerReferences,
+    civilData: { firstNameLatin: "Amine", familyNameLatin: "Bensaid", birthDate: "1975-01-01" } };
+  for (const [section, page, categoryField] of [
+    ["initial", "careerInitialSituation", "category"], ["current", "careerCurrentSituation", "seniorFunctionCategory"]
+  ]) {
+    const fields = administrativeStatusForms[page].fields;
+    const input = { ...validData(fields), seniorFunction: "وظيفة جديدة غير موجودة في القائمة", [categoryField]: "هـ/1",
+      seniorFunctionSeniority: "(2) سنتان", seniorFunctionIndex: 999999, ...(section === "current" ? { seniorPositionLevel: "1" } : {}) };
+    const result = validateCareerRecord(section, input, context);
+    assert.deepEqual(result.fields, []);
+    assert.equal(result.data.seniorFunction, input.seniorFunction);
+    assert.equal(result.data[categoryField], "ه/1");
+    assert.equal(result.data.seniorFunctionIndex, 5272);
+    for (const value of ["Unlisted category", { category: "ه/1" }, "<script>"]) {
+      const rejected = validateCareerRecord(section, { ...input, [categoryField]: value }, context);
+      assert.equal(rejected.data, null);
+      assert.ok(rejected.fields.includes(categoryField));
+    }
+    for (const title of ["x".repeat(181), "<script>alert(1)</script>", "bad\u0000title"]) {
+      assert.ok(validateCareerRecord(section, { ...input, seniorFunction: title }, context).fields.includes("seniorFunction"));
+    }
+    assert.equal(validateCareerRecord(section, { ...input, seniorFunction: "Freely entered Latin title" }, context).data.seniorFunctionIndex, 5272);
+  }
 });

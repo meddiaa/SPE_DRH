@@ -5,6 +5,13 @@ The workbook formulas and reference data are mirrored in
 copied. Employee table rows, cached formula results, and macros were not read
 into the application.
 
+**Rule update, 19 October 2026:** senior-function titles are now free text.
+RH selects a category from the saved seniority scale; category plus seniority
+determines the index in both administrative forms. The title-to-category source
+formula is retained in the extraction inventory for provenance and is no longer
+executed by the application. This change also makes the existing history title
+free text and its category a dropdown; history keeps the workbook's 15 fields.
+
 ## Calculated fields
 
 | Page field | Workbook cell | Formula behavior | Application status |
@@ -15,10 +22,10 @@ into the application.
 | Current `gradeCategory` | Current situation `B20` | Exact `XLOOKUP` of grade in `liste_déroulante!AB:AB`; its default result is `1`. | **Copied.** Exact normalized match against the exported grade map. |
 | Current `gradeIndex` | Current situation `B24` | Approximate `LOOKUP` for the category minimum, then exact `MATCH` for category and step header followed by `INDEX`. Supported numeric category values are represented in ascending order in `Tableau2`. | **Copied.** Uses the exported reference table and exact category/step headers. |
 | Current `indexAllowance` | Current situation `F32` | Exact `XLOOKUP` of level in `Tableau13`; its default result is `1`. | **Copied.** Exact level match against the exported allowance table. |
-| Current `seniorFunctionCategory` | Current situation `B43` | Approximate `LOOKUP` against `liste_déroulante!AD2:AD63`. The source order is unsorted. | **Corrected in the application.** Exact normalized function matching against the same AD/AE map, equivalent to exact `XLOOKUP`/`INDEX` + `MATCH`. The original source formula remains unchanged in the inventory. |
-| Current `seniorFunctionIndex` | Current situation `F45` | Exact row and header `MATCH` into `Tableau7`. | **Implemented with source spelling reconciliation.** Uses the computed function category and exact seniority header; see the documented differences below. |
+| Current `seniorFunctionCategory` | Current situation `B43` | Approximate `LOOKUP` against `liste_déroulante!AD2:AD63`. The source order is unsorted. | **Replaced by confirmed user input.** Required category dropdown from the pinned seniority index scale; no title matching. Original formula retained in the inventory. |
+| Current `seniorFunctionIndex` | Current situation `F45` | Exact row and header `MATCH` into `Tableau7`. | **Implemented with source spelling reconciliation.** Uses the selected category and exact seniority header; the server ignores a submitted index. |
 | Initial `internalCode` | Initial situation `B2` | Inherits civil status `B24`. | **Copied/inherited.** Uses verified context or the existing civil-status preview; a draft-supplied code is ignored. |
-| Initial `category` | Initial situation `B22` | The same unsorted approximate lookup noted above. | **Corrected in the application.** Shares the exact function lookup with the current-situation form. |
+| Initial `category` | Initial situation `B22` | The same unsorted approximate lookup noted above. | **Replaced by confirmed user input.** Shares the category dropdown with the current-situation form. |
 | Initial `seniorFunctionIndex` | Initial situation `F24` | Exact row and header `MATCH` into `Tableau7`. | **Implemented with source spelling reconciliation.** Shares the seniority index lookup with the current-situation form. |
 
 The exact source formulas for these fields and every formula cell on sheets 5,
@@ -35,6 +42,10 @@ were checked for names, ranges, and headers only; employee-table body cells were
 not read.
 
 ## Category/index debugging (2026-10-07)
+
+This section records the earlier title-matching implementation and extraction
+audit. Its title-to-category behavior was superseded on 19 October 2026 as
+described above; the source spelling aliases still apply to category/index lookup.
 
 The source extraction was rechecked directly against the workbook ZIP/XML:
 all 103 form formulas and all six reference exports (including the seniority

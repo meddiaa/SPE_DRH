@@ -40,17 +40,18 @@ function fakePool({ auditError = null, rows = [] } = {}) {
 test("activity feed returns a minimized page and records its read in the same transaction", async () => {
   const { pool, calls, operations } = fakePool({ rows: [{ action_type: "UPDATE", entity_type: "EMPLOYEE_CAREER",
     entity_id: 45, action_timestamp: new Date("2026-10-09T10:00:00Z"), actor_display: "Agent RH",
-    old_values: { nin: "sensitive" }, new_values: { salary: 1000 }, ip_address: "127.0.0.1", user_id: 23 }] });
+    action_status: "SUCCESS", actor_id: 23, actor_username: "hr.agent", old_values: { nin: "sensitive" }, new_values: { salary: 1000 }, ip_address: "127.0.0.1", user_id: 23 }] });
   const feature = createActivityFeature(authFor("hr", ["history.view"]), pool);
   const response = responseRecorder();
   assert.equal(await feature.handle(request(), response, "/api/activity"), true);
   assert.equal(response.statusCode, 200);
   assert.deepEqual(JSON.parse(response.body), { activity: [{ action: "UPDATE", entityType: "EMPLOYEE_CAREER",
-    entityId: "45", timestamp: "2026-10-09T10:00:00.000Z", actor: "Agent RH" }], page: 2,
+    entityId: "45", timestamp: "2026-10-09T10:00:00.000Z", actor: "Agent RH", actorId: "23", outcome: "SUCCESS" }], page: 2,
   pageSize: 25, total: 61, pageCount: 3 });
   assert.doesNotMatch(response.body, /sensitive|salary|ip_address|user_id|old_values|new_values/u);
+  assert.doesNotMatch(response.body, /hr\.agent/u);
   assert.equal(calls.length, 3);
-  assert.match(calls[0].sql, /NOT IN \('ACTIVITY_FEED', 'USER', 'ACCOUNT_APPLICATION'\)/u);
+  assert.match(calls[0].sql, /entity_type IN \(/u);
   assert.match(calls[1].sql, /NOT IN \('LOGIN', 'LOGOUT'\)/u);
   assert.match(calls[0].sql, /entity_type IN \(/u);
   assert.ok(calls[0].params.includes("EMPLOYEE_CAREER"));
@@ -58,6 +59,32 @@ test("activity feed returns a minimized page and records its read in the same tr
   assert.ok(!calls[0].params.includes("PAYROLL_RECORD"));
   assert.deepEqual(calls[2].params.slice(0, 4), [23, "READ", "ACTIVITY_FEED", null]);
   assert.deepEqual(operations, ["begin", "commit", "release"]);
+});
+
+test("admin activity accepts filtered audit events including authentication outcomes", async () => {
+  const { pool, calls } = fakePool({ rows: [{ action_type: "LOGIN", entity_type: "USER", entity_id: 8,
+    action_timestamp: "2026-10-09T10:00:00.000Z", action_status: "FAILED", actor_id: 23,
+    actor_username: "admin.user", actor_display: "Admin User" }] });
+  const feature = createActivityFeature(authFor("admin", ["audit.view"]), pool);
+  const response = responseRecorder();
+  assert.equal(await feature.handle(request("/api/activity?q=System&action=LOGIN&from=2026-10-01&to=2026-10-31&status=FAILED"), response, "/api/activity"), true);
+  const body = JSON.parse(response.body);
+  assert.equal(body.activity[0].outcome, "FAILED");
+  assert.equal(body.activity[0].actorId, "23");
+  assert.equal(body.activity[0].actorUsername, "admin.user");
+  assert.match(calls[0].sql, /a.action_type = \?/u);
+  assert.match(calls[0].sql, /a.action_status = \?/u);
+  assert.match(calls[0].sql, /a\.action_timestamp < \?/u);
+  assert.deepEqual(calls[0].params.slice(-9), ["%System%", "%System%", "%System%", "%System%", "%System%", "LOGIN", "FAILED", "2026-09-30 23:00:00", "2026-10-31 23:00:00"]);
+  assert.match(calls[0].sql, /u\.username LIKE \? ESCAPE '!'/u);
+});
+
+test("admin activity search treats LIKE wildcards as literal characters", async () => {
+  const { pool, calls } = fakePool();
+  const feature = createActivityFeature(authFor("admin", ["audit.view"]), pool);
+  const response = responseRecorder();
+  assert.equal(await feature.handle(request("/api/activity?q=a%25_%21b"), response, "/api/activity"), true);
+  assert.deepEqual(calls[0].params.slice(0, 5), ["%a!%!_!!b%", "%a!%!_!!b%", "%a!%!_!!b%", "%a!%!_!!b%", "%a!%!_!!b%"]);
 });
 
 test("activity feed requires the role's exact permission and denies employees with forged audit permission", async t => {
@@ -73,8 +100,19 @@ test("activity feed requires the role's exact permission and denies employees wi
   }
 });
 
+test("HR retains the restricted historical view and cannot request admin audit filters", async () => {
+  const { pool, operations } = fakePool();
+  const feature = createActivityFeature(authFor("hr", ["history.view"]), pool);
+  const response = responseRecorder();
+  assert.equal(await feature.handle(request("/api/activity?q=LOGIN"), response, "/api/activity"), true);
+  assert.equal(response.statusCode, 400);
+  assert.deepEqual(operations, []);
+});
+
 test("activity feed rejects invalid and unexpected query parameters", async t => {
-  for (const url of ["/api/activity?page=0", "/api/activity?page=1&page=2", "/api/activity?page=1&category=all"]) {
+  for (const url of ["/api/activity?page=0", "/api/activity?page=1&page=2", "/api/activity?page=1&category=all",
+    "/api/activity?action=DROP", "/api/activity?status=FAILED&status=SUCCESS", "/api/activity?from=2026-02-30",
+    "/api/activity?from=2026-10-20&to=2026-10-01"]) {
     await t.test(url, async () => {
       const { pool, operations } = fakePool();
       const feature = createActivityFeature(authFor("admin", ["audit.view"]), pool);

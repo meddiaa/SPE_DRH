@@ -1,7 +1,7 @@
 import { civilStatusFields } from "../../src/features/hr/civil-status-fields.js";
 import { administrativeStatusForms } from "../../src/features/hr/administrative-status-fields.js";
 import { isValidCareerField } from "../../src/features/hr/career-field-validation.js";
-import { calculateCareerFields } from "../../src/features/hr/career-workbook-logic.js";
+import { calculateCareerFields, normalizeSeniorFunctionCategory } from "../../src/features/hr/career-workbook-logic.js";
 import { resolveCivilStatusField, isSingleMaritalStatus } from "../../src/features/hr/civil-status-rules.js";
 import { resolveCareerReferenceField } from "../../src/features/hr/career-reference-fields.js";
 import { resolveFormReferenceField } from "../../src/features/hr/form-reference-fields.js";
@@ -91,7 +91,9 @@ export function validateCareerRecord(section, input, context = {}) {
       ? resolveCivilStatusField(careerField, result, context.formReferences, { requireCatalog: Object.hasOwn(context, "formReferences") })
       : resolveFormReferenceField(careerField, context.formReferences, result,
         { requireCatalog: Object.hasOwn(context, "formReferences") });
-    const normalized = normalizedFieldValue(resolved, value, result, now,
+    const selectedValue = section !== "civil" && ["category", "seniorFunctionCategory"].includes(field.name) && typeof value === "string"
+      ? normalizeSeniorFunctionCategory(value) : value;
+    const normalized = normalizedFieldValue(resolved, selectedValue, result, now,
       section === "civil" ? undefined : context.civilData?.birthDate);
     if (normalized === undefined) invalid.add(field.name);
     else result[field.name] = normalized;

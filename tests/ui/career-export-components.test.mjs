@@ -10,14 +10,15 @@ import { createAdministrativeStatusController } from "../../src/features/hr/admi
 
 const base = overrides => ({
   lang: "en", signedIn: true, role: "hr", presentationMode: false, page: "careerCivilStatus",
-  user: { permissions: ["employees.view", "employees.manage"] }, careerSectionMode: "list",
+  user: { permissions: ["employees.view", "employees.manage", "employees.export"] }, careerSectionMode: "list",
   careerExportAction: null, careerExportBusy: false, careerExportError: "",
   careerEmployees: [], careerTotal: 0, careerPage: 1, careerPageSize: 20,
   careerSearch: "", careerNameFilter: "", careerCodeFilter: "", careerStatusFilter: "",
   ...overrides
 });
 
-test("register export is shown only to signed-in HR users with employees.view outside presentation", () => {
+test("register export requires both consultation and export permissions outside presentation", () => {
+  assert.equal(careerExportButton(base({ user: { permissions: ["employees.view"] } })), "");
   assert.match(careerRegister(base()), /data-action="career-export-request"/u);
   for (const state of [
     base({ signedIn: false }), base({ role: "admin" }), base({ user: { permissions: ["employees.manage"] } }),

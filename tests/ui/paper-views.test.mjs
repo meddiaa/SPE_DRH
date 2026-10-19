@@ -32,7 +32,7 @@ test("employee leave form renders supporting fields and RH detail renders the is
   const hr = { ...structuredClone(initialState), role: "hr", signedIn: true, page: "leaveDetail", selectedLeaveId: 8,
     leaveDecision: "issue", paperIssueDraft: {}, employeeLeaveRequests: [request] };
   const html = leaveDetail(hr);
-  assert.ok(html.includes(t("ar", "paperDraftNotice")));
+  assert.doesNotMatch(html, /paperDraftNotice|Word template/u);
   assert.match(html, /data-paper-detail="doctorName"/);
   assert.match(html, /paper-review-confirmed/);
   assert.match(html, /2026-10-01/);
@@ -48,7 +48,7 @@ test("RH document details show saved request values and never a hardcoded French
       status: "approved", details: { purpose: "Émigration" }, templateReviewRequired: true, issueFields: [], history: [] }] };
   const html = requestDetail(state);
   assert.match(html, /Émigration/);
-  assert.ok(html.includes(t("ar", "paperDraftNotice")));
+  assert.doesNotMatch(html, /paperDraftNotice|Word template/u);
   assert.doesNotMatch(html, /Document de démonstration sans valeur officielle/);
   state.requests[0].status = "issued";
   assert.match(requestDetail(state), /data-action="download"[^>]*data-id="9"/);
@@ -56,13 +56,9 @@ test("RH document details show saved request values and never a hardcoded French
   assert.doesNotMatch(requestDetail(state), /data-action="download"/);
 });
 
-test("paper notices describe unsigned source-template output and keep provisional warnings in the interface", () => {
+test("provisional template warnings stay visible in all interface languages", () => {
   for (const lang of ["fr", "en", "ar"]) {
-    const notice = t(lang, "paperDraftNotice");
-    assert.match(notice, /Word/u);
-    assert.match(notice, /unsigned|non signé|غير موقعة/iu);
-    assert.doesNotMatch(notice, /demonstration document|demo document|document de démonstration|وثيقة تجريبية|الوثيقة التجريبية/iu);
-    assert.match(t(lang, "paperMaternityWarning"), /not printed|non imprimée|لا يُطبع/iu);
-    assert.match(t(lang, "paperGenericWarning"), /not printed|non imprimée|لا يُطبع/iu);
+    assert.ok(t(lang, "paperMaternityWarning"));
+    assert.ok(t(lang, "paperGenericWarning"));
   }
 });

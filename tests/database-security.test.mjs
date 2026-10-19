@@ -10,6 +10,10 @@ test("local database defaults disable plaintext authentication plugins and compr
   const config = databaseConfig(env);
   assert.equal(config.enableCleartextPlugin, false);
   assert.equal(config.compress, false);
+  assert.equal(config.connectionLimit, 10);
+  assert.equal(config.waitForConnections, true);
+  assert.equal(config.queueLimit, 100);
+  assert.equal(config.connectTimeout, 10_000);
 });
 test("remote database credentials cannot be sent without verified TLS", async () => {
   assert.throws(() => databaseConfig({ ...env, DB_HOST: "db.example.test" }), /TLS/u);

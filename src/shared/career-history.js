@@ -1,6 +1,6 @@
 import { algeriaToday, isValidCareerDate } from "./career-dates.js";
-import { workbookCareerReferences, normalizeWorkbookOption,
-  calculateExactSeniorFunctionCategory } from "../features/hr/career-workbook-logic.js";
+import { workbookCareerReferences, normalizeWorkbookOption, normalizeSeniorFunctionCategory,
+  seniorFunctionCategories } from "../features/hr/career-workbook-logic.js";
 
 export const careerHistoryKinds = Object.freeze(["rank", "senior-position", "senior-function"]);
 
@@ -47,8 +47,8 @@ const fieldsByKind = Object.freeze({
     ...decisionFields().map(item => Object.freeze({ ...item, required: true })), ...visaFields()
   ]),
   "senior-function": Object.freeze([
-    field("title", "select", "Fonction supérieure", "Senior function", "الوظيفة العليا", { required: true }),
-    category(),
+    field("title", "text", "Intitulé de la fonction supérieure", "Senior function title", "تسمية الوظيفة العليا", { required: true }),
+    field("category", "select", "Catégorie", "Category", "الصنف", { required: true }),
     field("interimDecisionNo", "text", "Numéro de nomination par intérim", "Interim appointment decision number", "رقم قرار أو مقرر  التعيين بالنيابة"),
     field("interimDecisionDate", "date", "Date de nomination par intérim", "Interim appointment decision date", "تاريخ قرار أو مقرر  التعيين بالنيابة"),
     ...visaFields(),
@@ -92,7 +92,7 @@ export function historyReferenceOptions(kind, name, references = workbookCareerR
   let source;
   if (kind === "rank" && name === "rank") source = references?.rankCategoryTable?.map(row => row.rank);
   else if (kind === "senior-position" && name === "level") source = references?.seniorPositionAllowanceTable?.map(row => row.level);
-  else if (kind === "senior-function" && name === "title") source = references?.seniorFunctionCategoryTable?.map(row => row.function);
+  else if (kind === "senior-function" && name === "category") source = seniorFunctionCategories(references);
   else if (kind === "senior-function" && name === "appointmentDecreeRef") source = decreeSources;
   else if (kind === "senior-function" && name === "endReason") source = endReasonSources;
   if (!Array.isArray(source)) return [];
@@ -110,11 +110,15 @@ export function historyReferenceOptions(kind, name, references = workbookCareerR
 export function calculateHistoryFields(kind, input = {}, context = {}) {
   if (!careerHistoryKinds.includes(kind)) return { values: {}, errors: { kind: "INVALID_KIND" } };
   const references = Object.hasOwn(context, "references") ? context.references : workbookCareerReferences;
+  if (kind === "senior-function") {
+    if (!Array.isArray(references?.seniorityIndexTable)) return { values: {}, errors: { category: "REFERENCE_UNAVAILABLE" } };
+    if (!hasValue(input.category)) return { values: {}, errors: { category: "MISSING_INPUT" } };
+    return { values: {}, errors: seniorFunctionCategories(references).includes(normalizeSeniorFunctionCategory(input.category))
+      ? {} : { category: "REFERENCE_NOT_FOUND" } };
+  }
   const [tableName, sourceField, lookupField, outputField] = kind === "rank"
     ? ["rankCategoryTable", "rank", "rank", "category"]
-    : kind === "senior-position"
-      ? ["seniorPositionAllowanceTable", "level", "level", "indexAllowance"]
-      : ["seniorFunctionCategoryTable", "function", "title", "category"];
+    : ["seniorPositionAllowanceTable", "level", "level", "indexAllowance"];
   if (!Array.isArray(references?.[tableName])) return { values: {}, errors: { [outputField]: "REFERENCE_UNAVAILABLE" } };
   if (!hasValue(input[lookupField])) return { values: {}, errors: { [outputField]: "MISSING_INPUT" } };
   const value = normalizeWorkbookOption(input[lookupField]);
@@ -124,8 +128,7 @@ export function calculateHistoryFields(kind, input = {}, context = {}) {
   if (new Set(matches.map(row => String(rowOutput(row)))).size !== 1) {
     return { values: {}, errors: { [outputField]: "AMBIGUOUS_REFERENCE" } };
   }
-  const result = kind === "senior-function"
-    ? calculateExactSeniorFunctionCategory(input.title, references) : rowOutput(matches[0]);
+  const result = rowOutput(matches[0]);
   if (!hasValue(result)) return { values: {}, errors: { [outputField]: "REFERENCE_NOT_FOUND" } };
   return { values: { [outputField]: result }, errors: {} };
 }
@@ -162,7 +165,8 @@ export function validateCareerHistory(kind, input, context = {}) {
       continue;
     }
     value = value.normalize("NFC").trim();
-    if (item.type === "select") value = normalizeWorkbookOption(value);
+    if (item.type === "select") value = kind === "senior-function" && item.name === "category"
+      ? normalizeSeniorFunctionCategory(value) : normalizeWorkbookOption(value);
     data[item.name] = value;
     if (!value && item.required) errors[item.name] = "REQUIRED";
     else if (value.length > item.maxLength || unsafeText.test(value)) errors[item.name] = "INVALID_VALUE";

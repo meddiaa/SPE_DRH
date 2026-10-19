@@ -1,3 +1,4 @@
+import { denyRequest } from "../lib/security-events.mjs";
 import { randomUUID } from "node:crypto";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
@@ -13,11 +14,11 @@ export function createLeaveFeature(auth, db) {
     const expectedMethod = isList ? "GET" : isCreate ? "POST" : "DELETE";
     if (request.method !== expectedMethod) { sendJson(response, 405, { error: "Method not allowed" }, { Allow: expectedMethod }); return true; }
     const current = await auth.getSession(request);
-    if (!current) { sendJson(response, 401, { error: "Authentication required" }); return true; }
+    if (!current) { await denyRequest(db, request, response, 401, { error: "Authentication required" }, current); return true; }
     if (isList) { sendJson(response, 200, { types: await listLeaveTypes(db) }); return true; }
-    if (current.session.user.role !== "admin" || !auth.hasPermission(current, "leave_types.manage")) { sendJson(response, 403, { error: "Forbidden" }); return true; }
+    if (current.session.user.role !== "admin" || !auth.hasPermission(current, "leave_types.manage")) { await denyRequest(db, request, response, 403, { error: "Forbidden" }, current); return true; }
     if (!hasSameOrigin(request) || !safeTokenMatch(current.session.csrfToken, request.headers["x-csrf-token"])) {
-      sendJson(response, 403, { error: "Request verification failed" }); return true;
+      await denyRequest(db, request, response, 403, { error: "Request verification failed" }, current); return true;
     }
     const actorId = current.session.userId;
     const ip = request.socket.remoteAddress || null;

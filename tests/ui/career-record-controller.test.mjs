@@ -30,7 +30,7 @@ test("linked career sections remain available without version-history controls o
       careerRecords: { civil: { version: 3 }, initial: { version: 2 }, current: null },
       careerRecordHistoryOpen: true, careerRecordHistoryLoading: false,
       careerRecordHistory: [{ section: "civil", version: 1, updatedBy: "PRIVATE_ACTOR", reason: "PRIVATE_REASON" }] }));
-    assert.equal([...html.matchAll(/data-action="career-record-link"/gu)].length, 3);
+    assert.equal([...html.matchAll(/data-action="career-record-link"/gu)].length, 6);
     assert.match(html, /<section class="civil-status-group career-record-panel" aria-labelledby="career-record-links-title">/u);
     const linkedTitle = html.match(/<h2 class="section-title" id="career-record-links-title">([^<]+)<\/h2>/u)?.[1];
     assert.ok(linkedTitle);
@@ -41,27 +41,27 @@ test("linked career sections remain available without version-history controls o
 
 test("linked-section buttons use full localized titles and clearly identify the current section", () => {
   const titles = {
-    fr: ["État civil", "Situation administrative au premier recrutement", "Situation administrative actuelle"],
-    en: ["Civil status", "Administrative status at initial recruitment", "Current administrative status"],
-    ar: ["الحالة المدنية", "الوضعية الإدارية عند أول توظيف", "الوضعية الإدارية الحالية"]
+    fr: ["État civil", "Situation administrative au premier recrutement", "Situation administrative actuelle", "Parcours professionnel dans les grades", "Parcours professionnel dans les postes supérieurs", "Parcours professionnel dans les fonctions supérieures"],
+    en: ["Civil status", "Administrative status at initial recruitment", "Current administrative status", "Career history in grades", "Career history in senior positions", "Career history in senior functions"],
+    ar: ["الحالة المدنية", "الوضعية الإدارية عند أول توظيف", "الوضعية الإدارية الحالية", "المسار المهني في الرتب", "المسار المهني في المناصب العليا", "المسار المهني في الوظائف العليا"]
   };
-  const pages = ["careerCivilStatus", "careerInitialSituation", "careerCurrentSituation"];
+  const pages = ["careerCivilStatus", "careerInitialSituation", "careerCurrentSituation", "careerRankHistory", "careerSeniorPositionHistory", "careerSeniorFunctionHistory"];
   for (const lang of Object.keys(titles)) for (const page of pages) {
     const state = stateFor({ lang, page, careerSelectedEmployeeId: "12",
       careerRecords: { civil: { version: 3 }, initial: { version: 2 }, current: null } });
     const html = careerRecordLinks(state);
     const buttons = [...html.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/gu)].map(match => match[0]);
-    assert.equal(buttons.length, 3);
+    assert.equal(buttons.length, 6);
     for (const [index, button] of buttons.entries()) {
       assert.ok(button.includes(`<span class="career-record-link__title">${titles[lang][index]}</span>`));
       assert.ok(button.includes(`data-page="${pages[index]}"`));
       assert.ok(button.includes('data-employee-id="12"'));
       assert.equal(button.includes('aria-current="page"'), pages[index] === page);
       assert.equal(button.includes(" disabled"), pages[index] === page);
-      assert.ok(button.includes(`career-record-link__status--${index < 2 ? "saved" : "empty"}`));
+      if (index < 3) assert.ok(button.includes(`career-record-link__status--${index < 2 ? "saved" : "empty"}`));
     }
     const busy = careerRecordLinks({ ...state, careerRecordBusy: true });
-    assert.equal([...busy.matchAll(/ disabled/gu)].length, 3, "Navigation remains disabled during a save");
+    assert.equal([...busy.matchAll(/ disabled/gu)].length, 6, "Navigation remains disabled during a save");
   }
 });
 const deferred = () => {
@@ -120,6 +120,56 @@ async function withFetch(fetcher, run) {
   try { await run(); }
   finally { if (original === undefined) delete globalThis.fetch; else globalThis.fetch = original; }
 }
+
+test("civil and administrative forms refuse a dossier response for a different employee", async () => {
+  for (const page of ["careerCivilStatus", "careerInitialSituation", "careerCurrentSituation"]) {
+    const { state, controller } = setup({ page, careerSectionMode: "list", careerEmployees: [{ id: 12 }] });
+    await withFetch(async () => response(200, { employee: { id: 99 },
+      records: { civil: { version: 1, data: { firstNameLatin: "WRONG_PERSON" } } } }), async () => {
+      await controller.open(12);
+      assert.equal(state.careerRecords, null);
+      assert.ok(state.careerRecordError);
+      assert.ok(!JSON.stringify(state.civilStatusDraft).includes("WRONG_PERSON"));
+      assert.ok(!JSON.stringify(state.careerAdministrativeDraft).includes("WRONG_PERSON"));
+    });
+  }
+});
+
+test("closing a dossier reloads its register at the original page", async () => {
+  const { state, controller } = setup({ careerPage: 3 });
+  const paths = [];
+  await withFetch(async url => {
+    paths.push(String(url)); return response(200, { employees: [], page: 3, pageSize: 25, total: 60 });
+  }, async () => {
+    controller.close();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(state.page, "careerCivilStatus");
+    assert.equal(state.careerPage, 3);
+    assert.ok(paths[0].includes("page=3"));
+  });
+});
+
+test("Back from a newly selected administrative dossier restores its civil employee picker", async () => {
+  const { state, controller } = setup({ page: "careerInitialSituation", careerSectionMode: "list" });
+  await withFetch(async url => String(url).includes("/employees/") ? response(200, {
+    employee: { id: 12 }, links: { civilVersion: 1, internalCode: "000001901234" },
+    records: { civil: { version: 1, data: { firstNameLatin: "Amine", birthDate: "1990-01-01" } } },
+    references: { active: { id: 1, data: workbookCareerReferences } }
+  }) : response(200, { employees: [{ id: 12 }], page: 3, pageSize: 25, total: 60 }), async () => {
+    await controller.beginNew();
+    state.careerChooseSearch = "Amine";
+    await controller.loadCivilChoices(3);
+    await controller.chooseCivilEmployee(12);
+    assert.equal(state.careerSelectedEmployeeId, "12");
+    controller.backToList();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(state.careerRecordChoosingEmployee, true);
+    assert.equal(state.careerSelectedEmployeeId, null);
+    assert.equal(state.careerChooseSearch, "Amine");
+    assert.equal(state.careerChoosePage, 3);
+    assert.equal(state.page, "careerInitialSituation");
+  });
+});
 
 test("civil record confirmation posts once with CSRF, then reloads the saved section row", async () => {
   await withFetch(async (url, options = {}) => {

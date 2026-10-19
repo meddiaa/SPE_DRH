@@ -1,4 +1,4 @@
-import { hasPermission } from "../../app/access.js";
+import { canPage, hasPermission } from "../../app/access.js";
 import { careerRecordSections, getCareerFormReferences, getEmployeeCareerRecords, listCareerRecords, saveCivilCareerRecord, saveEmployeeCareerRecord } from "./career-record-api.js";
 import { civilStatusFields } from "./civil-status-fields.js";
 import { administrativeStatusForms } from "./administrative-status-fields.js";
@@ -37,6 +37,8 @@ export function createCareerRecordController({ state, civilStatus, administrativ
   let listVersion = 0;
   let detailVersion = 0;
   let saveVersion = 0;
+  let enteredFromChoices = false;
+  let choiceReturnContext = null;
   const currentForm = () => state.page === "careerCivilStatus" ? civilStatus : administrativeStatus;
   const draftKey = () => state.page === "careerCivilStatus" ? "civilStatusDraft" : "careerAdministrativeDraft";
   const phaseKey = () => state.page === "careerCivilStatus" ? "civilStatusPhase" : "careerAdministrativePhase";
@@ -52,6 +54,8 @@ export function createCareerRecordController({ state, civilStatus, administrativ
   }
 
   function clearFlow() {
+    enteredFromChoices = false;
+    choiceReturnContext = null;
     detailVersion += 1;
     saveVersion += 1;
     state.careerRecordMode = "list";
@@ -70,6 +74,7 @@ export function createCareerRecordController({ state, civilStatus, administrativ
     state.careerRecordCivilVersion = 0;
     state.careerRecords = null;
     state.careerRecordChoosingEmployee = false;
+    state.careerRecordSelectingEmployeeId = null;
     state.careerRecordSavingEmployeeId = null;
     state.careerSelectedEmployeeId = null;
     state.careerRecordSaved = false;
@@ -167,6 +172,7 @@ export function createCareerRecordController({ state, civilStatus, administrativ
       } else {
         state.careerRecordMode = "choose-employee";
         state.careerRecordChoosingEmployee = true;
+        enteredFromChoices = true;
         state.careerEmployees = [];
         void loadCivilChoices(1);
       }
@@ -185,17 +191,22 @@ export function createCareerRecordController({ state, civilStatus, administrativ
 
   async function chooseCivilEmployee(id) {
     if (!allowed(state) || !state.careerRecordChoosingEmployee || state.careerRecordBusy || !/^\d+$/u.test(String(id))) return;
+    if (enteredFromChoices) choiceReturnContext = {
+      employees: state.careerEmployees, search: state.careerChooseSearch, page: state.careerChoosePage,
+      total: state.careerChooseTotal, pageSize: state.careerChoosePageSize
+    };
     const employeeId = String(id);
     const version = ++detailVersion;
     const epoch = state.authEpoch;
     const pageAtStart = state.page;
     state.careerRecordBusy = true;
+    state.careerRecordSelectingEmployeeId = employeeId;
     state.careerRecordError = "";
     draw();
     try {
       const result = await getEmployeeCareerRecords(employeeId);
       if (version !== detailVersion || epoch !== state.authEpoch || state.page !== pageAtStart || !allowed(state) || !state.careerRecordChoosingEmployee) return;
-      if (!result.ok || !result.body?.records?.civil) {
+      if (!result.ok || String(result.body?.employee?.id) !== employeeId || !result.body?.records?.civil) {
         state.careerRecordError = "careerRecordCivilRequired";
         return;
       }
@@ -221,7 +232,7 @@ export function createCareerRecordController({ state, civilStatus, administrativ
       state.careerAdministrativePhase = "edit";
       state.careerAdministrativeStep = 1;
       state.careerWorkbookContext = { employeeId: result.body.employee?.id ?? employeeId,
-        internalCode: draft.internalCode, firstName: draft.firstName, familyName: draft.familyName,
+        employeeNumber: result.body.employee?.employeeNumber, internalCode: draft.internalCode, firstName: draft.firstName, familyName: draft.familyName,
         dateOfBirth: civilData.birthDate,
         ...referenceContext(result.body, record), ...formCatalogContext };
       currentForm().refreshComputed();
@@ -231,6 +242,7 @@ export function createCareerRecordController({ state, civilStatus, administrativ
     } finally {
       if (version === detailVersion && epoch === state.authEpoch && state.page === pageAtStart && allowed(state)) {
         state.careerRecordBusy = false;
+        state.careerRecordSelectingEmployeeId = null;
         draw(true);
       }
     }
@@ -262,7 +274,7 @@ export function createCareerRecordController({ state, civilStatus, administrativ
       const result = await getEmployeeCareerRecords(employeeId);
       if (version !== detailVersion || epoch !== state.authEpoch || state.page !== pageAtStart || !allowed(state) || state.careerSelectedEmployeeId !== employeeId) return;
       const record = result.body?.records?.civil;
-      if (!result.ok || !record) throw new Error("civil record unavailable");
+      if (!result.ok || String(result.body?.employee?.id) !== employeeId || !record) throw new Error("civil record unavailable");
       const formCatalogContext = formReferenceContext(result.body, record);
       if (!formCatalogContext.formReferences) throw new Error("Form reference catalog unavailable");
       state.careerRecords = result.body.records;
@@ -271,6 +283,7 @@ export function createCareerRecordController({ state, civilStatus, administrativ
       state.careerRecordCivilVersion = Number(record.version) || 0;
       state.civilStatusDraft = { ...emptyDraft(state.page), ...(record.data || {}) };
       state.careerWorkbookContext = { employeeId: result.body.employee?.id ?? employeeId,
+        employeeNumber: result.body.employee?.employeeNumber,
         internalCode: result.body.links?.internalCode || result.body.employee?.internalCode || "", ...formCatalogContext };
       state.civilStatusPhase = "edit";
       state.civilStatusStep = 1;
@@ -290,7 +303,8 @@ export function createCareerRecordController({ state, civilStatus, administrativ
   }
 
   async function openLinked(page, id) {
-    if (!allowed(state) || !careerRecordSections[page] || !/^\d+$/u.test(String(id))) return;
+    if (!state.signedIn || state.role !== "hr" || state.presentationMode || !hasPermission(state, "employees.manage") ||
+        !canPage(state, page) || !Object.hasOwn(careerRecordSections, page) || !/^\d+$/u.test(String(id)) || state.careerRecordBusy) return;
     invalidate();
     clearFlow();
     state.page = page;
@@ -388,11 +402,29 @@ export function createCareerRecordController({ state, civilStatus, administrativ
     clearFlow();
     state.careerSectionMode = "list";
     draw(true);
-    void loadList(1);
+    void loadList(state.careerPage);
+  }
+
+  function backToList() {
+    if (!allowed(state) || state.careerRecordBusy) return;
+    const previous = choiceReturnContext;
+    if (!previous) { close(); return; }
+    clearFlow();
+    enteredFromChoices = true;
+    state.careerSectionMode = "form";
+    state.careerRecordMode = "choose-employee";
+    state.careerRecordChoosingEmployee = true;
+    state.careerEmployees = previous.employees;
+    state.careerChooseSearch = previous.search;
+    state.careerChoosePage = previous.page;
+    state.careerChooseTotal = previous.total;
+    state.careerChoosePageSize = previous.pageSize;
+    draw(true);
+    void loadCivilChoices(previous.page);
   }
 
   function invalidate() { listVersion += 1; detailVersion += 1; saveVersion += 1; }
   function reset() { invalidate(); clearFlow(); }
 
-  return { loadList, loadCivilChoices, beginNew, open, openLinked, chooseCivilEmployee, requestSave, confirmSave, cancelConfirmation, close, invalidate, reset };
+  return { loadList, loadCivilChoices, beginNew, open, openLinked, chooseCivilEmployee, requestSave, confirmSave, cancelConfirmation, close, backToList, invalidate, reset };
 }

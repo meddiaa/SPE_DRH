@@ -1,7 +1,6 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
 
 const algorithm = "aes-256-gcm";
-const envelopeVersion = 1;
 const sections = new Set(["civil", "initial", "current", "document-request", "leave-request", "issued-document", "career-history"]);
 
 function deriveKey(masterKey, purpose) {
@@ -42,11 +41,13 @@ function decodeEnvelope(envelope) {
   if (typeof value === "string") {
     try { value = JSON.parse(value); } catch { throw new Error("Protected personnel data is invalid"); }
   }
-  if (!value || typeof value !== "object" || Array.isArray(value) || value.v !== envelopeVersion ||
+  if (!value || typeof value !== "object" || Array.isArray(value) || ![1, 2].includes(value.v) ||
       typeof value.iv !== "string" || typeof value.tag !== "string" || typeof value.ciphertext !== "string") {
     throw new Error("Protected personnel data is invalid");
   }
-  if (Object.keys(value).length !== 4 || !["v", "iv", "tag", "ciphertext"].every(key => Object.hasOwn(value, key))) {
+  const keys = value.v === 1 ? ["v", "iv", "tag", "ciphertext"] : ["v", "kid", "iv", "tag", "ciphertext"];
+  if (Object.keys(value).length !== keys.length || !keys.every(key => Object.hasOwn(value, key)) ||
+      (value.v === 2 && (typeof value.kid !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$/u.test(value.kid)))) {
     throw new Error("Protected personnel data is invalid");
   }
   const iv = Buffer.from(value.iv, "base64");
@@ -56,36 +57,57 @@ function decodeEnvelope(envelope) {
       tag.toString("base64") !== value.tag || ciphertext.toString("base64") !== value.ciphertext) {
     throw new Error("Protected personnel data is invalid");
   }
-  return { iv, tag, ciphertext };
+  return { iv, tag, ciphertext, version: value.v, keyId: value.kid };
 }
 
 export function createPersonnelProtection(env = process.env) {
   const masterKey = decodeMasterKey(env?.PERSONNEL_ENCRYPTION_KEY);
   const encryptionKey = deriveKey(masterKey, "career-record-encryption");
+  // Keep the original master key for legacy reads and stable identity indexes.
+  // Rotating encryption must never silently alter NIN/NSS deduplication keys.
   const indexKey = deriveKey(masterKey, "career-record-blind-index");
+  const keys = new Map();
+  const activeKeyId = env.PERSONNEL_ACTIVE_KEY_ID;
+  if (env.PERSONNEL_ENCRYPTION_KEYRING || activeKeyId) {
+    let ring;
+    try { ring = JSON.parse(env.PERSONNEL_ENCRYPTION_KEYRING); } catch { throw new Error("Personnel keyring is invalid"); }
+    if (!ring || typeof ring !== "object" || Array.isArray(ring) || !Object.keys(ring).length || Object.keys(ring).length > 8) {
+      throw new Error("Personnel keyring is invalid");
+    }
+    for (const [id, value] of Object.entries(ring)) {
+      if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$/u.test(id)) throw new Error("Personnel keyring is invalid");
+      keys.set(id, deriveKey(decodeMasterKey(value), "career-record-encryption"));
+    }
+    if (!keys.has(activeKeyId)) throw new Error("Active personnel encryption key is missing");
+  }
+
+  const aadFor = (context, keyId) => keyId ? Buffer.concat([Buffer.from(`v2:${keyId}:`), contextBytes(context)]) : contextBytes(context);
 
   return Object.freeze({
     encrypt(data, context) {
-      const aad = contextBytes(context);
+      const aad = aadFor(context, activeKeyId);
       const iv = randomBytes(12);
-      const cipher = createCipheriv(algorithm, encryptionKey, iv);
+      const cipher = createCipheriv(algorithm, activeKeyId ? keys.get(activeKeyId) : encryptionKey, iv);
       cipher.setAAD(aad);
       const ciphertext = Buffer.concat([
         cipher.update(JSON.stringify(data), "utf8"),
         cipher.final()
       ]);
       return JSON.stringify({
-        v: envelopeVersion,
+        v: activeKeyId ? 2 : 1,
+        ...(activeKeyId ? { kid: activeKeyId } : {}),
         iv: iv.toString("base64"),
         tag: cipher.getAuthTag().toString("base64"),
         ciphertext: ciphertext.toString("base64")
       });
     },
     decrypt(envelope, context) {
-      const aad = contextBytes(context);
-      const { iv, tag, ciphertext } = decodeEnvelope(envelope);
+      const { iv, tag, ciphertext, version, keyId } = decodeEnvelope(envelope);
+      const aad = aadFor(context, version === 2 ? keyId : null);
       try {
-        const decipher = createDecipheriv(algorithm, encryptionKey, iv);
+        const key = version === 1 ? encryptionKey : keys.get(keyId);
+        if (!key) throw new Error("Missing key");
+        const decipher = createDecipheriv(algorithm, key, iv);
         decipher.setAAD(aad);
         decipher.setAuthTag(tag);
         const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");

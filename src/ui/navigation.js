@@ -24,22 +24,27 @@ const groups = {
   ],
   hr: [
     { items: [["dashboard", "dashboard", "home"]] },
-    { label: "processRequests", items: [["requests", "requests", "document"], ["leave", "leave", "calendar"], ["documents", "documents", "document"]] },
+    { label: "processRequests", items: [["requests", "requests", "document"], ["leave", "leave", "calendar"]] },
     { label: "managePersonnel", items: [["employees", "employees", "users"], ["careers", "careers", "career"], ["payroll", "payroll", "payroll"]] },
     { items: [["history", "history", "history"], ["help", "help", "help"]] }
   ],
   admin: [
     { items: [["dashboard", "dashboard", "home"]] },
-    { label: "manageAccess", items: [["accountRequests", "accountRequests", "users"], ["users", "users", "user"]] },
+    { label: "manageAccess", items: [["users", "users", "user"]] },
     { label: "manageServices", items: [["documentCatalog", "documentCatalog", "document"], ["leaveTypes", "leaveTypes", "calendar"], ["careerReferences", "careerReferences", "career"]] },
     { items: [["history", "history", "history"], ["help", "help", "help"]] }
   ]
 };
 
+const careerSectionsLabel = Object.freeze({
+  fr: "Navigation RH",
+  en: "HR navigation",
+  ar: "قائمة الموارد البشرية"
+});
+
 function currentPage(s) {
   if (s.page === "detail") return s.role === "employee" ? "myRequests" : "requests";
   if (s.page === "leaveDetail") return s.role === "employee" ? "myLeaves" : "leave";
-  if (s.page === "accountRequestDetail") return "accountRequests";
   return s.page;
 }
 
@@ -59,12 +64,12 @@ function employeeNavigationCounts(s) {
     s.requests.filter(request => request.employee === "self");
   return {
     myRequests: !s.documentRequestsLoading && !s.documentRequestsError ?
-      [documents.filter(request => ["submitted", "in_progress", "approved"].includes(request.status)).length, "documentsPending"] : null,
+      [s.documentRequestPage ? ["submitted", "in_progress", "approved"].reduce((sum, status) => sum + (s.documentRequestPage.summary[status] || 0), 0) : documents.filter(request => ["submitted", "in_progress", "approved"].includes(request.status)).length, "documentsPending"] : null,
     myLeaves: !s.leaveRequestsLoading && !s.leaveRequestsError ?
-      [s.employeeLeaveRequests.filter(request => request.status === "submitted").length, "leavesPending"] : null,
+      [s.leaveRequestPage ? s.leaveRequestPage.summary.submitted || 0 : s.employeeLeaveRequests.filter(request => request.status === "submitted").length, "leavesPending"] : null,
     myDocuments: !s.documentRequestsLoading && !s.documentRequestsError && !s.leaveRequestsLoading && !s.leaveRequestsError ?
-      [documents.filter(request => request.status === "issued").length +
-        s.employeeLeaveRequests.filter(request => request.status === "approved" && request.documentAvailable === true).length,
+      [(s.documentRequestPage ? s.documentRequestPage.summary.issued || 0 : documents.filter(request => request.status === "issued").length) +
+        (s.leaveRequestPage ? s.leaveRequestPage.summary.issued || 0 : s.employeeLeaveRequests.filter(request => request.status === "approved" && request.documentAvailable === true).length),
       "documentsReady"] : null
   };
 }
@@ -74,6 +79,9 @@ export function navigation(s) {
   const active = currentPage(s);
   const visible = (groups[s.role] || []).map(group => ({ ...group, items: group.items.filter(([page]) => canPage(s, page)) }))
     .filter(group => group.items.length);
+  const focusedCareerMenu = s.role === "hr" && s.careerMenuOpen && canPage(s, "careers");
+  const displayed = focusedCareerMenu ? visible.map(group => ({ ...group,
+    items: group.items.filter(([page]) => page === "careers") })).filter(group => group.items.length) : visible;
   const sectionLabel = visible.flatMap(group => group.items).find(([page]) => page === active)?.[1] || "profile";
   const mobileSectionLabel = careerPages.includes(active) ?
     (active === "careers" ? "careers" : active) : sectionLabel;
@@ -86,7 +94,7 @@ export function navigation(s) {
   return `<div class="mobile-menu-bar"><button type="button" id="workspace-menu-toggle" class="nav-toggle" data-action="menu" aria-controls="workspace-sidebar" aria-expanded="${s.menuOpen}">${icon("menu")}<span>${t(s.lang, "menu")}</span><span class="nav-toggle__current">${t(s.lang, mobileSectionLabel)}</span></button></div>
     <aside id="workspace-sidebar" class="sidebar${s.menuOpen ? " is-open" : ""}">
       <div class="sidebar__identity"><span class="sidebar__eyebrow">${title}</span><strong><bdi>${h(s.user?.displayName || s.user?.username)}</bdi></strong></div>
-      <nav aria-label="${t(s.lang, "menu")}">${visible.map((group, index) => `<div class="nav-group"${group.label ? ` role="group" aria-labelledby="nav-group-${index}"` : ""}>
+      <nav class="sidebar__links" aria-label="${t(s.lang, "menu")}">${focusedCareerMenu ? `<button type="button" class="nav-back" data-action="toggle-career-menu">${icon("back")}<span>${h(careerSectionsLabel[s.lang] || careerSectionsLabel.fr)}</span></button>` : ""}${displayed.map((group, index) => `<div class="nav-group"${group.label ? ` role="group" aria-labelledby="nav-group-${index}"` : ""}>
         ${group.label ? `<h2 id="nav-group-${index}" class="nav-group__title">${t(s.lang, group.label)}</h2>` : ""}
         ${group.items.map(([page, label, pictogram]) => page === "careers" ? (() => {
           const open = !!s.careerMenuOpen;
@@ -107,4 +115,74 @@ export function createMenuController({ state, root }) {
     if (restoreFocus) toggle?.focus({ preventScroll: true });
   }
   return { toggle: () => setOpen(!state.menuOpen), close: () => setOpen(false, true) };
+}
+
+export function focusCareerMenu(root) {
+  const nav = root.querySelector(".sidebar__links");
+  if (nav) nav.scrollTop = 0;
+  const target = root.querySelector('[data-action="toggle-career-menu"]');
+  target?.focus({ preventScroll: true });
+  const navRect = nav?.getBoundingClientRect?.();
+  const targetRect = target?.getBoundingClientRect?.();
+  if (navRect && targetRect && targetRect.bottom > navRect.bottom) {
+    nav.scrollTop += targetRect.bottom - navRect.bottom;
+  }
+}
+
+// Measure the localized identity once per layout change, never redraw on scroll.
+// The page has native scrolling; only navigation that cannot fit its viewport
+// scrolls separately. ResizeObserver also handles fonts and language changes.
+export function createWorkspaceScrolling({ root }) {
+  const view = globalThis.window;
+  const style = globalThis.document?.documentElement?.style;
+  const measurements = new Map();
+  let identity, observer, pending = false;
+  const write = (name, value) => {
+    const pixels = `${Math.ceil(value)}px`;
+    if (measurements.get(name) === pixels) return;
+    measurements.set(name, pixels);
+    style?.setProperty(name, pixels);
+  };
+  function update() {
+    pending = false;
+    const height = identity?.getBoundingClientRect?.().height || 0;
+    if (!height) return;
+    write("--identity-height", height);
+    const sidebarTop = root.querySelector("#workspace-sidebar")?.getBoundingClientRect?.().top ?? height;
+    write("--workspace-top", Math.max(height, sidebarTop));
+  }
+  function schedule() {
+    if (pending) return;
+    pending = true;
+    if (view?.requestAnimationFrame) view.requestAnimationFrame(update);
+    else update();
+  }
+  function sync() {
+    const next = root.querySelector(".identity-band");
+    if (next !== identity) {
+      observer?.disconnect();
+      identity = next;
+      if (identity && typeof globalThis.ResizeObserver === "function") {
+        observer = new ResizeObserver(schedule);
+        observer.observe(identity);
+      }
+    }
+    update();
+  }
+  function pageTop(previousScroll = view?.scrollY || 0) {
+    const workspace = root.querySelector(".workspace-layout");
+    const rect = workspace?.getBoundingClientRect?.();
+    const height = identity?.getBoundingClientRect?.().height || 0;
+    return rect ? Math.max(0, Math.min(previousScroll, rect.top + (view?.scrollY || 0) - height)) : 0;
+  }
+  view?.addEventListener?.("scroll", schedule, { passive: true });
+  view?.addEventListener?.("resize", schedule, { passive: true });
+  // Keyboard users can reveal the dismissed account/language controls on focus.
+  view?.addEventListener?.("focusin", event => {
+    if (!event.target?.closest?.(".header-controls")) return;
+    const bottom = identity?.getBoundingClientRect?.().bottom;
+    const top = event.target.getBoundingClientRect?.().top;
+    if (top < bottom) view.scrollTo({ top: 0, behavior: "instant" });
+  });
+  return { sync, pageTop };
 }

@@ -1,3 +1,4 @@
+import { denyRequest } from "../lib/security-events.mjs";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { inTransaction } from "../db/mysql.mjs";
@@ -45,10 +46,10 @@ export function createCareerFeature(auth, pool) {
       sendJson(response, 405, { error: "Method not allowed" }, { Allow: method }); return true;
     }
     const current = await auth.getSession(request);
-    if (!current) { sendJson(response, 401, { error: "Authentication required" }); return true; }
+    if (!current) { await denyRequest(pool, request, response, 401, { error: "Authentication required" }, current); return true; }
     if (current.session.user.role !== "hr" ||
         !auth.hasPermission(current, options ? "employees.view" : "employees.manage")) {
-      sendJson(response, 403, { error: "Forbidden" }); return true;
+      await denyRequest(pool, request, response, 403, { error: "Forbidden" }, current); return true;
     }
     const userId = current.session.userId;
     const ip = request.socket.remoteAddress || null;
@@ -62,7 +63,7 @@ export function createCareerFeature(auth, pool) {
       sendJson(response, 200, result); return true;
     }
     if (!hasSameOrigin(request) || !safeTokenMatch(current.session.csrfToken, request.headers["x-csrf-token"])) {
-      sendJson(response, 403, { error: "Request verification failed" }); return true;
+      await denyRequest(pool, request, response, 403, { error: "Request verification failed" }, current); return true;
     }
     const employeeId = Number(event[1]);
     if (!Number.isSafeInteger(employeeId) || employeeId < 1) {

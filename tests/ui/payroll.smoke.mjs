@@ -76,9 +76,13 @@ listeners.click({ target: { closest() { return { dataset: { action: "language", 
 await new Promise(setImmediate);
 const { state } = await import("../../src/app/state.js");
 
-function click(action, dataset = {}) {
+function dispatchClick(action, dataset = {}) {
   const target = { dataset: { action, ...dataset }, closest() { return this; }, setAttribute() {} };
   listeners.click({ target });
+}
+function click(action, dataset = {}) {
+  dispatchClick(action, dataset);
+  if (action !== "action-confirm" && state.actionConfirmation) dispatchClick("action-confirm");
 }
 function input(target) { listeners.input({ target }); }
 function change(target) { listeners.change({ target }); }

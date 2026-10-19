@@ -30,12 +30,49 @@ backdated entry or correcting history **does not overwrite** those records, an
 employee's current grade or the original career-decisions workflow. Each history
 belongs to the same employee foreign key as the civil dossier.
 
+### Linked dossier navigation
+
+Employee selectors use the shared employee-card component, with the saved Arabic
+and Latin names and the employee number/internal code. Selecting an employee
+opens a named dossier with links to civil status, initial/current administrative
+status and all three career histories. Every link carries that employee's ID;
+it does not create another employee or copy a draft between people. Responses
+whose employee ID does not match the selected ID are rejected by the frontend.
+
+**Back to list** restores the history selector's original search and page. The
+directory and history pagination have separate return context. Returning during
+a pending selection invalidates that response. Initial/current forms opened
+from the civil-employee picker return to that picker; forms opened from their
+register return to that register. Closing a form or saving still returns to its
+parent register. Unsaved changes retain the existing confirmation requirement.
+Return contexts live only in memory and are cleared with the session/navigation.
+
+Database ownership remains enforced by employee foreign keys, civil-version
+checks, scoped queries, transaction audits and authenticated encryption. Linking
+screens does not synchronize or overwrite initial/current status from a history
+event. No schema migration or rewriting of saved personnel records is needed.
+
+Verification for this navigation update: 250 UI tests and six smoke scripts
+passed, followed by 12 targeted MySQL/static-route tests. Real Chrome tests
+covered selecting/returning to filtered lists, all six linked sections with one
+employee ID, Arabic mobile layout, save/reopen/correction of the administrative
+forms, unsaved-change confirmations, XLSX and dossier printing. Database tests
+verified both employees separately across civil/initial/current records and
+all three history kinds, including denied cross-employee entry edits and
+encrypted/audited persistence. Test data used a separate disposable database.
+
 ## Workbook and references
 
 The [workbook inventory](career-history-workbook.md) identifies the exact source
 cells, tables, dropdowns, formulas and source SHA-256. No VBA is executed. The
-history tables contain no body formulas; application category/allowance prefills
-reuse the existing database reference calculations and are verified on save.
+history tables contain no body formulas; grade category and position allowance
+prefills reuse the database references and are verified on save. Following the
+19 October 2026 clarification, the senior-function title is free text and RH
+selects its category from the pinned seniority scale. The history retains its
+15 original columns; category is no longer inferred from the title. Existing
+stored entries and encrypted revisions are not rewritten. Duplicate detection
+keeps its original event identity, so changing only a category cannot create a
+second copy of the same appointment.
 
 As explicitly confirmed by the user, existing reference snapshots remain in
 use. The broader rank catalog in the new workbook is not imported: six groups

@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { appendCookies, cookieString, createPasswordHasher, decodePasswordHash, hashSessionToken, newToken, parseCookies, safeTokenMatch, sessionCookieValue } from "../lib/crypto.mjs";
-import { findAccount, findApplicationForLogin, listAccounts } from "../db/accounts.mjs";
-import { readSession, saveSession, removeSession, removeExpiredSessions } from "../db/sessions.mjs";
+import { findAccount, pageAccounts } from "../db/accounts.mjs";
+import { readSession, saveSession, touchSession, removeSession, removeExpiredSessions } from "../db/sessions.mjs";
 import { appendAudit } from "../db/audit.mjs";
 import { inTransaction } from "../db/mysql.mjs";
 import { consumeRateLimit, clearRateLimit, removeExpiredRateLimits } from "../db/rate-limits.mjs";
@@ -23,12 +23,20 @@ export async function createAuthFeature({ logger, db }) {
   const logAuthEvent = (event, request, fields = {}) => logger(JSON.stringify({
     timestamp: new Date().toISOString(), event, remoteAddress: request.socket.remoteAddress || "unknown", ...fields
   }));
-  const getSession = async request => {
+  const getSession = async (request, connection = db) => {
     const token = sessionCookieValue(parseCookies(request.headers.cookie), sessionCookieName);
-    return token ? readSession(db, hashSessionToken(token)) : null;
+    if (!token) return null;
+    const key = hashSessionToken(token);
+    const current = await readSession(connection, key);
+    const pathname = new URL(request.url || "/", "http://localhost").pathname;
+    if (current?.activityTouchDue && !(request.method === "GET" && pathname === "/api/notifications")) {
+      await touchSession(connection, key);
+    }
+    return current;
   };
-  const sessionResponse = (response, user, csrfToken) => {
-    appendCookies(response, [cookieString(csrfCookieName, csrfToken)]);
+  const cookie = (request, name, value, options = {}) => cookieString(name, value, { ...options, secure: request.socket.encrypted === true });
+  const sessionResponse = (request, response, user, csrfToken) => {
+    appendCookies(response, [cookie(request, csrfCookieName, csrfToken)]);
     sendJson(response, 200, { user, csrfToken });
   };
 
@@ -36,9 +44,9 @@ export async function createAuthFeature({ logger, db }) {
     if (pathname === "/api/auth/session") {
       if (request.method !== "GET") { sendJson(response, 405, { error: "Method not allowed" }, { Allow: "GET" }); return true; }
       const current = await getSession(request);
-      if (current) { sessionResponse(response, current.session.user, current.session.csrfToken); return true; }
+      if (current) { sessionResponse(request, response, current.session.user, current.session.csrfToken); return true; }
       const csrfToken = sessionCookieValue(parseCookies(request.headers.cookie), csrfCookieName) || newToken();
-      appendCookies(response, [cookieString(csrfCookieName, csrfToken, { maxAge: CSRF_TTL_SECONDS })]);
+      appendCookies(response, [cookie(request, csrfCookieName, csrfToken, { maxAge: CSRF_TTL_SECONDS })]);
       sendJson(response, 401, { csrfToken }); return true;
     }
     if (pathname === "/api/auth/login") {
@@ -64,11 +72,9 @@ export async function createAuthFeature({ logger, db }) {
       }
       const normalizedUsername = username.trim().toLowerCase() || "\u0000";
       const account = await findAccount(db, normalizedUsername);
-      const application = account ? null : await findApplicationForLogin(db, normalizedUsername);
       // MySQL collations can equate accented/case variants. Bind known identities
       // to their database identity so alternate spellings cannot evade the limit.
-      const accountQuotaKey = account ? `account:${account.userId}` : application ?
-        `application:${application.email}` : `unknown:${normalizedUsername}`;
+      const accountQuotaKey = account ? `account:${account.userId}` : `unknown:${normalizedUsername}`;
       // A different valid account must not reset another account's throttle.
       const accountLimit = await consumeRateLimit(db, "LOGIN_ACCOUNT", accountQuotaKey, LOGIN_WINDOW_MS, LOGIN_FAILURE_LIMIT);
       if (!accountLimit.allowed) {
@@ -76,7 +82,7 @@ export async function createAuthFeature({ logger, db }) {
         sendJson(response, 429, { error: "Too many login attempts" }, { "Retry-After": String(accountLimit.retryAfter) });
         return true;
       }
-      const decoded = decodePasswordHash(account?.encodedHash || application?.passwordHash) || dummyRecord;
+      const decoded = decodePasswordHash(account?.encodedHash) || dummyRecord;
       let candidateHash;
       try { candidateHash = await passwordHash(password, decoded.salt); }
       catch (error) {
@@ -84,21 +90,11 @@ export async function createAuthFeature({ logger, db }) {
         throw error;
       }
       const validPassword = timingSafeEqual(candidateHash, decoded.hash);
-      if ((!account && !application) || !validPassword || (account && account.accountStatus !== "ACTIVE")) {
+      if (!account || !validPassword || (account && account.accountStatus !== "ACTIVE")) {
         await appendAudit(db, { userId: account?.userId || null, action: "LOGIN", entityType: "USER",
           entityId: account?.userId || null, ip, status: "FAILED", description: "Login rejected" });
         logAuthEvent("login_invalid_credentials", request);
         sendJson(response, 401, { error: "Invalid username or password" }); return true;
-      }
-      if (application) {
-        await inTransaction(db, async connection => {
-          await clearRateLimit(connection, "LOGIN_ACCOUNT", accountQuotaKey);
-          await appendAudit(connection, { action: "LOGIN", entityType: "REGISTRATION_STATUS", ip,
-            status: "FAILED", description: "Login blocked by account review status" });
-        });
-        logAuthEvent("login_registration_status", request, { status: application.status });
-        sendJson(response, 403, application.status === "pending" ? { error: "account_pending" } :
-          { error: "account_rejected", reason: application.rejectionReason }); return true;
       }
       const sessionToken = newToken();
       const csrfToken = newToken();
@@ -110,8 +106,8 @@ export async function createAuthFeature({ logger, db }) {
         await appendAudit(connection, { userId: account.userId, action: "LOGIN", entityType: "USER", entityId: account.userId, ip, description: "Login success" });
       });
       logAuthEvent("login_success", request, { actorId: account.user.id, role: account.user.role });
-      appendCookies(response, [cookieString(sessionCookieName, sessionToken, { maxAge: Math.floor(SESSION_TTL_MS / 1000) }),
-        cookieString(csrfCookieName, csrfToken, { maxAge: Math.floor(SESSION_TTL_MS / 1000) })]);
+      appendCookies(response, [cookie(request, sessionCookieName, sessionToken, { maxAge: Math.floor(SESSION_TTL_MS / 1000) }),
+        cookie(request, csrfCookieName, csrfToken, { maxAge: Math.floor(SESSION_TTL_MS / 1000) })]);
       sendJson(response, 200, { user: account.user, csrfToken }); return true;
     }
     if (pathname === "/api/auth/logout") {
@@ -128,8 +124,8 @@ export async function createAuthFeature({ logger, db }) {
       });
       logAuthEvent("logout", request, { actorId: current.session.user.id, role: current.session.user.role });
       const anonymousCsrf = newToken();
-      response.writeHead(204, { "Content-Length": "0", "Set-Cookie": [cookieString(sessionCookieName, "", { maxAge: 0 }),
-        cookieString(csrfCookieName, anonymousCsrf, { maxAge: CSRF_TTL_SECONDS })] });
+      response.writeHead(204, { "Content-Length": "0", "Set-Cookie": [cookie(request, sessionCookieName, "", { maxAge: 0 }),
+        cookie(request, csrfCookieName, anonymousCsrf, { maxAge: CSRF_TTL_SECONDS })] });
       response.end(); return true;
     }
     return false;
@@ -141,5 +137,5 @@ export async function createAuthFeature({ logger, db }) {
   cleanup.unref();
   return { handle, getSession, csrfCookieName, passwordHash, logAuthEvent,
     hasPermission: (current, code) => current.session.user.permissions.includes(code),
-    listUsers: actor => auditedRead(db, actor, connection => listAccounts(connection)), dispose: () => clearInterval(cleanup) };
+    listUsers: (actor, query) => auditedRead(db, actor, connection => pageAccounts(connection, query)), dispose: () => clearInterval(cleanup) };
 }

@@ -4,11 +4,26 @@ This list tracks agreed remaining work. Add other tasks as they are confirmed.
 
 ## Persistence and security
 
-- [x] Persist form options/geography, employee profiles, existing payroll reads, audit activity and login/signup quotas; verify restart behavior and access boundaries.
+- [x] Add acquisition/query/transaction budgets, server lock/read limits, persisted inactivity expiry, bounded denial logging, request correlation and restricted operational metrics.
+- [x] Add encrypted key IDs/legacy recovery support, encrypt all new PDF outputs and employee leave reasons, and remove password hashes from non-login reads.
+- [x] Add transactionally generated audit-export evidence, signed export batches, explicit export permission and tested least-privilege runtime grant tooling.
+- [x] Add server paging/search/counts for requests/accounts and transactional identifier high-water marks; verify older-than-500 access, stale UI responses and cross-employee isolation.
+- [x] Add a failing-on-regression load command covering authenticated reads, concurrent writes, overload recovery, idempotency, audit evidence and login bursts. See [security remediation and remaining deployment requirements](security-remediation.md).
+- [ ] Approve and configure the 30-minute inactivity policy. Notification polling no longer renews sessions; managed workstation locking and institutional session policy still need confirmation.
+- [ ] Configure independent durable audit retention/checkpoints and an exporter identity/key outside the portal process. The outbox/signed exporter is implemented; an approved external immutable sink is not configured.
+- [ ] Establish protected keyring custody/backup and an audited historical re-encryption procedure. Preserve the original blind-index key and all keys needed by existing ciphertext; test a full infrastructure restore.
+- [ ] Approve the personnel current-state reconciliation policy before synchronizing legacy directory/decisions and encrypted workbook snapshots. See [personnel sources](personnel-authority.md).
+
+- [x] Persist form options/geography, employee profiles, existing payroll reads, audit activity and login quotas; verify restart behavior and access boundaries.
+- [x] Retire self-registration and administrative account approval while preserving existing accounts and historical records. Confirm the ministry's employee/account association policy before implementing its replacement.
+- [x] Add durable actor-scoped document/leave retry keys, fixed-template leave durations, conversion outside database locks and session/permission revalidation before issuance commits.
+- [x] Provide an administrator audit feed with actor, action, outcome, local timestamps, server-side filters and pagination; record minimized authorization denials.
+- [x] Standardize action colors and confirmation dialogs, remove illustrative modules and unnecessary presentation notes, and provide a guarded cleanup tool for verified empty obsolete tables.
 - [x] Update the MySQL driver, harden role checks, audit sensitive reads and require verified TLS for remote database connections.
 - [ ] Update the installed Node runtime to the current Node 24 LTS security patch and rerun tests.
 - [ ] Configure ministry SSO/MFA and HTTPS, approve network/proxy settings and replace local demo credentials before deployment.
 - [ ] Separate migration/runtime database principals, independently retain audit logs, and test encrypted storage/backups/key restoration.
+- [ ] Approve retention and capacity limits for durable submission keys, audit events and archived account applications. Expired retry keys must not be removed before the ministry's retry/reconciliation window; historical personnel and issuance evidence must remain recoverable under the approved retention policy.
 - [ ] Complete payroll calculation, controlled payroll edits and approved payslip delivery. Current payroll integration reads existing records only.
 - [ ] Confirm official document templates/signing, personnel sources, retention rules and operational monitoring.
 

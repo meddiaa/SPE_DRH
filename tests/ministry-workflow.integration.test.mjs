@@ -57,10 +57,11 @@ async function login(base, username, password) {
   return { cookies, csrfToken: body.csrfToken, user: body.user };
 }
 
-async function call(base, actor, method, path, payload) {
+async function call(base, actor, method, path, payload, extraHeaders = {}) {
   const headers = { Cookie: cookieHeader(actor.cookies) };
   if (method !== "GET") Object.assign(headers, { "Content-Type": "application/json", Origin: base,
     "X-CSRF-Token": actor.csrfToken });
+  Object.assign(headers, extraHeaders);
   const response = await fetch(`${base}${path}`, { method, headers,
     ...(method === "GET" ? {} : { body: JSON.stringify(payload ?? {}) }) });
   const bytes = Buffer.from(await response.arrayBuffer());
@@ -103,7 +104,19 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
   let pool;
   let portal;
   let base;
-  const paperConverter = createTestMinistryConverter();
+  const sourceConverter = createTestMinistryConverter();
+  let pauseNextConversion = false;
+  let conversionStarted;
+  let releaseConversion;
+  const paperConverter = async docx => {
+    if (pauseNextConversion) {
+      pauseNextConversion = false;
+      conversionStarted?.();
+      await new Promise(resolve => { releaseConversion = resolve; });
+    }
+    return sourceConverter(docx);
+  };
+  paperConverter.calls = sourceConverter.calls;
   try {
     await admin.query(`CREATE DATABASE \`${schemaName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
     pool = mysql.createPool({ ...config, database: schemaName, timezone: "Z", connectionLimit: 6 });
@@ -172,6 +185,32 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
     });
     assert.equal(futureEvent.status, 400);
     assert.equal(await requestCount(pool, "document_requests"), beforeInvalid, "invalid details never create a request");
+
+    const documentSubmissionKey = randomUUID();
+    const keyedDocumentPayload = { typeId: "workVisaAttestation", details: { purpose: "Idempotent retry" } };
+    const keyedDocumentSubmissions = await Promise.all([1, 2].map(() => call(base, employee, "POST",
+      "/api/document-requests", keyedDocumentPayload, { "Idempotency-Key": documentSubmissionKey })));
+    assert.deepEqual(keyedDocumentSubmissions.map(result => result.status).sort(), [200, 201],
+      "same-actor concurrent retries return the created result");
+    assert.equal(keyedDocumentSubmissions[0].body.request.id, keyedDocumentSubmissions[1].body.request.id);
+    assert.equal(await requestCount(pool, "document_requests"), beforeInvalid + 1);
+    assert.equal((await call(base, employee, "POST", "/api/document-requests",
+      { ...keyedDocumentPayload, details: { purpose: "Changed payload" } },
+      { "Idempotency-Key": documentSubmissionKey })).status, 409,
+    "reusing a document submission key with a different payload conflicts");
+    assert.equal((await call(base, employee, "POST", "/api/document-requests", keyedDocumentPayload,
+      { "Idempotency-Key": documentSubmissionKey })).body.request.id, keyedDocumentSubmissions[0].body.request.id);
+    await pool.execute("UPDATE document_catalog_types SET active = FALSE WHERE type_id = ?", [keyedDocumentPayload.typeId]);
+    const retiredDocumentReplay = await call(base, employee, "POST", "/api/document-requests", keyedDocumentPayload,
+      { "Idempotency-Key": documentSubmissionKey });
+    assert.equal(retiredDocumentReplay.status, 200, "a committed retry replays after its catalog type is retired");
+    assert.equal(retiredDocumentReplay.body.request.id, keyedDocumentSubmissions[0].body.request.id);
+    await pool.execute("UPDATE document_catalog_types SET active = TRUE WHERE type_id = ?", [keyedDocumentPayload.typeId]);
+    const otherActorKeyedSubmission = await call(base, other, "POST", "/api/document-requests", keyedDocumentPayload,
+      { "Idempotency-Key": documentSubmissionKey });
+    assert.equal(otherActorKeyedSubmission.status, 201, "idempotency keys are scoped to the authenticated actor");
+    assert.notEqual(otherActorKeyedSubmission.body.request.id, keyedDocumentSubmissions[0].body.request.id);
+
     assert.equal((await call(base, employee, "POST", "/api/document-requests/1/issue", {
       paperData: { rank: "Engineer", employmentStart: "2010-02-01" }
     })).status, 403, "employees cannot issue papers");
@@ -212,9 +251,22 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
     assert.equal((await call(base, adminActor, "POST", `/api/document-requests/${documentRequestId}/issue`, {
       paperData: { rank: "Engineer", employmentStart: "2010-02-01" }
     })).status, 403, "admin role cannot issue RH papers");
-    const docIssued = await call(base, hr, "POST", `/api/document-requests/${documentRequestId}/issue`, {
+    pauseNextConversion = true;
+    const conversionReady = new Promise(resolve => { conversionStarted = resolve; });
+    const slowIssue = call(base, hr, "POST", `/api/document-requests/${documentRequestId}/issue`, {
       paperData: { rank: "Engineer-2", employmentStart: "2010-02-01" }
     });
+    await conversionReady;
+    const unrelatedRead = await call(base, employee, "GET", "/api/document-requests");
+    assert.equal(unrelatedRead.status, 200, "a slow PDF conversion holds no database connection or request row lock");
+    const competingIssue = await call(base, hr, "POST", `/api/document-requests/${documentRequestId}/issue`, {
+      paperData: { rank: "Engineer-2", employmentStart: "2010-02-01" }
+    });
+    assert.equal(competingIssue.status, 200, "one concurrent issuer can commit while another conversion is paused");
+    releaseConversion?.();
+    const losingIssue = await slowIssue;
+    assert.equal(losingIssue.status, 409, "the paused concurrent issuer loses after the request is issued");
+    const docIssued = competingIssue;
     assert.equal(docIssued.status, 200);
     assert.equal(docIssued.body.request.status, "issued");
     const sourceDoc = await assertConvertedSource(paperConverter, "visa-attestation",
@@ -233,6 +285,10 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
     assert.equal(templateAuditValues.sourceTemplate.sourceSha256, sourceDoc.metadata.sourceSha256);
     assert.equal(templateAuditValues.sourceTemplate.renderedTemplateSha256, sourceDoc.metadata.renderedTemplateSha256);
     assert.equal(templateAuditValues.sourceTemplate.mappingSha256, sourceDoc.metadata.mappingSha256);
+    assert.equal(templateAuditValues.sourceTemplate.letterheadVersion, 2);
+    assert.equal(templateAuditValues.sourceTemplate.printedReference, "handwritten");
+    assert.equal(templateAuditValues.sourceTemplate.printedIssueDate, "handwritten");
+    assert.match(templateAuditValues.sourceTemplate.letterheadSha256, /^[a-f\d]{64}$/u);
     const [[issuedDocument]] = await pool.execute(`SELECT d.document_id, f.protected_content, f.content
       FROM document_requests r JOIN documents d ON d.document_id = r.issued_document_id
       JOIN document_files f ON f.document_id = d.document_id WHERE r.document_request_id = ?`, [documentRequestId]);
@@ -372,11 +428,32 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
       ["ministryAnnual", "ministryAnnualAbroad"].includes(balance.typeId)).map(balance => balance.typeId),
     ["ministryAnnual"], "the shared annual entitlement is listed once under its canonical type");
 
-    async function submitLeave(typeId, startDate, endDate, details = {}, reason = "") {
-      const result = await call(base, employee, "POST", "/api/leave-requests", { typeId, startDate, endDate, details, reason });
-      assert.equal(result.status, 201, JSON.stringify(result.body));
+    async function submitLeave(typeId, startDate, endDate, details = {}, reason = "", headers = {}) {
+      const result = await call(base, employee, "POST", "/api/leave-requests",
+        { typeId, startDate, endDate, details, reason }, headers);
+      assert.ok(result.status === 201 || (headers["Idempotency-Key"] && result.status === 200), JSON.stringify(result.body));
       return Number(result.body.request.id);
     }
+    const leaveSubmissionKey = randomUUID();
+    const keyedLeavePayload = { typeId: "ministryBirth", startDate: "2097-09-01", endDate: "2097-09-03",
+      details: { eventDate: "2025-08-31" } };
+    const leaveCountBeforeKeyed = await requestCount(pool, "leave_requests");
+    const keyedLeaveIds = await Promise.all([1, 2].map(() => submitLeave(keyedLeavePayload.typeId,
+      keyedLeavePayload.startDate, keyedLeavePayload.endDate, keyedLeavePayload.details, "", {
+        "Idempotency-Key": leaveSubmissionKey
+      })));
+    assert.equal(keyedLeaveIds[0], keyedLeaveIds[1], "same-actor concurrent leave retries return one request");
+    assert.equal(await requestCount(pool, "leave_requests"), leaveCountBeforeKeyed + 1);
+    assert.equal((await call(base, employee, "POST", "/api/leave-requests",
+      { ...keyedLeavePayload, details: { eventDate: "2025-08-30" } },
+      { "Idempotency-Key": leaveSubmissionKey })).status, 409,
+    "reusing a leave submission key with a different payload conflicts");
+    await pool.execute("UPDATE leave_type_catalog SET active = FALSE WHERE type_id = ?", [keyedLeavePayload.typeId]);
+    const retiredLeaveReplay = await call(base, employee, "POST", "/api/leave-requests", keyedLeavePayload,
+      { "Idempotency-Key": leaveSubmissionKey });
+    assert.equal(retiredLeaveReplay.status, 200, "a committed retry replays after its catalog type is retired");
+    assert.equal(retiredLeaveReplay.body.request.id, keyedLeaveIds[0]);
+    await pool.execute("UPDATE leave_type_catalog SET active = TRUE WHERE type_id = ?", [keyedLeavePayload.typeId]);
     async function approveLeave(id) {
       const result = await call(base, hr, "POST", `/api/leave-requests/${id}/approve`, {});
       assert.equal(result.status, 200, JSON.stringify(result.body));
@@ -419,7 +496,16 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
 
     const annualId = await submitLeave("ministryAnnual", "2098-07-01", "2098-07-03");
     await approveLeave(annualId);
-    assert.equal((await issueLeave(annualId, { paperData: paperDataForAnnual })).status, 200);
+    pauseNextConversion = true;
+    const leaveConversionReady = new Promise(resolve => { conversionStarted = resolve; });
+    const slowLeaveIssue = issueLeave(annualId, { paperData: paperDataForAnnual });
+    await leaveConversionReady;
+    assert.equal((await call(base, employee, "GET", "/api/leave-requests")).status, 200,
+      "a slow leave paper conversion holds no database connection or request row lock");
+    const competingLeaveIssue = await issueLeave(annualId, { paperData: paperDataForAnnual });
+    assert.equal(competingLeaveIssue.status, 200);
+    releaseConversion?.();
+    assert.equal((await slowLeaveIssue).status, 409, "the second concurrent leave issuer loses without creating another paper");
     const [[sharedBalance]] = await pool.execute(`SELECT allocated_days, used_days FROM leave_balances
       WHERE employee_id = ? AND year = 2098 AND leave_type_id = ?`, [employeeId, annualType.leave_type_id]);
     assert.equal(Number(sharedBalance.allocated_days), 10);
@@ -429,11 +515,17 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
     [employeeId, annualType.leave_type_id, abroadType.leave_type_id]);
     assert.equal(annualBalanceRows.length, 1, "no second leave balance is created for annual abroad");
 
-    const shortBirthId = await submitLeave("ministryBirth", "2097-10-01", "2097-10-02", { eventDate: "2025-09-30" });
-    await approveLeave(shortBirthId);
+    const shortBirth = await call(base, employee, "POST", "/api/leave-requests", {
+      typeId: "ministryBirth", startDate: "2097-10-01", endDate: "2097-10-02", details: { eventDate: "2025-09-30" }
+    });
+    assert.equal(shortBirth.status, 400, "fixed three-day source templates reject invalid periods on submission");
+    const tamperedBirthId = await submitLeave("ministryBirth", "2097-10-01", "2097-10-03", { eventDate: "2025-09-30" });
+    await pool.execute("UPDATE leave_requests SET end_date = '2097-10-02' WHERE leave_request_id = ?", [tamperedBirthId]);
+    const tamperedDecision = await call(base, hr, "POST", `/api/leave-requests/${tamperedBirthId}/approve`, {});
+    assert.equal(tamperedDecision.status, 409, "RH decision rechecks the source duration for legacy or altered requests");
     const filesBeforeShortBirth = await requestCount(pool, "documents");
-    assert.equal((await issueLeave(shortBirthId, { paperData: paperDataForAnnual })).status, 400,
-      "fixed three-day source templates reject a two-day approved period");
+    assert.equal((await issueLeave(tamperedBirthId, { paperData: paperDataForAnnual })).status, 409,
+      "a request rejected by the duration guard cannot be issued");
     assert.equal(await requestCount(pool, "documents"), filesBeforeShortBirth);
 
     const deathId = await submitLeave("ministryDeath", "2097-10-14", "2097-10-16",
@@ -504,6 +596,31 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
     assert.equal(issuedSickPayload.reason, sensitiveReason,
       "issuing the paper preserves the encrypted reason envelope");
 
+    const revokedIssueId = await submitLeave("ministrySick", "2099-02-10", "2099-02-11");
+    await approveLeave(revokedIssueId);
+    const documentCountBeforeRevokedIssue = await requestCount(pool, "documents");
+    const [[generatedAuditBeforeRevokedIssue]] = await pool.execute(`SELECT COUNT(*) AS total FROM audit_logs
+      WHERE action_type = 'GENERATE_DOCUMENT' AND entity_type = 'LEAVE_REQUEST' AND entity_id = ?`, [revokedIssueId]);
+    pauseNextConversion = true;
+    const revokedConversionReady = new Promise(resolve => { conversionStarted = resolve; });
+    const staleSessionIssue = issueLeave(revokedIssueId, { paperData: medicalPaperData });
+    await revokedConversionReady;
+    await pool.execute("DELETE FROM portal_sessions WHERE user_id = ?", [hrUserRow.user_id]);
+    releaseConversion?.();
+    assert.equal((await staleSessionIssue).status, 403,
+      "RH session revocation during PDF conversion blocks the final commit");
+    assert.equal(await requestCount(pool, "documents"), documentCountBeforeRevokedIssue,
+      "revoked issuance creates no document or PDF rows");
+    const [[revokedRequest]] = await pool.execute("SELECT status FROM leave_requests WHERE leave_request_id = ?", [revokedIssueId]);
+    assert.equal(revokedRequest.status, "APPROVED");
+    const [[revokedPaper]] = await pool.execute("SELECT COUNT(*) AS total FROM leave_request_documents WHERE leave_request_id = ?", [revokedIssueId]);
+    assert.equal(Number(revokedPaper.total), 0);
+    const [[generatedAuditAfterRevokedIssue]] = await pool.execute(`SELECT COUNT(*) AS total FROM audit_logs
+      WHERE action_type = 'GENERATE_DOCUMENT' AND entity_type = 'LEAVE_REQUEST' AND entity_id = ?`, [revokedIssueId]);
+    assert.equal(Number(generatedAuditAfterRevokedIssue.total), Number(generatedAuditBeforeRevokedIssue.total),
+      "revoked issuance creates no success audit");
+    Object.assign(hr, await login(base, "rh@example.com", "rhrh"));
+
     const exceptionalId = await submitLeave("ministryExceptional", "2099-03-01", "2099-03-02");
     await approveLeave(exceptionalId);
     const incompleteExceptional = await issueLeave(exceptionalId, { paperData: { rank: "مهندس دولة" } });
@@ -528,8 +645,8 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
     assert.equal(Number(workflow.total), 5, "document transition and manual signature history is append-only");
     const [leaveWorkflow] = await pool.execute(`SELECT COUNT(*) AS total FROM workflow_actions
       WHERE entity_type = 'LEAVE_REQUEST' AND entity_id IN (?, ?, ?, ?, ?, ?)`,
-    [abroadId, annualId, maternityId, exceptionalId, shortBirthId, deathId]);
-    assert.equal(Number(leaveWorkflow[0].total), 16, "approved, issued, and unissuable leave history remains complete");
+    [abroadId, annualId, maternityId, exceptionalId, tamperedBirthId, deathId]);
+    assert.equal(Number(leaveWorkflow[0].total), 15, "approved, issued, and rejected-duration leave history remains complete");
     const [issueAudits] = await pool.execute(`SELECT COUNT(*) AS total FROM audit_logs
       WHERE action_type = 'GENERATE_DOCUMENT' AND entity_type = 'LEAVE_REQUEST' AND entity_id IN (?, ?, ?, ?, ?)`,
     [abroadId, annualId, maternityId, exceptionalId, deathId]);

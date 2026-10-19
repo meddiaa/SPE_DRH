@@ -1,10 +1,11 @@
-import { normalizeWorkbookOption } from "./career-workbook-logic.js";
+import { normalizeWorkbookOption, normalizeSeniorFunctionCategory } from "./career-workbook-logic.js";
 import { seniorPositionAllowanceTable } from "./career-workbook-data.js";
 
 const sourceFor = Object.freeze({
   currentGrade: { table: "rankCategoryTable", value: row => row.rank },
   recruitmentGrade: { table: "rankCategoryTable", value: row => row.rank },
-  seniorFunction: { table: "seniorFunctionCategoryTable", value: row => row.function },
+  category: { table: "seniorityIndexTable", value: row => normalizeSeniorFunctionCategory(row.category) },
+  seniorFunctionCategory: { table: "seniorityIndexTable", value: row => normalizeSeniorFunctionCategory(row.category) },
   seniorFunctionSeniority: { table: "seniorityHeaders", value: value => value },
   seniorPositionLevel: { table: "seniorPositionAllowanceTable", value: row => row.level,
     fallback: seniorPositionAllowanceTable }

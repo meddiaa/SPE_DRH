@@ -48,7 +48,7 @@ test("career record creation rolls back employee, sequence, and payload when rev
       const catalog = formCatalogResult(sql);
       if (catalog) return catalog;
       if (sql.startsWith("INSERT INTO employees")) inserts.push(params);
-      if (sql.startsWith("SELECT GREATEST(last_counter")) return [[{ last_counter: 27 }], []];
+      if (sql.startsWith("SELECT last_counter")) return [[{ last_counter: 27 }], []];
       if (sql.startsWith("INSERT INTO employees")) return [{ insertId: 81 }, []];
       if (sql.startsWith("SELECT employee_id")) return [[{ employee_id: 81, employee_number: "000028759123",
         internal_code: "000028759123", first_name: "Amine", last_name: "Amine", employment_status: "ACTIVE" }], []];

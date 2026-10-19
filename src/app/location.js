@@ -6,7 +6,6 @@ function refreshPage(state, page) {
   if (!state.signedIn || !Object.hasOwn(rolePages, state.role) || !rolePages[state.role].has(page) || !canPage(state, page)) return "dashboard";
   if (page === "detail") return state.role === "employee" ? "myRequests" : "requests";
   if (page === "leaveDetail") return state.role === "employee" ? "myLeaves" : "leave";
-  if (page === "accountRequestDetail") return "accountRequests";
   return page;
 }
 

@@ -4,6 +4,7 @@ import { careerHistoryKinds, careerHistoryWorkbook, historyFields, historyLabel,
   historyReferenceOptions, calculateHistoryFields, historyEventDate, validateCareerHistory } from "../src/shared/career-history.js";
 
 const references = {
+  seniorityIndexTable: [{ category: "ب/2", values: [100] }],
   rankCategoryTable: [{ rank: "متصرف", category: 12 }],
   seniorPositionAllowanceTable: [{ level: 1, allowance: 115 }, { level: 2, allowance: 125 }],
   seniorFunctionCategoryTable: [{ function: "مدير في الإدارة المركزية", category: "ب/2" }]
@@ -11,7 +12,7 @@ const references = {
 const context = { today: "2026-10-19", birthDate: "1985-01-01", references };
 const rank = { rank: "متصرف", appointmentDate: "2020-03-01" };
 const position = { title: "Chef de bureau", level: "1", decisionNo: "0001/2021", decisionDate: "2021-02-01" };
-const seniorFunction = { title: "مدير في الإدارة المركزية", interimDecisionNo: "0002/2022", interimDecisionDate: "2022-03-01" };
+const seniorFunction = { title: "مدير في الإدارة المركزية", category: "ب/2", interimDecisionNo: "0002/2022", interimDecisionDate: "2022-03-01" };
 
 test("history fields preserve all three workbook column sets in source order", () => {
   assert.deepEqual(careerHistoryKinds, ["rank", "senior-position", "senior-function"]);
@@ -54,7 +55,8 @@ test("valid records derive outputs from the supplied snapshot and discard tamper
   assert.equal(result.valid, true);
   assert.equal(result.data.indexAllowance, 115);
   assert.equal(result.data.decisionNo, "0001/2021");
-  assert.equal(validateCareerHistory("senior-function", { ...seniorFunction, category: "د/2" }, context).data.category, "ب/2");
+  assert.equal(validateCareerHistory("senior-function", { ...seniorFunction, category: "د/2" }, context).errors.category, "REFERENCE_NOT_FOUND");
+  assert.equal(validateCareerHistory("senior-function", { ...seniorFunction, title: "A new function" }, context).data.title, "A new function");
   const oldSnapshot = { ...references, seniorPositionAllowanceTable: [{ level: 1, allowance: 99 }] };
   assert.equal(validateCareerHistory("senior-position", position, { ...context, references: oldSnapshot }).data.indexAllowance, 99);
 });
@@ -67,6 +69,20 @@ test("explicitly missing or unknown reference values never fall back to a guesse
   assert.equal(calculateHistoryFields("rank", { rank: "" }, { references }).errors.category, "MISSING_INPUT");
   const ambiguous = { ...references, rankCategoryTable: [{ rank: "متصرف", category: 12 }, { rank: "متصرف ", category: 13 }] };
   assert.equal(validateCareerHistory("rank", rank, { ...context, references: ambiguous }).errors.category, "AMBIGUOUS_REFERENCE");
+});
+
+test("senior function history accepts free titles but requires a category from its pinned scale", () => {
+  for (const title of ["وظيفة جديدة", "Custom senior function"]) {
+    const result = validateCareerHistory("senior-function", { ...seniorFunction, title }, context);
+    assert.equal(result.valid, true);
+    assert.equal(result.data.title, title);
+    assert.equal(result.data.category, "ب/2");
+  }
+  assert.equal(validateCareerHistory("senior-function", { ...seniorFunction, category: "" }, context).valid, false);
+  assert.equal(validateCareerHistory("senior-function", { ...seniorFunction, category: "99" }, context).valid, false);
+  for (const title of ["<script>", "x".repeat(181), "bad\u0000title"]) {
+    assert.equal(validateCareerHistory("senior-function", { ...seniorFunction, title }, context).errors.title, "INVALID_VALUE");
+  }
 });
 
 test("identity is taken from employee context and unsupported fields cannot be persisted", () => {
@@ -96,7 +112,7 @@ test("ongoing functions leave all termination fields empty and require either ap
   for (const item of historyFields("senior-function").filter(item => item.group === "termination")) {
     assert.equal(result.data[item.name], "");
   }
-  const decree = { title: seniorFunction.title, appointmentDecreeRef: "مرسوم  تنفيذي", appointmentDecreeDate: "2023-01-01" };
+  const decree = { title: seniorFunction.title, category: seniorFunction.category, appointmentDecreeRef: "مرسوم  تنفيذي", appointmentDecreeDate: "2023-01-01" };
   assert.equal(validateCareerHistory("senior-function", decree, context).valid, true);
   assert.equal(validateCareerHistory("senior-function", { title: seniorFunction.title }, context).errors.interimDecisionDate, "APPOINTMENT_REQUIRED");
   for (const [numberField, dateField] of [["endDecisionNo", "endDecisionDate"], ["endFinancialVisaNo", "endFinancialVisaDate"], ["endDecreeRef", "endDecreeDate"]]) {

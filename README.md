@@ -1,6 +1,6 @@
 # Portail RH — prototype Node.js et MySQL
 
-This repository is a local prototype for the ministry HR portal. The browser uses plain JavaScript. The Node.js server uses MySQL 8 or compatible MariaDB for accounts, employee links, account applications, sessions, catalogs, document requests, workflow history, audit records, and issued demo PDFs.
+This repository is a local prototype for the ministry HR portal. The browser uses plain JavaScript. The Node.js server uses MySQL 8 or compatible MariaDB for accounts, employee links, sessions, catalogs, document requests, workflow history, audit records, and issued demo PDFs.
 
 Agreed remaining work is tracked in the [final project TODO list](docs/final-todo.md).
 
@@ -8,7 +8,9 @@ See the [database persistence map](docs/data-persistence.md) and [security revie
 
 ## Local setup
 
-Use Node.js 24 or newer and a **disposable development database**. Create an empty MySQL database and a dedicated user with rights to create and alter tables in that database. Do not point the migration command at an existing DRH database: it refuses schemas that already contain tables without its migration history.
+Use a patched Node.js 24 LTS release (at least 24.21.0) and a **disposable development database**. Create an empty MySQL database and a dedicated migration user with rights to create/alter tables and create triggers in that database. Do not point the migration command at an existing DRH database: it refuses schemas that already contain tables without its migration history.
+
+The [security remediation report](docs/security-remediation.md) records verified fixes, load-test evidence and remaining deployment controls. New migrations 020–025 must run before updated code starts. Separate runtime grants and migration credentials are supported; the tooling never changes the configured account's grants automatically. Run `npm.cmd run security:runtime` to check the installed Node baseline.
 
 ```powershell
 npm.cmd ci
@@ -42,7 +44,7 @@ An employee selects an active document type and submits a request. RH takes it, 
 
 New PDFs preserve the supplied Word model and fill its mapped blanks; no demonstration banner, instruction or signature box is added. The downloaded paper is unsigned: the employee prints it and brings it to RH for handwritten signature and DRH stamp. Existing historical demonstration PDFs remain immutable.
 
-Account approval compares employee number, first name, last name, date of birth, and work email with an existing `employees` row before creating a linked account. The UI verification checkbox alone cannot attach an account to another employee. The three roles remain fixed.
+Self-registration and administrator account approval have been retired. Existing linked accounts remain usable; the ministry will confirm the future identification/SSO method. The normal portal keeps authentication, role checks and employee ownership controls. Historical application records are retained when populated.
 
 ## Leave journey
 
@@ -50,7 +52,7 @@ An employee submits a request for an active leave type and follows its status an
 
 Days are counted as **calendar days**, including both start and end dates. Requests spanning two years charge each year separately. For types marked **Décompter du solde individuel**, RH enters an individual annual allocation with a reason. Approval debits that balance; submission does not reserve days. An approval with insufficient balance requires an explicit RH exception reason, recorded in the audit history. Overlapping approved leave is blocked. The catalog's default days are informational and do not allocate entitlement automatically; RH must confirm the ministry's rules for each leave type before using real personnel data.
 
-Catalog changes, account applications, sessions, document and leave requests, career decisions, workflow actions, audit events, and PDF bytes are stored in MySQL. The RH **Employés** page reads paginated employee records and career events from MySQL. Career forms and choices are stored in versioned database records. Payroll reads saved periods, amounts and payslip metadata; salary calculation and payroll entry are not implemented. Employee profiles and authorized activity history read MySQL. Private paper-ready notifications are implemented; email, SMS and browser push are not.
+Catalog changes, sessions, document and leave requests, career decisions, workflow actions, audit events, and PDF bytes are stored in MySQL. The RH **Employés** page reads paginated employee records and career events from MySQL. Career forms and choices are stored in versioned database records. Payroll reads saved periods, amounts and payslip metadata; salary calculation and payroll entry are not implemented. Employee profiles and authorized activity history read MySQL. Private paper-ready notifications are implemented; email, SMS and browser push are not.
 
 ## Career decisions
 
@@ -78,7 +80,7 @@ For frontend checks without MySQL, run `npm.cmd run test:ui`. This runs the exis
 
 Optional Chrome check: `node tests/ui/civil-status.browser.mjs`. It starts its own temporary presentation server and isolated headless browser, tests form review/edit, required fields, language switching, RTL/mobile layout and draft cleanup, and verifies that no API receives draft data. Set `CHROME_PATH` if Chrome is installed outside the default Windows location. It uses synthetic values and never connects to MySQL.
 
-Sidebar scrolling check: `node tests/ui/sidebar-scroll.browser.mjs`. It verifies that the header scrolls away and desktop navigation stays pinned through page end for all roles and languages, with reachable short-screen navigation and the normal mobile menu. It uses its own presentation server and requires Chrome, without accessing personnel data or MySQL.
+Sidebar scrolling check: `npm.cmd run test:scroll`. It verifies that the ministry identity remains fixed while the language/account controls scroll away and desktop navigation stays pinned through page end for all roles and languages, with reachable short-screen navigation and the normal mobile menu. It uses its own presentation server and requires Chrome, without accessing personnel data or MySQL.
 
 The HTTP integration suite creates temporary databases named `spe_drh_test_<random>`, runs all migrations, and removes those databases afterward. Set `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, and `TEST_DB_PASSWORD` to a **separate local test MySQL user** with database creation rights. Never set these to a production server.
 
@@ -90,7 +92,7 @@ $env:TEST_DB_PASSWORD='your_local_test_password'
 npm.cmd test
 ```
 
-Tests cover migration and server routes, account identity matching, session durability, document and leave transitions, balance exceptions, PDF download, cross-employee denial, personnel import conflicts and rollback, RH-only dossier reads, and browser smoke flows. See [docs/architecture.md](docs/architecture.md) for module responsibilities. The original schema sketch is retained at `database/reference/BDD.sql`; versioned migrations are under `database/migrations/`.
+Tests cover migration and server routes, retired registration endpoints, unique employee-account linkage, session durability, document and leave transitions, balance exceptions, PDF download, cross-employee denial, personnel import conflicts and rollback, RH-only dossier reads, and browser smoke flows. See [docs/architecture.md](docs/architecture.md) for module responsibilities. The original schema sketch is retained at `database/reference/BDD.sql`; versioned migrations are under `database/migrations/`.
 
 ## Career exports and printing
 
@@ -105,3 +107,9 @@ Run `npm.cmd ci` and `npm.cmd run db:migrate` before restarting the normal serve
 ## Before any real deployment
 
 Replace demo credentials with individual accounts and MFA, approve the official document template and physical signing and DRH stamping process, configure TLS and network access, establish backups and retention rules, and review the prototype against the ministry's security and privacy requirements. Never enter real personnel data into the demo database.
+
+## Presentation cleanup and workflow reliability
+
+Run `npm.cmd run db:migrate` before starting this version. Migration 018 adds actor-scoped submission operation keys; matching retries return the original request. Migration 019 retires the account-review permission. Fixed-duration source templates are checked before leave submission and RH approval. PDF conversion runs outside business transactions; finalization checks record versions and the live RH session before committing the file, workflow, notification and audit.
+
+Admin **Historique** provides action, result, local-date and actor/reference search filters, user identifiers and timestamps including seconds. Critical actions and leaving unsaved forms use confirmation dialogs. Unimplemented HR document previews, registration screens and internal implementation remarks were removed. See [the change and cleanup record](docs/presentation-cleanup.md).

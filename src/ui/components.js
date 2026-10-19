@@ -87,3 +87,15 @@ export function statusGuidance(s, status, kind = "document") {
   }[status];
   return key ? `<p class="status-guidance">${t(s.lang, key)}</p>` : "";
 }
+
+export function requestPagination(s, kind) {
+  const meta = kind === "user" ? s.accessUserPage : kind === "document" ? s.documentRequestPage : s.leaveRequestPage;
+  if (!meta || meta.pageCount <= 1) return "";
+  const busy = kind === "user" ? s.accessLoading : kind === "document" ? s.documentRequestsLoading : s.leaveRequestsLoading;
+  const label = kind === "user" ? "users" : kind === "document" ? "documentRequests" : "leaveRequests";
+  const extra = page => `data-kind="${kind}" data-page="${page}"`;
+  return `<div class="pagination" aria-label="${h(t(s.lang, label))}">
+    ${button(t(s.lang, "previous"), "request-page", "secondary", `${extra(meta.page - 1)} ${busy || meta.page <= 1 ? "disabled" : ""}`)}
+    <span>${h(t(s.lang, label))} · <bdi dir="ltr">${meta.page} / ${meta.pageCount}</bdi></span>
+    ${button(t(s.lang, "next"), "request-page", "primary", `${extra(meta.page + 1)} ${busy || meta.page >= meta.pageCount ? "disabled" : ""}`)}</div>`;
+}

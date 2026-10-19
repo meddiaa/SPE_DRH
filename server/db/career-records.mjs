@@ -173,10 +173,7 @@ export async function getCareerRecords(pool, { employeeId, userId, ip }, protect
 }
 
 async function nextCounter(db) {
-  const [rows] = await db.execute(`SELECT GREATEST(last_counter,
-    COALESCE((SELECT MAX(CAST(LEFT(internal_code, 6) AS UNSIGNED)) FROM employees WHERE internal_code REGEXP '^[0-9]{12}$'), 0),
-    COALESCE((SELECT MAX(CAST(LEFT(employee_number, 6) AS UNSIGNED)) FROM employees WHERE employee_number REGEXP '^[0-9]{12}$'), 0),
-    COALESCE((SELECT MAX(code_counter) FROM employee_career_records), 0)) AS last_counter
+  const [rows] = await db.execute(`SELECT last_counter
     FROM employee_internal_code_sequence WHERE sequence_id = 1 FOR UPDATE`);
   if (!rows.length) throw new Error("Sequence unavailable");
   const next = Number(rows[0].last_counter) + 1;

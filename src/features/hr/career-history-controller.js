@@ -3,11 +3,13 @@ import { algeriaToday } from "../../shared/career-dates.js";
 import { calculateHistoryFields, historyFields, validateCareerHistory } from "../../shared/career-history.js";
 import { listCareerRecords } from "./career-record-api.js";
 import { careerHistoryPages, getCareerHistory, saveCareerHistory } from "./career-history-api.js";
+import { normalizeSeniorFunctionCategory } from "./career-workbook-logic.js";
 
 export function emptyCareerHistory() {
   return { employees: [], employee: null, entries: [], search: "", page: 1, pageSize: 25, total: 0,
     loading: false, busy: false, error: "", saved: false, civilVersion: 0, references: null,
-    modal: "", entryId: null, entryVersion: 0, referenceVersion: null, draft: {}, baseline: {}, errors: {}, reason: "", confirm: false, actionConfirmation: "" };
+    modal: "", entryId: null, entryVersion: 0, referenceVersion: null, draft: {}, baseline: {}, errors: {}, reason: "", confirm: false, actionConfirmation: "",
+    directoryContext: null, selectingEmployeeId: null };
 }
 
 export function createCareerHistoryController({ state, draw, api = { listCareerRecords, getCareerHistory, saveCareerHistory } }) {
@@ -45,17 +47,27 @@ export function createCareerHistoryController({ state, draw, api = { listCareerR
     if (!allowed() || current().busy || !/^\d+$/u.test(String(id))) return;
     const request = requestContext();
     const h = current();
+    if (!h.employee && !h.directoryContext) h.directoryContext = {
+      search: h.search, page: h.page, pageSize: h.pageSize, total: h.total
+    };
+    h.selectingEmployeeId = String(id);
+    if (h.employee && String(h.employee.id) !== String(id)) {
+      h.employee = null; h.entries = []; h.references = null; h.civilVersion = 0;
+    }
     h.loading = true; h.error = ""; h.modal = ""; h.confirm = false; h.saved = false;
+    h.draft = {}; h.baseline = {}; h.errors = {}; h.reason = ""; h.actionConfirmation = "";
     draw();
     try {
       const result = await api.getCareerHistory(id, careerHistoryPages[state.page], page);
       if (!active(request)) return;
-      if (!result.ok || !result.body?.employee || !Array.isArray(result.body.entries)) throw new Error("unavailable");
+      if (!result.ok || String(result.body?.employee?.id) !== String(id) ||
+          !Number.isSafeInteger(result.body?.civilVersion) || result.body.civilVersion < 1 ||
+          !Array.isArray(result.body.entries)) throw new Error("unavailable");
       Object.assign(h, { employee: result.body.employee, entries: result.body.entries, civilVersion: result.body.civilVersion,
         references: result.body.references, page: Number(result.body.page) || page,
         pageSize: Number(result.body.pageSize) || 50, total: Number(result.body.total) || 0 });
     } catch { if (active(request)) h.error = "careerHistoryUnavailable"; }
-    finally { if (active(request)) { h.loading = false; draw(true); } }
+    finally { if (active(request)) { h.loading = false; h.selectingEmployeeId = null; draw(true); } }
   }
 
   function open(entryId = null, edit = false) {
@@ -71,6 +83,9 @@ export function createCareerHistoryController({ state, draw, api = { listCareerR
   function refreshComputed() {
     if (!allowed() || current().modal !== "edit") return;
     const h = current();
+    if (careerHistoryPages[state.page] === "senior-function" && h.draft.category) {
+      h.draft.category = normalizeSeniorFunctionCategory(h.draft.category);
+    }
     const computed = calculateHistoryFields(careerHistoryPages[state.page], h.draft, context());
     for (const field of historyFields(careerHistoryPages[state.page])) if (field.calculated) h.draft[field.name] = "";
     Object.assign(h.draft, computed.values);
@@ -138,7 +153,23 @@ export function createCareerHistoryController({ state, draw, api = { listCareerR
     else { h.modal = ""; h.confirm = false; h.error = ""; }
     draw();
   }
-  function back() { if (!allowed() || current().busy) return; reset(); draw(); void loadEmployees(); }
+  function backToList() {
+    if (!allowed() || current().busy || current().modal) return;
+    const prior = current();
+    const directory = prior.directoryContext || { search: prior.search, page: 1, pageSize: 25, total: 0 };
+    reset();
+    Object.assign(current(), directory, { employees: prior.employees });
+    draw(true);
+    void loadEmployees(directory.page);
+  }
+
+  async function openLinked(page, id) {
+    if (!allowed() || !Object.hasOwn(careerHistoryPages, page) || current().busy || current().modal ||
+        String(current().employee?.id) !== String(id)) return;
+    state.page = page;
+    current().entries = [];
+    await loadEmployee(id, 1);
+  }
   function handleAction(action, target, form) {
     if (!action.startsWith("career-history-")) return false;
     if (!allowed()) return true;
@@ -148,7 +179,7 @@ export function createCareerHistoryController({ state, draw, api = { listCareerR
     else if (action === "career-history-page") {
       if (h.employee) void loadEmployee(h.employee.id, Number(target.dataset.page));
       else void loadEmployees(Number(target.dataset.page));
-    } else if (action === "career-history-back") back();
+    } else if (action === "career-history-back") backToList();
     else if (action === "career-history-new") open();
     else if (action === "career-history-view") open(target.dataset.id);
     else if (action === "career-history-edit" && h.modal === "view") { h.actionConfirmation = "edit"; draw(); }
@@ -164,5 +195,5 @@ export function createCareerHistoryController({ state, draw, api = { listCareerR
     return true;
   }
   if (!state.careerHistory) state.careerHistory = emptyCareerHistory();
-  return { reset, loadEmployees, loadEmployee, open, capture, review, save, close, handleAction, context };
+  return { reset, loadEmployees, loadEmployee, openLinked, backToList, open, capture, review, save, close, handleAction, context };
 }

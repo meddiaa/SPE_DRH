@@ -1,3 +1,4 @@
+import { denyRequest, sendServiceFailure } from "../lib/security-events.mjs";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { getCareerHistory, getCareerHistoryRevisions, saveCareerHistory } from "../db/career-history.mjs";
@@ -20,13 +21,13 @@ export function createCareerHistoryFeature(auth, pool, protection) {
     const method = listing || revisions ? "GET" : "POST";
     if (request.method !== method) { sendJson(response, 405, { error: "Method not allowed" }, { Allow: method }); return true; }
     const current = await auth.getSession(request);
-    if (!current) { sendJson(response, 401, { error: "Authentication required" }); return true; }
+    if (!current) { await denyRequest(pool, request, response, 401, { error: "Authentication required" }, current); return true; }
     if (current.session.user.role !== "hr" || !auth.hasPermission(current, method === "GET" ? "employees.view" : "employees.manage") ||
         (revisions && !auth.hasPermission(current, "history.view"))) {
-      sendJson(response, 403, { error: "Forbidden" }); return true;
+      await denyRequest(pool, request, response, 403, { error: "Forbidden" }, current); return true;
     }
     if (method === "POST" && (!hasSameOrigin(request) || !safeTokenMatch(current.session.csrfToken, request.headers["x-csrf-token"]))) {
-      sendJson(response, 403, { error: "Request verification failed" }); return true;
+      await denyRequest(pool, request, response, 403, { error: "Request verification failed" }, current); return true;
     }
     if (!protection) { sendJson(response, 503, { error: "Career record protection unavailable" }); return true; }
     try {
@@ -59,8 +60,8 @@ export function createCareerHistoryFeature(auth, pool, protection) {
       }
       sendResult(response, await saveCareerHistory(pool, { ...common, entryId, ...body }, protection));
       return true;
-    } catch {
-      sendJson(response, 500, { error: "Internal server error" }); return true;
+    } catch (error) {
+      sendServiceFailure(response, error); return true;
     }
   }
   return { handle };

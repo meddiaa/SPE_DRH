@@ -105,13 +105,27 @@ test("career histories persist exact workbook fields with ownership, concurrency
     const position = await call(hr, "POST", `${path}/senior-position`, payload(positions));
     assert.equal(position.status, 201, JSON.stringify(position.body));
     assert.equal(Number(position.body.entry.data.indexAllowance), level.allowance);
-    const functions = { title: fn.function, category: "999", interimDecisionNo: "INT-01", interimDecisionDate: "2013-01-01",
+    const functions = { title: "Fonction libre de test", category: fn.category, interimDecisionNo: "INT-01", interimDecisionDate: "2013-01-01",
       financialVisaNo: "FV-01", financialVisaDate: "2012-12-01", appointmentDecreeRef: "مرسوم رئاسي", appointmentDecreeDate: "2014-01-01",
       endDecisionNo: "END-01", endDecisionDate: "2017-01-01", endFinancialVisaNo: "EFV-01", endFinancialVisaDate: "2016-12-01",
       endDecreeRef: "END-DECREE", endDecreeDate: "2017-02-01", endReason: "بطلب منه" };
     const higherFunction = await call(hr, "POST", `${path}/senior-function`, payload(functions));
     assert.equal(higherFunction.status, 201, JSON.stringify(higherFunction.body));
     assert.equal(Object.keys(higherFunction.body.entry.data).length, 15);
+    for (const employeeId of [id, otherId]) {
+      const dossier = await call(hr, "GET", `/api/hr/employees/${employeeId}/career-records`);
+      assert.equal(dossier.status, 200);
+      assert.equal(dossier.body.employee.id, employeeId);
+      assert.equal(dossier.body.links.employeeId, employeeId);
+      assert.deepEqual(Object.keys(dossier.body.records).sort(), ["civil", "current", "initial"]);
+      for (const kind of ["rank", "senior-position", "senior-function"]) {
+        const history = await call(hr, "GET", `/api/hr/employees/${employeeId}/career-history?kind=${kind}`);
+        assert.equal(history.status, 200);
+        assert.equal(history.body.employee.id, employeeId);
+        assert.equal(history.body.civilVersion, dossier.body.records.civil.version);
+        assert.equal(history.body.entries.length > 0, employeeId === id, `${kind} must stay attached to its civil employee`);
+      }
+    }
     const [[row]] = await pool.execute("SELECT encrypted_payload FROM employee_career_history_entries WHERE id = ?", [entryId]);
     assert.ok(!row.encrypted_payload.includes("CORRECTED"));
     assert.throws(() => protection.decrypt(row.encrypted_payload,

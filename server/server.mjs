@@ -3,8 +3,7 @@ import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAuthFeature } from "./features/auth.mjs";
-import { createAccessStore, createAccessHandler } from "./features/access.mjs";
-import { createRegistrationFeature } from "./features/registration.mjs";
+import { createAccessHandler } from "./features/access.mjs";
 import { createCatalogFeature } from "./features/catalog.mjs";
 import { createLeaveFeature } from "./features/leaves.mjs";
 import { createDocumentFeature } from "./features/documents.mjs";
@@ -27,6 +26,9 @@ import { assertMigrated } from "./db/migrate.mjs";
 import { seedDevelopment } from "./db/seed.mjs";
 import { isLoopbackAddress, requestHasValidHost, sendJson, sendText, setSecurityHeaders } from "./lib/http.mjs";
 import { createStaticHandler } from "./static.mjs";
+import { serviceError } from "./lib/security-events.mjs";
+import { requestId, withRequestContext } from "./lib/request-context.mjs";
+import { createHealthFeature } from "./features/health.mjs";
 
 const PROJECT_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -56,9 +58,7 @@ export async function createPortalServer({
     if (!database) await db.end();
     throw error;
   }
-  const access = createAccessStore();
   const auth = await createAuthFeature({ logger, db });
-  const registration = createRegistrationFeature(auth, access, db);
   const catalog = createCatalogFeature(auth, db);
   const leaves = createLeaveFeature(auth, db);
   const personnel = createPersonnelFeature(auth, db);
@@ -68,7 +68,10 @@ export async function createPortalServer({
   let protection = personnelProtection;
   if (protection === undefined) {
     try { protection = createPersonnelProtection(); }
-    catch { protection = null; }
+    catch {
+      protection = null;
+      logger(JSON.stringify({ event: "personnel_protection_unavailable" }));
+    }
   }
   const documents = createDocumentFeature(auth, db, protection, paperConverter);
   const leaveRequests = createLeaveRequestFeature(auth, db, protection, paperConverter);
@@ -82,11 +85,17 @@ export async function createPortalServer({
   const payroll = createPayrollFeature(auth, db);
   const profile = createEmployeeProfileFeature(auth, db);
   const activity = createActivityFeature(auth, db);
-  const handleAccess = createAccessHandler(auth);
+  const handleAccess = createAccessHandler(auth, db);
   const serveStatic = createStaticHandler(root, auth.getSession);
+  let activeApiRequests = 0;
+  const health = createHealthFeature(db, protection, { auth, metrics: () => ({
+    database: db.metrics?.() ?? null,
+    api: { active: activeApiRequests, limit: 128 }, authentication: auth.passwordHash.metrics()
+  }) });
 
   const route = async (request, response) => {
     setSecurityHeaders(response, request);
+    response.setHeader("X-Request-Id", requestId());
     if (!requestHasValidHost(request, server, host)) {
       sendText(response, 421, "Misdirected request");
       return;
@@ -100,48 +109,63 @@ export async function createPortalServer({
       return;
     }
 
-    if (await auth.handle(request, response, url.pathname)) return;
-    if (await registration.handle(request, response, url.pathname)) return;
-    if (await catalog.handle(request, response, url.pathname)) return;
-    if (await leaves.handle(request, response, url.pathname)) return;
-    if (await notifications.handle(request, response, url.pathname)) return;
-    if (await manualSignature.handle(request, response, url.pathname)) return;
-    if (await documents.handle(request, response, url.pathname)) return;
-    if (await leaveRequests.handle(request, response, url.pathname)) return;
-    if (await careerExports.handle(request, response, url.pathname)) return;
-    if (await careerRecords.handle(request, response, url.pathname)) return;
-    if (await careerHistory.handle(request, response, url.pathname)) return;
-    if (await careerReferences.handle(request, response, url.pathname)) return;
-    if (await formReferences.handle(request, response, url.pathname)) return;
-    if (await payroll.handle(request, response, url.pathname)) return;
-    if (await profile.handle(request, response, url.pathname)) return;
-    if (await activity.handle(request, response, url.pathname)) return;
-    if (await personnel.handle(request, response, url.pathname)) return;
-    if (await careers.handle(request, response, url.pathname)) return;
-    if (await handleAccess(request, response, url.pathname)) return;
-    if (url.pathname.startsWith("/api/")) {
-      sendJson(response, 404, { error: "Not found" });
+    const apiRequest = url.pathname.startsWith("/api/");
+    if (apiRequest && activeApiRequests >= 128) {
+      sendJson(response, 503, { error: "Service busy; retry shortly" }, { "Retry-After": "1" });
       return;
     }
-    await serveStatic(request, response, url.pathname);
+    if (apiRequest) activeApiRequests += 1;
+    try {
+      if (await health.handle(request, response, url.pathname)) return;
+      if (await auth.handle(request, response, url.pathname)) return;
+      if (await catalog.handle(request, response, url.pathname)) return;
+      if (await leaves.handle(request, response, url.pathname)) return;
+      if (await notifications.handle(request, response, url.pathname)) return;
+      if (await manualSignature.handle(request, response, url.pathname)) return;
+      if (await documents.handle(request, response, url.pathname)) return;
+      if (await leaveRequests.handle(request, response, url.pathname)) return;
+      if (await careerExports.handle(request, response, url.pathname)) return;
+      if (await careerRecords.handle(request, response, url.pathname)) return;
+      if (await careerHistory.handle(request, response, url.pathname)) return;
+      if (await careerReferences.handle(request, response, url.pathname)) return;
+      if (await formReferences.handle(request, response, url.pathname)) return;
+      if (await payroll.handle(request, response, url.pathname)) return;
+      if (await profile.handle(request, response, url.pathname)) return;
+      if (await activity.handle(request, response, url.pathname)) return;
+      if (await personnel.handle(request, response, url.pathname)) return;
+      if (await careers.handle(request, response, url.pathname)) return;
+      if (await handleAccess(request, response, url.pathname)) return;
+      if (url.pathname.startsWith("/api/")) {
+        sendJson(response, 404, { error: "Not found" });
+        return;
+      }
+      await serveStatic(request, response, url.pathname);
+    } finally {
+      if (apiRequest) activeApiRequests -= 1;
+    }
   };
 
   const server = createServer({ requestTimeout: 30000, headersTimeout: 10000,
     keepAliveTimeout: 5000, maxHeaderSize: 16384 }, (request, response) => {
-    route(request, response).catch(error => {
+    withRequestContext(() => route(request, response).catch(error => {
+      logger(JSON.stringify({ timestamp: new Date().toISOString(), event: "request_failed",
+        requestId: requestId(),
+        remoteAddress: request.socket.remoteAddress || "unknown",
+        code: serviceError(error) ? "SERVICE_BUSY" : "INTERNAL_ERROR" }));
       if (response.headersSent) {
         response.destroy(error);
         return;
       }
       setSecurityHeaders(response, request);
-      sendJson(response, 500, { error: "Internal server error" });
-    });
+      sendJson(response, serviceError(error) ? 503 : 500,
+        { error: serviceError(error) ? "Service temporarily unavailable" : "Internal server error" },
+        serviceError(error) ? { "Retry-After": "1" } : {});
+    }));
   });
   server.setTimeout(30000, socket => socket.destroy());
   server.maxRequestsPerSocket = 100;
   server.once("close", () => {
     auth.dispose();
-    registration.dispose();
     if (!database) void db.end();
   });
   return server;
@@ -153,5 +177,21 @@ if (invokedDirectly) {
   const port = Number(process.env.PORT || 3000);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("PORT must be an integer between 0 and 65535");
   const server = await createPortalServer({ environment: process.env.NODE_ENV || "development", host });
+  server.once("error", error => {
+    console.error(error.code === "EADDRINUSE" ? `Port ${port} is already in use. Stop the existing portal before restarting.` : "Portal server failed to start");
+    server.close();
+    process.exitCode = 1;
+  });
+  let stopping = false;
+  const shutdown = () => {
+    if (stopping) return;
+    stopping = true;
+    server.close();
+    const deadline = setTimeout(() => server.closeAllConnections(), 10000);
+    deadline.unref();
+    server.once("close", () => clearTimeout(deadline));
+  };
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
   server.listen(port, host, () => console.log(`Portal server listening at http://${host}:${server.address().port}`));
 }

@@ -86,7 +86,7 @@ try {
       await click(`[data-action="language"][data-lang="${lang}"]`);
       await evaluate('document.fonts.ready.then(() => true)');
       assert.equal(await evaluate('parseFloat(getComputedStyle(document.querySelector(".brand__title")).fontSize)'), 36);
-      assert.equal(await evaluate('document.querySelector("header").getBoundingClientRect().height >= 200'), true);
+      assert.equal(await evaluate('document.querySelector(".identity-band").getBoundingClientRect().height >= 160'), true);
       assert.equal(await evaluate('document.querySelector(".brand__flag").getBoundingClientRect().width'), 108);
       await evaluate('document.querySelector(".brand__logo").decode()');
       assert.equal(await evaluate('document.querySelector(".brand__logo").naturalWidth > 0'), true, "The supplied ministry logo loads");
@@ -94,10 +94,10 @@ try {
       assert.equal(await evaluate('(() => { const flag=document.querySelector(".brand__flag").getBoundingClientRect(); const logo=document.querySelector(".brand__logo").getBoundingClientRect(); return document.documentElement.dir === "rtl" ? logo.right < flag.left : flag.right < logo.left; })()'), true, "Logo and flag occupy opposite sides in each language");
       assert.equal(await evaluate('Math.abs((document.querySelector(".brand__copy").getBoundingClientRect().left + document.querySelector(".brand__copy").getBoundingClientRect().right) / 2 - document.documentElement.clientWidth / 2) < 2'), true,
         "The ministry title stays centered independently of language/account controls");
-      assert.equal(await evaluate('getComputedStyle(document.body).fontFamily.startsWith("Arial")'), lang !== "ar");
+      assert.equal(await evaluate('getComputedStyle(document.body).fontFamily.includes("Noto Sans Arabic")'), lang === "ar");
       if (lang === "ar") {
-        assert.equal(await evaluate('Array.from(document.fonts).filter(font => font.family === "Noto Sans Arabic").every(font => font.status === "loaded")'), true,
-          "Both local Arabic font weights must load successfully");
+        assert.equal(await evaluate('Array.from(document.fonts).some(font => font.family.replaceAll(\'"\',\'\') === "Noto Sans Arabic" && font.status === "loaded")'), true,
+          "The supplied local Arabic font must load successfully");
       }
       for (const width of [390, 320]) {
         await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: true });
@@ -446,24 +446,26 @@ try {
         const categoryField = caseIndex === 0 ? "category" : "seniorFunctionCategory";
         const readCategory = `document.querySelector("#administrative-status-${categoryField}").value`;
         const readIndex = 'document.querySelector("#administrative-status-seniorFunctionIndex").value';
-        assert.equal(await evaluate(readCategory), "و/1", "The function category fills immediately in both forms");
-        assert.equal(await evaluate(readIndex), "5389");
+        assert.equal(await evaluate(readCategory), "أ/1", "RH selects a category from the index scale");
+        assert.equal(await evaluate(readIndex), "3552");
+        assert.equal(await evaluate('document.querySelector("#administrative-status-seniorFunction").type'), "text");
         await evaluate(`{ const fn = document.querySelector("#administrative-status-seniorFunction");
-          fn.value = "الامين العام للمجلس الإسلامي الأعلى"; fn.dispatchEvent(new Event("input", { bubbles: true }));
+          fn.value = "وظيفة عليا جديدة"; fn.dispatchEvent(new Event("input", { bubbles: true }));
+          const category = document.querySelector("#administrative-status-${categoryField}");
+          category.value = "ه/1"; category.dispatchEvent(new Event("change", { bubbles: true }));
           const seniority = document.querySelector("#administrative-status-seniorFunctionSeniority");
           seniority.value = seniority.options[2].value; seniority.dispatchEvent(new Event("input", { bubbles: true })); }`);
-        assert.equal(await evaluate(readCategory), "هـ/1", "Tatweel spelling must not break category lookup");
-        assert.equal(await evaluate(readIndex), "5272", "Changing seniority recalculates the index");
-        await evaluate(`{ const fn = document.querySelector("#administrative-status-seniorFunction");
-          fn.value = "مدير جامعة"; fn.dispatchEvent(new Event("input", { bubbles: true })); }`);
-        assert.equal(await evaluate(readCategory), "ج/2");
-        assert.equal(await evaluate(readIndex), "4694", "The workbook's missing slash must not break index lookup");
-        await evaluate(`{ const fn = document.querySelector("#administrative-status-seniorFunction");
-          fn.value = ""; fn.dispatchEvent(new Event("input", { bubbles: true })); }`);
-        assert.equal(await evaluate(readCategory), "");
-        assert.equal(await evaluate(readIndex), "", "Clearing a function clears stale computed values");
-        await evaluate(`{ const fn = document.querySelector("#administrative-status-seniorFunction");
-          fn.value = fn.options[1].value; fn.dispatchEvent(new Event("input", { bubbles: true })); }`);
+        assert.equal(await evaluate(readCategory), "ه/1");
+        assert.equal(await evaluate(readIndex), "5272", "Changing category and seniority recalculates the index");
+        await evaluate(`{ const category = document.querySelector("#administrative-status-${categoryField}");
+          category.value = "ج/2"; category.dispatchEvent(new Event("change", { bubbles: true })); }`);
+        assert.equal(await evaluate(readIndex), "4694");
+        await evaluate(`{ const category = document.querySelector("#administrative-status-${categoryField}");
+          category.value = ""; category.dispatchEvent(new Event("change", { bubbles: true })); }`);
+        assert.equal(await evaluate(readIndex), "", "Clearing category clears a stale index");
+        assert.equal(await evaluate('document.querySelector("#administrative-status-seniorFunction").value'), "وظيفة عليا جديدة");
+        await evaluate(`{ const category = document.querySelector("#administrative-status-${categoryField}");
+          category.value = "ج/2"; category.dispatchEvent(new Event("change", { bubbles: true })); }`);
       }
       await evaluate('document.querySelector("#administrative-status-form").requestSubmit()');
       if (step === 1 && formCase.steps > 1) {

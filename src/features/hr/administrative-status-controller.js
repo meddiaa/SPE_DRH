@@ -3,6 +3,7 @@ import { administrativeStatusForms } from "./administrative-status-fields.js";
 import { deriveCareerForm } from "./career-calculations.js";
 import { resolveCareerReferenceField } from "./career-reference-fields.js";
 import { resolveFormReferenceField } from "./form-reference-fields.js";
+import { normalizeSeniorFunctionCategory } from "./career-workbook-logic.js";
 
 function resolveAdministrativeField(state, field) {
   const references = state.careerWorkbookContext?.references;
@@ -17,6 +18,8 @@ export function createAdministrativeStatusController({ state, draw, now }) {
       steps: form.groups,
       derive: draft => deriveCareerForm(state, page, draft),
       resolveField: field => resolveAdministrativeField(state, field),
+      normalizeDraft: draft => Object.fromEntries(Object.entries(draft).map(([name, value]) =>
+        [name, ["category", "seniorFunctionCategory"].includes(name) ? normalizeSeniorFunctionCategory(value) : value])),
       minDate: () => state.careerWorkbookContext?.dateOfBirth,
       now,
       draftKey: "careerAdministrativeDraft", phaseKey: "careerAdministrativePhase",

@@ -2,7 +2,7 @@ import { defaultLanguage } from "../shared/i18n.js";
 
 export const state = {
   lang: defaultLanguage, role: null, user: null, csrfToken: null, page: "login",
-  signedIn: false, loading: true, authBusy: false, authError: "", authDetail: "", menuOpen: false,
+  signedIn: false, loading: true, authBusy: false, authError: "", menuOpen: false,
   requests: [], selectedId: null, step: 1, formKind: "", formType: "",
   documentRequestsLoading: false, documentRequestsError: "",
   documentDetailLoading: false, documentDetailError: "",
@@ -11,14 +11,8 @@ export const state = {
   notifications: [], notificationUnreadCount: 0, notificationsLoading: false,
   notificationsError: "", notificationsOpen: false, notificationBusyId: null,
   manualSignatureTarget: null, manualSignatureBusy: false, manualSignatureError: false,
-  createdId: null, formError: false, confirmAction: null, rejectReason: "",
+  createdId: null, formError: false, actionConfirmation: null, confirmAction: null, rejectReason: "",
   filter: "all", search: "", toast: "",
-  registrationDraft: {}, registrationError: "", registrationBusy: false,
-  registrationRequests: [], registrationLoading: false, selectedRegistrationId: null,
-  registrationConfirmAction: null, registrationVerificationError: false,
-  registrationRejectReason: "", registrationRejectReasonError: false,
-  selectedApprovalRoleId: "", registrationRoleError: false,
-  accountRequestSearch: "", accountRequestStatus: "all",
   userSearch: "", userRole: "all",
   accessUsers: [], accessLoading: false, accessError: "",
   documentCatalog: [], catalogLoading: false, catalogBusy: false, catalogError: "",
@@ -34,7 +28,7 @@ export const state = {
   employeeLeaveRequests: [], employeeLeaveStep: 1, employeeLeaveCreatedId: null,
   employeeLeaveSubmitBusy: false, employeeLeaveError: "", employeeLeaveFlowVersion: 0,
   leaveBalances: [], leaveRequestsLoading: false, leaveRequestsError: "",
-  leaveDetailLoading: false,
+  leaveDetailLoading: false, documentRequestPage: null, leaveRequestPage: null, accessUserPage: null,
   leaveRequestSearch: "", leaveRequestStatus: "all", selectedLeaveId: null,
   leaveDecision: null, leaveDecisionReason: "", leaveDecisionBusy: false,
   leaveAllocationYear: "", leaveAllocationDays: "", leaveAllocationReason: "",
@@ -54,7 +48,7 @@ export const state = {
   careerHistory: null,
   careerRecordMode: "list", careerRecordConfirm: false, careerRecordBusy: false, careerRecordReason: "",
   careerRecordError: "", careerRecordVersion: 0, careerRecordCivilVersion: 0, careerRecords: null,
-  careerRecordChoosingEmployee: false, careerRecordSavingEmployeeId: null, careerRecordSaved: false, careerRecordSavedVersion: null,
+  careerRecordChoosingEmployee: false, careerRecordSelectingEmployeeId: null, careerRecordSavingEmployeeId: null, careerRecordSaved: false, careerRecordSavedVersion: null,
   careerChooseSearch: "", careerChoosePage: 1, careerChoosePageSize: 25, careerChooseTotal: 0,
   civilStatusDraft: {}, civilStatusPhase: "edit", civilStatusError: "", civilStatusFieldErrors: {}, civilStatusStep: 1,
   careerAdministrativeDraft: {}, careerAdministrativePhase: "edit", careerAdministrativeError: "", careerAdministrativeFieldErrors: {}, careerAdministrativeStep: 1,
@@ -67,11 +61,11 @@ export const state = {
   payrollDetailLoading: false, payrollError: "",
   activity: [], activityPage: 1, activityPageCount: 0, activityTotal: 0,
   activityLoading: false, activityError: "",
-  authEpoch: 0, registrationLoadVersion: 0
+  authEpoch: 0
 };
 
 export const rolePages = {
   employee: new Set(["dashboard", "newRequest", "leaveRequest", "myLeaves", "leaveDetail", "myRequests", "myDocuments", "profile", "help", "detail"]),
-  hr: new Set(["dashboard", "requests", "employees", "documents", "leave", "leaveDetail", "careers", "careerCivilStatus", "careerInitialSituation", "careerCurrentSituation", "careerRankHistory", "careerSeniorPositionHistory", "careerSeniorFunctionHistory", "payroll", "history", "help", "detail"]),
-  admin: new Set(["dashboard", "accountRequests", "accountRequestDetail", "users", "documentCatalog", "leaveTypes", "careerReferences", "history", "help"])
+  hr: new Set(["dashboard", "requests", "employees", "leave", "leaveDetail", "careers", "careerCivilStatus", "careerInitialSituation", "careerCurrentSituation", "careerRankHistory", "careerSeniorPositionHistory", "careerSeniorFunctionHistory", "payroll", "history", "help", "detail"]),
+  admin: new Set(["dashboard", "users", "documentCatalog", "leaveTypes", "careerReferences", "history", "help"])
 };

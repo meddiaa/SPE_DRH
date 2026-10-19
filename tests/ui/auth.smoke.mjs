@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 const users = {
   employee: { id: "3", username: "employee@example.com", role: "employee", roleId: "employee", permissions: ["requests.create", "requests.view_own", "documents.view_own"], displayName: "Samira Benali", employeeNumber: "EMP-00128" },
   rh: { id: "2", username: "rh", role: "hr", roleId: "hr", permissions: ["requests.view", "requests.process", "documents.issue", "employees.view", "employees.manage", "payroll.view", "history.view"], displayName: "Agent RH" },
-  admin: { id: "1", username: "admin", role: "admin", roleId: "admin", permissions: ["accounts.review", "users.view", "audit.view", "catalog.manage", "leave_types.manage"], displayName: "Administrateur" }
+  admin: { id: "1", username: "admin", role: "admin", roleId: "admin", permissions: ["users.view", "audit.view", "catalog.manage", "leave_types.manage"], displayName: "Administrateur" }
 };
 const catalogTypes = [
   { id: "workCertificate", kind: "attestation", names: { fr: "Attestation de travail", en: "Employment certificate", ar: "شهادة عمل" } },
@@ -44,7 +44,11 @@ globalThis.fetch = async (path, options = {}) => {
     sessionUser = null;
     return response(204);
   }
-  if (path === "/api/admin/registration-requests") return response(200, { requests: [] });
+  if (path.startsWith("/api/activity?")) {
+    assert.equal(sessionUser?.role, "admin");
+    assert.equal(options.method, undefined, "audit filters must load with GET");
+    return response(200, { activity: [], page: 1, pageCount: 1, total: 0 });
+  }
   if (path === "/api/admin/users") return response(200, { users: [] });
   if (path === "/api/employee/profile") {
     assert.equal(sessionUser?.role, "employee");
@@ -119,29 +123,40 @@ const listeners = {};
 const app = {
   innerHTML: "",
   addEventListener(type, callback) { listeners[type] = callback; },
-  querySelector(selector) { return { focus() {}, ...(selector === "header" ? { offsetHeight: 120 } : {}) }; }
+  querySelector(selector) { return { focus() {},
+    ...(selector === "#catalog-form" ? { elements: Object.fromEntries(["kind", "nameFr", "nameEn", "nameAr"].map(key => [key, { value: state?.catalogDraft?.[key] ?? "" }])) } : {}),
+    ...(selector === "#leave-form" ? { elements: Object.fromEntries(["nameFr", "nameEn", "nameAr", "defaultDays"].map(key => [key, { value: state?.leaveDraft?.[key] ?? "" }]).concat([["requiresBalance", { checked: state?.leaveDraft?.requiresBalance ?? false }]])) } : {}),
+    ...(selector === ".identity-band" ? { getBoundingClientRect: () => ({ top: 0, height: 160 }) } : {}),
+    ...(selector === ".workspace-layout" ? { getBoundingClientRect: () => ({ top: 280 - window.scrollY }) } : {}) }; }
 };
 globalThis.document = {
   documentElement: { lang: "", dir: "" },
   title: "",
   getElementById(id) { return id === "app" ? app : { innerHTML: "" }; }
 };
+const windowListeners = {};
 globalThis.window = {
+  addEventListener(type, handler) { windowListeners[type] = handler; },
   scrollY: 0,
   scrollTo({ top }) { this.scrollY = top; },
   history: { replaceState(_state, _title, path) { pathname = path; } }
 };
 
 await import("../../src/main.js");
+const { state } = await import("../../src/app/state.js");
 assert.equal(document.documentElement.lang, "ar", "Arabic must be the initial language");
 assert.equal(document.documentElement.dir, "rtl");
 // Exercise an explicit language selection before the existing French workflows.
 listeners.click({ target: { closest() { return { dataset: { action: "language", lang: "fr" } }; } } });
 await new Promise(setImmediate);
 
-function click(action, dataset = {}) {
+function dispatchClick(action, dataset = {}) {
   const target = { dataset: { action, ...dataset }, closest() { return this; } };
   listeners.click({ target });
+}
+function click(action, dataset = {}) {
+  dispatchClick(action, dataset);
+  if (action !== "action-confirm" && state.actionConfirmation) dispatchClick("action-confirm");
 }
 function change(target) { listeners.change({ target }); }
 function contains(text) { assert.ok(app.innerHTML.includes(text), `Expected rendered page to contain: ${text}`); }
@@ -175,11 +190,11 @@ contains('src="assets/flagpng.png"');
 assert.ok(!app.innerHTML.includes("role-select"));
 window.scrollY = 700;
 click("navigate", { page: "profile" });
-assert.equal(window.scrollY, 120, "Page navigation keeps a hidden header out of view and shows the new content from its start");
+assert.equal(window.scrollY, 120, "Page navigation keeps the toolbar hidden beneath the fixed identity and starts the new content");
 assert.match(app.innerHTML, /class="page-return"[^>]*>\s*<button[^>]*data-action="page-return"[^>]*data-page="dashboard"/);
 window.scrollY = 60;
 click("page-return", { page: "dashboard" });
-assert.equal(window.scrollY, 60, "Navigation preserves a partially visible header");
+assert.equal(window.scrollY, 60, "Navigation preserves a partially visible account toolbar");
 window.scrollY = 0;
 click("navigate", { page: "dashboard" });
 assert.equal(window.scrollY, 0, "Navigation at the top does not hide the header");
@@ -249,6 +264,7 @@ contains("DEM-001044");
 assert.ok(app.innerHTML.includes('data-action="dashboard"'));
 assert.ok(app.innerHTML.includes('data-action="my-requests"'));
 click("my-requests");
+await new Promise(setImmediate);
 contains("DEM-001044");
 assert.ok(app.innerHTML.includes('data-action="new-request"'));
 click("new-request");
@@ -261,6 +277,14 @@ await new Promise(setImmediate);
 contains("DEM-001045");
 click("dashboard");
 contains("Demander un document");
+const logoutCountBeforeCancel = calls.filter(call => call.path === "/api/auth/logout").length;
+dispatchClick("sign-out");
+assert.equal(state.actionConfirmation?.kind, "logout");
+assert.equal(calls.filter(call => call.path === "/api/auth/logout").length, logoutCountBeforeCancel,
+  "opening logout confirmation must not send the logout request");
+dispatchClick("action-cancel");
+assert.equal(state.actionConfirmation, null);
+assert.equal(state.signedIn, true, "cancelling logout keeps the current session");
 await signOut();
 assert.equal(pathname, "/");
 contains("Se connecter");
@@ -286,8 +310,8 @@ await signOut();
 
 await signIn("admin");
 assert.equal(pathname, "/admin");
-contains("Demandes de comptes");
 contains("Utilisateurs");
+assert.doesNotMatch(app.innerHTML, /create-account|accountRequests|approve-account|reject-account/u);
 click("navigate", { page: "documentCatalog" });
 contains("Catalogue des documents");
 assert.match(app.innerHTML, /class="page-return"[^>]*>\s*<button[^>]*data-action="page-return"[^>]*data-page="dashboard"/);
@@ -404,6 +428,20 @@ contains("Congé annuel");
 contains("Ministère des Hydrocarbures");
 click("history");
 contains("Historique");
+await new Promise(setImmediate);
+const auditFilterCallsBeforeSubmit = calls.filter(call => call.path.startsWith("/api/activity?")).length;
+await listeners.submit({ preventDefault() {}, target: { id: "activity-search-form", elements: {
+  search: { value: "admin@example.test" }, action: { value: "LOGIN" }, from: { value: "2026-10-01" },
+  to: { value: "2026-10-19" }, status: { value: "FAILED" }
+} } });
+await new Promise(setImmediate);
+const filteredAuditCall = calls.filter(call => call.path.startsWith("/api/activity?")).at(-1);
+assert.equal(calls.filter(call => call.path.startsWith("/api/activity?")).length, auditFilterCallsBeforeSubmit + 1,
+  "submitting audit filters sends one filtered GET request");
+const auditUrl = new URL(filteredAuditCall.path, "http://local");
+assert.deepEqual(Object.fromEntries(auditUrl.searchParams), {
+  page: "1", q: "admin@example.test", action: "LOGIN", from: "2026-10-01", to: "2026-10-19", status: "FAILED"
+});
 click("language", { lang: "ar" });
 assert.equal(document.documentElement.dir, "rtl");
 contains("وزارة المحروقات");
@@ -422,4 +460,15 @@ click("navigate", { page: "leaveTypes" });
 assert.ok(!app.innerHTML.includes('data-page="leaveTypes"'));
 assert.ok(calls.some(call => call.path === "/api/auth/logout"));
 
-console.log("Frontend smoke test passed: login errors, server roles, employee/RH/admin routing, logout, FR/EN/AR.");
+const expiredEpoch = state.authEpoch;
+state.civilStatusDraft = { firstNameAr: "Private synthetic draft" };
+windowListeners["portal:session-expired"]();
+assert.equal(state.signedIn, false);
+assert.equal(state.role, null);
+assert.equal(state.page, "login");
+assert.equal(state.authEpoch, expiredEpoch + 1);
+assert.deepEqual(state.civilStatusDraft, {});
+assert.equal(state.authError, "sessionExpired");
+assert.equal(state.lang, "en", "session expiry preserves the language preference");
+assert.ok(!app.innerHTML.includes("Private synthetic draft"));
+console.log("Frontend smoke test passed: login errors, server roles, employee/RH/admin routing, logout, session-expiry cleanup, FR/EN/AR.");

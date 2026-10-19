@@ -1,33 +1,39 @@
-import { apiRequest } from "../../api/request.js";
+import { apiRequest, requestListPath, requestPageMetadata, updateRequestPageSummary } from "../../api/request.js";
 import { hasPermission } from "../../app/access.js";
 import { validatePaperValues } from "../../shared/ministry-papers.js";
 
 export function createLeaveJourneyController({ state, draw }) {
   let detailRefreshVersion = 0;
+  let listVersion = 0;
   const canRead = () => state.signedIn && ["employee", "hr"].includes(state.role) &&
     hasPermission(state, state.role === "employee" ? "requests.view_own" : "requests.view");
   const current = epoch => state.authEpoch === epoch && canRead();
 
-  async function loadRequests() {
-    if (!canRead() || state.leaveRequestsLoading) return;
+  async function loadRequests(page = 1) {
+    if (!canRead()) return;
     const epoch = state.authEpoch;
+    const version = ++listVersion, context = state.page;
+    const listContext = context === "leave" || context === "myLeaves";
+    const path = requestListPath("leave", { page, q: listContext ? state.leaveRequestSearch : "",
+      status: listContext ? state.leaveRequestStatus : "", issued: context === "myDocuments" });
     state.leaveRequestsLoading = true;
     state.leaveRequestsError = "";
     draw();
     try {
-      const result = await apiRequest("/api/leave-requests");
-      if (!current(epoch)) return;
+      const result = await apiRequest(path);
+      if (!current(epoch) || version !== listVersion || context !== state.page) return;
       if (!result.ok || !Array.isArray(result.body?.requests)) throw new Error("Leave requests unavailable");
       state.employeeLeaveRequests = result.body.requests;
+      state.leaveRequestPage = requestPageMetadata(result.body);
       if (state.role === "employee") {
         const balances = await apiRequest("/api/leave-balances");
         if (!current(epoch)) return;
         if (balances.ok && Array.isArray(balances.body?.balances)) state.leaveBalances = balances.body.balances;
       }
     } catch {
-      if (current(epoch)) state.leaveRequestsError = "leaveRequestUnavailable";
+      if (current(epoch) && version === listVersion) state.leaveRequestsError = "leaveRequestUnavailable";
     } finally {
-      if (current(epoch)) { state.leaveRequestsLoading = false; draw(); }
+      if (current(epoch) && version === listVersion) { state.leaveRequestsLoading = false; draw(); }
     }
   }
 
@@ -113,6 +119,7 @@ export function createLeaveJourneyController({ state, draw }) {
       }
       if (!result.ok || !result.body?.request) throw new Error("Leave decision unavailable");
       const index = state.employeeLeaveRequests.findIndex(item => item.id === id);
+      state.leaveRequestPage = updateRequestPageSummary(state.leaveRequestPage, state.employeeLeaveRequests[index], result.body.request, "leave");
       if (index !== -1) state.employeeLeaveRequests[index] = { ...result.body.request, paperDataLoaded: true };
       state.leaveDecision = null;
       state.leaveDecisionReason = "";
@@ -176,6 +183,7 @@ export function createLeaveJourneyController({ state, draw }) {
       if (!current(epoch)) return;
       if (!result.ok || !result.body?.request) throw new Error("Leave issuance unavailable");
       const index = state.employeeLeaveRequests.findIndex(item => item.id === request.id);
+      state.leaveRequestPage = updateRequestPageSummary(state.leaveRequestPage, state.employeeLeaveRequests[index], result.body.request, "leave");
       if (index !== -1) state.employeeLeaveRequests[index] = result.body.request;
       state.leaveDecision = null;
       state.paperIssueDraft = {};

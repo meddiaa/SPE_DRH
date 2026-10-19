@@ -94,13 +94,15 @@ test("three records share one employee, calculations are trusted, authorized civ
   assert.equal(code, "000001750001");
   assert.equal(created.body.employee.employeeNumber, code);
   const initial = await request(`/api/hr/employees/${id}/career-records/initial`, {
-    data: { data: { ...administrativeData("initial"), firstName: "Forged", familyName: "Identity", internalCode: "FORGED" },
+    data: { data: { ...administrativeData("initial"), firstName: "Forged", familyName: "Identity", internalCode: "FORGED",
+      seniorFunction: "وظيفة عليا جديدة", category: "هـ/1", seniorFunctionSeniority: "(2) سنتان", seniorFunctionIndex: 999999 },
       expectedVersion: 0, expectedCivilVersion: 1 } });
   assert.equal(initial.status, 201, JSON.stringify(initial.body));
   assert.equal(initial.body.record.data.firstName, created.body.record.data.firstNameLatin);
   assert.equal(initial.body.record.data.internalCode, code);
   const current = await request(`/api/hr/employees/${id}/career-records/current`, {
-    data: { data: { ...administrativeData("current"), gradeCategory: "999", gradeIndex: "999999" },
+    data: { data: { ...administrativeData("current"), gradeCategory: "999", gradeIndex: "999999",
+      seniorFunction: "Freely entered senior function", seniorFunctionCategory: "هـ/1", seniorFunctionSeniority: "(2) سنتان", seniorFunctionIndex: 999999 },
       expectedVersion: 0, expectedCivilVersion: 1 } });
   assert.equal(current.status, 201, JSON.stringify(current.body));
   assert.notEqual(String(current.body.record.data.gradeCategory), "999");
@@ -147,6 +149,11 @@ test("three records share one employee, calculations are trusted, authorized civ
   assert.equal(loaded.body.records.civil.data.nin, civilData(1).nin);
   assert.equal(loaded.body.records.initial.version, 1);
   assert.equal(loaded.body.records.current.version, 1);
+  assert.equal(loaded.body.records.initial.data.seniorFunction, "وظيفة عليا جديدة");
+  assert.equal(loaded.body.records.current.data.seniorFunction, "Freely entered senior function");
+  assert.equal(loaded.body.records.initial.data.category, "ه/1");
+  assert.equal(loaded.body.records.current.data.seniorFunctionCategory, "ه/1");
+  for (const section of ["initial", "current"]) assert.equal(loaded.body.records[section].data.seniorFunctionIndex, 5272);
   assert.equal(loaded.body.links.employeeId, id);
   const history = await request(`/api/hr/employees/${id}/career-records/history`);
   assert.equal(history.status, 200);

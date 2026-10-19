@@ -58,9 +58,13 @@ export function normalizeWorkbookOption(value) {
   return String(value).normalize("NFC").replace(/\u0640/gu, "").replace(/\s+/gu, " ").trim();
 }
 
-export function calculateExactSeniorFunctionCategory(value, references = workbookCareerReferences) {
-  const canonical = normalizeWorkbookOption(value);
-  return references.seniorFunctionCategoryTable.find(row => normalizeWorkbookOption(row.function) === canonical)?.category;
+export function normalizeSeniorFunctionCategory(value) {
+  return normalizeWorkbookOption(value).toLocaleLowerCase("ar").replace(/^ج2$/u, "ج/2");
+}
+
+export function seniorFunctionCategories(references = workbookCareerReferences) {
+  if (!Array.isArray(references?.seniorityIndexTable)) return [];
+  return [...new Set(references.seniorityIndexTable.map(row => normalizeSeniorFunctionCategory(row.category)))];
 }
 
 export function calculateGradeIndex(category, step, references = workbookCareerReferences) {
@@ -109,10 +113,9 @@ function lookupSeniorityIndex(categoryValue, seniorityValue, references) {
   if (!hasValue(categoryValue) || !hasValue(seniorityValue)) return { error: "MISSING_INPUT" };
   // AD/AE spells ه with tatweel; Tableau7 also spells ج/2 as ج2.
   // Keep source data intact and reconcile only these verified spelling differences.
-  const categoryKey = value => normalizeWorkbookOption(value).toLocaleLowerCase("ar").replace(/^ج2$/u, "ج/2");
   // Category keys follow publication normalization without modifying source values.
-  const category = categoryKey(categoryValue);
-  const row = references.seniorityIndexTable.find(item => categoryKey(item.category) === category);
+  const category = normalizeSeniorFunctionCategory(categoryValue);
+  const row = references.seniorityIndexTable.find(item => normalizeSeniorFunctionCategory(item.category) === category);
   const column = references.seniorityHeaders.indexOf(String(seniorityValue));
   if (!row || column < 0) return { error: "REFERENCE_NOT_FOUND" };
   return { value: row.values[column] };
@@ -166,17 +169,14 @@ export function calculateCareerFields(page, draft = {}, context = {}) {
   }
 
   const categoryField = kind === "current" ? "seniorFunctionCategory" : "category";
-  if (!hasValue(draft.seniorFunction)) errors[categoryField] = "MISSING_INPUT";
-  else {
-    // Correct the workbook's approximate LOOKUP on an unsorted function list.
-    // An exact match preserves the category assigned to this function in AD/AE.
-    const category = calculateExactSeniorFunctionCategory(draft.seniorFunction, references);
-    setLookupResult(values, errors, categoryField, category !== undefined
-      ? { value: category }
-      : { error: "REFERENCE_NOT_FOUND" });
+  // RH chooses the classification independently of the freely entered title.
+  // Never infer a category or accept a submitted index from the browser.
+  if (!hasValue(draft[categoryField])) errors[categoryField] = "MISSING_INPUT";
+  else if (!seniorFunctionCategories(references).includes(normalizeSeniorFunctionCategory(draft[categoryField]))) {
+    errors[categoryField] = "REFERENCE_NOT_FOUND";
   }
-  if (!hasValue(draft.seniorFunction) || !hasValue(draft.seniorFunctionSeniority)) errors.seniorFunctionIndex = "MISSING_INPUT";
-  else if (values[categoryField] === undefined) errors.seniorFunctionIndex = "REFERENCE_NOT_FOUND";
-  else setLookupResult(values, errors, "seniorFunctionIndex", lookupSeniorityIndex(values[categoryField], draft.seniorFunctionSeniority, references));
+  if (!hasValue(draft[categoryField]) || !hasValue(draft.seniorFunctionSeniority)) errors.seniorFunctionIndex = "MISSING_INPUT";
+  else if (errors[categoryField]) errors.seniorFunctionIndex = "REFERENCE_NOT_FOUND";
+  else setLookupResult(values, errors, "seniorFunctionIndex", lookupSeniorityIndex(draft[categoryField], draft.seniorFunctionSeniority, references));
   return { values, errors };
 }

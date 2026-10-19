@@ -1,7 +1,9 @@
+import { denyRequest } from "../lib/security-events.mjs";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { auditedRead } from "../db/read-audit.mjs";
-import { listLeaveRequests, getLeaveRequest, submitLeaveRequest, listLeaveBalances, setLeaveBalance, decideLeaveRequest } from "../db/leave-requests.mjs";
+import { pageLeaveRequests, getLeaveRequest, submitLeaveRequest, listLeaveBalances, setLeaveBalance, decideLeaveRequest } from "../db/leave-requests.mjs";
+import { requestListQuery } from "../lib/request-list-query.mjs";
 import { issueLeavePaper, downloadLeavePaper } from "../db/leave-papers.mjs";
 
 const typeIdPattern = /^[a-zA-Z0-9-]{1,100}$/u;
@@ -21,26 +23,28 @@ export function createLeaveRequestFeature(auth, db, protection, paperConverter) 
       sendJson(response, 405, { error: "Method not allowed" }, { Allow: expected }); return true;
     }
     const current = await auth.getSession(request);
-    if (!current) { sendJson(response, 401, { error: "Authentication required" }); return true; }
+    if (!current) { await denyRequest(db, request, response, 401, { error: "Authentication required" }, current); return true; }
     const viewer = { role: current.session.user.role, employeeId: current.session.employeeId };
     if (!["employee", "hr"].includes(viewer.role) || ((allocation || (action && action !== "download")) && viewer.role !== "hr")) {
-      sendJson(response, 403, { error: "Forbidden" }); return true;
+      await denyRequest(db, request, response, 403, { error: "Forbidden" }, current); return true;
     }
     const permission = allocation ? "employees.manage" : action === "download" ?
       (viewer.role === "employee" ? "documents.view_own" : "documents.issue") : action === "issue" ? "documents.issue" : action ? "requests.process" :
       list && request.method === "POST" ? "requests.create" :
       viewer.role === "employee" ? "requests.view_own" : "requests.view";
-    if (!auth.hasPermission(current, permission)) { sendJson(response, 403, { error: "Forbidden" }); return true; }
+    if (!auth.hasPermission(current, permission)) { await denyRequest(db, request, response, 403, { error: "Forbidden" }, current); return true; }
     if (request.method !== "GET" && (!hasSameOrigin(request) ||
         !safeTokenMatch(current.session.csrfToken, request.headers["x-csrf-token"]))) {
-      sendJson(response, 403, { error: "Request verification failed" }); return true;
+      await denyRequest(db, request, response, 403, { error: "Request verification failed" }, current); return true;
     }
     const userId = current.session.userId;
     const ip = request.socket.remoteAddress || null;
     if (list && request.method === "GET") {
-      const requests = await auditedRead(db, { userId, ip, entityType: "LEAVE_REQUEST_LIST" },
-        connection => listLeaveRequests(connection, viewer, protection));
-      sendJson(response, 200, { requests }); return true;
+      const query = requestListQuery(request.url, "leave");
+      if (!query) { sendJson(response, 400, { error: "Invalid list filters" }); return true; }
+      const result = await auditedRead(db, { userId, ip, entityType: "LEAVE_REQUEST_LIST" },
+        connection => pageLeaveRequests(connection, viewer, protection, query));
+      sendJson(response, 200, result); return true;
     }
     if (balance) {
       let employeeId = viewer.employeeId;
@@ -70,17 +74,19 @@ export function createLeaveRequestFeature(auth, db, protection, paperConverter) 
       sendJson(response, result.status, result.balance ? { balance: result.balance } : { error: result.error }); return true;
     }
     if (list) {
-      if (viewer.role !== "employee" || !viewer.employeeId) { sendJson(response, 403, { error: "Forbidden" }); return true; }
+      if (viewer.role !== "employee" || !viewer.employeeId) { await denyRequest(db, request, response, 403, { error: "Forbidden" }, current); return true; }
       const parsed = await readJsonBody(request);
       const value = parsed.value;
+      const idempotencyKey = request.headers["idempotency-key"];
       if (parsed.error || Object.keys(value).some(key => !["typeId", "startDate", "endDate", "reason", "details"].includes(key)) ||
           typeof value.typeId !== "string" || !typeIdPattern.test(value.typeId) ||
           typeof value.startDate !== "string" || typeof value.endDate !== "string" ||
-          (value.reason !== undefined && !validReason(value.reason))) {
+          (value.reason !== undefined && !validReason(value.reason)) || (idempotencyKey !== undefined &&
+          (typeof idempotencyKey !== "string" || !/^[a-zA-Z0-9_-]{16,100}$/u.test(idempotencyKey)))) {
         sendJson(response, 400, { error: "Invalid leave request" }); return true;
       }
       const result = await submitLeaveRequest(db, { ...value, reason: value.reason || "", userId,
-        employeeId: viewer.employeeId, ip, viewer }, protection);
+        idempotencyKey, employeeId: viewer.employeeId, ip, viewer }, protection);
       sendJson(response, result.status, result.request ? { request: result.request } : { error: result.error }); return true;
     }
     const id = Number(match[1]);
@@ -105,7 +111,11 @@ export function createLeaveRequestFeature(auth, db, protection, paperConverter) 
           (value.templateReviewConfirmed !== undefined && value.templateReviewConfirmed !== true)) {
         sendJson(response, 400, { error: "Invalid paper details" }); return true;
       }
-      const result = await issueLeavePaper(db, { id, ...value, userId, ip, viewer }, protection, paperConverter);
+      const result = await issueLeavePaper(db, { id, ...value, userId, ip, viewer,
+        authorize: async connection => {
+          const fresh = await auth.getSession(request, connection);
+          return fresh?.session.userId === userId && fresh.session.user.role === "hr" && auth.hasPermission(fresh, "documents.issue");
+        } }, protection, paperConverter);
       sendJson(response, result.status, result.request ? { request: result.request } : { error: result.error || "Not found" });
       return true;
     }

@@ -19,6 +19,14 @@ function auth(role = "hr", permission = true) {
     hasPermission() { return permission; } };
 }
 const exportBody = { section: "civil", lang: "ar", q: "", name: "", internalCode: "", status: "" };
+test("ordinary personnel consultation alone does not permit bulk export or printing", async () => {
+  const viewer = auth(); viewer.hasPermission = (_current, code) => code === "employees.view";
+  const feature = createCareerExportsFeature(viewer, {}, {}, {
+    exportRegister() { throw Error("must not read"); }, printDossier() { throw Error("must not read"); } });
+  for (const path of paths) {
+    const res = response(); await feature.handle(req(path), res, path); assert.equal(res.status, 403);
+  }
+});
 test("export and print deny anonymous, employee, admin and missing permission before data access", async () => {
   for (const path of paths) for (const [role, permission, status] of [[null, true, 401], ["employee", true, 403], ["admin", true, 403], ["hr", false, 403]]) {
     const feature = createCareerExportsFeature(auth(role, permission), {}, {}, {

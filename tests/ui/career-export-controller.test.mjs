@@ -4,7 +4,7 @@ import { createCareerExportController } from "../../src/features/hr/career-expor
 
 function setup(overrides = {}, dependencies = {}) {
   const state = {
-    signedIn: true, role: "hr", user: { permissions: ["employees.view"] }, presentationMode: false,
+    signedIn: true, role: "hr", user: { permissions: ["employees.view", "employees.export"] }, presentationMode: false,
     page: "careerCivilStatus", careerSectionMode: "list", authEpoch: 4, csrfToken: "csrf-token", lang: "fr",
     careerSearch: "Amina", careerNameFilter: "Amina B", careerCodeFilter: "C-7", careerStatusFilter: "active",
     careerSelectedEmployeeId: "17", careerRecordMode: "edit", careerRecordVersion: 2, careerRecords: { civil: { version: 2 } },

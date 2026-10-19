@@ -2,9 +2,10 @@ import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { databaseConfig, openDatabase } from "./mysql.mjs";
+import { migrationDatabaseConfig, openDatabase } from "./mysql.mjs";
 import { ensureInitialCareerReferenceSnapshot } from "./career-references.mjs";
 import { ensureInitialFormReferenceCatalog } from "./form-references.mjs";
+import { splitSqlStatements } from "./sql-statements.mjs";
 
 const migrationDir = fileURLToPath(new URL("../../database/migrations/", import.meta.url));
 const digest = contents => createHash("sha256").update(contents).digest("hex");
@@ -16,7 +17,7 @@ async function readMigration(directory, file) {
   // Older releases hashed checkout bytes. Accept only equivalent newline variants;
   // preserve their recorded checksums and never replay a completed migration.
   const acceptedChecksums = new Set([checksum, digest(sql), digest(normalized.replace(/\n/gu, "\r\n"))]);
-  return { sql, checksum, acceptedChecksums };
+  return { sql, checksum, acceptedChecksums, statements: splitSqlStatements(sql) };
 }
 
 export async function migrate(pool, directory = migrationDir) {
@@ -40,7 +41,7 @@ export async function migrate(pool, directory = migrationDir) {
     const existing = new Map(applied.map(row => [row.version, row]));
     const files = (await readdir(directory)).filter(name => /^\d{3}_[a-z0-9_]+\.sql$/u.test(name)).sort();
     for (const file of files) {
-      const { sql, checksum, acceptedChecksums } = await readMigration(directory, file);
+      const { statements, checksum, acceptedChecksums } = await readMigration(directory, file);
       const prior = existing.get(file);
       if (prior) {
         if (!acceptedChecksums.has(prior.checksum) || prior.status !== "DONE") {
@@ -49,7 +50,7 @@ export async function migrate(pool, directory = migrationDir) {
         continue;
       }
       await connection.execute("INSERT INTO schema_migrations (version, checksum, status, started_at) VALUES (?, ?, 'STARTED', UTC_TIMESTAMP(3))", [file, checksum]);
-      for (const statement of sql.split(";").map(value => value.trim()).filter(Boolean)) await connection.query(statement);
+      for (const statement of statements) await connection.query(statement);
       await connection.execute("UPDATE schema_migrations SET status = 'DONE', applied_at = UTC_TIMESTAMP(3) WHERE version = ?", [file]);
     }
   } finally {
@@ -72,7 +73,7 @@ export async function assertMigrated(pool, directory = migrationDir) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const pool = await openDatabase(databaseConfig());
+  const pool = await openDatabase(migrationDatabaseConfig(), { queryTimeoutMs: 60000 });
   try { await migrate(pool); console.log("Database migrations and reference catalogs are current"); }
   finally { await pool.end(); }
 }

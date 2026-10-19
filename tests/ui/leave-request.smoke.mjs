@@ -104,9 +104,13 @@ listeners.click({ target: { closest() { return { dataset: { action: "language", 
 await new Promise(setImmediate);
 const { state } = await import("../../src/app/state.js");
 
-function click(action, dataset = {}) {
+function dispatchClick(action, dataset = {}) {
   const target = { dataset: { action, ...dataset }, closest() { return this; } };
   listeners.click({ target });
+}
+function click(action, dataset = {}) {
+  dispatchClick(action, dataset);
+  if (action !== "action-confirm" && state.actionConfirmation) dispatchClick("action-confirm");
 }
 function change(target) { listeners.change({ target }); }
 function input(target) { listeners.input({ target }); }
@@ -165,6 +169,15 @@ contains("Samira Benali");
 contains("EMP-00128");
 contains("2026-01-01");
 contains("2026-02-09");
+
+const leavePostsBeforeCancel = calls.filter(call => call.path === "/api/leave-requests" && call.options.method === "POST").length;
+dispatchClick("leave-submit");
+assert.equal(state.actionConfirmation?.kind, "submit");
+assert.equal(calls.filter(call => call.path === "/api/leave-requests" && call.options.method === "POST").length, leavePostsBeforeCancel,
+  "opening submit confirmation must not send the leave request");
+dispatchClick("action-cancel");
+assert.equal(state.actionConfirmation, null);
+assert.ok(app.innerHTML.includes("Motif &lt;script&gt;alert(1)&lt;/script&gt;"), "cancelling preserves the reviewed request");
 
 leaveTypes[0].active = false;
 click("leave-submit");

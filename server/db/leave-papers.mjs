@@ -5,19 +5,46 @@ import { buildMinistryPaper } from "../lib/ministry-paper.mjs";
 import { notifyPaperReady } from "./paper-notifications.mjs";
 import { paperContext, readPaperPayload, validateIssueData, saveProtectedPaper, readStoredPaper, paperEmployeeIdentity, paperPrefill } from "./paper-data.mjs";
 
-export async function issueLeavePaper(pool, { id, paperData = {}, templateReviewConfirmed, userId, ip, viewer }, protection, paperConverter) {
-  return inTransaction(pool, async db => {
-    const [rows] = await db.execute(`SELECT r.*, e.first_name, e.last_name, e.employee_number,
-      c.type_id, c.template_key, c.template_review_required, c.balance_type_id, l.name AS type_name
-      FROM leave_requests r JOIN employees e ON e.employee_id = r.employee_id
-      JOIN leave_type_catalog c ON c.leave_type_id = r.leave_type_id
-      JOIN leave_types l ON l.leave_type_id = r.leave_type_id
-      WHERE r.leave_request_id = ? FOR UPDATE`, [id]);
-    const row = rows[0];
-    if (!row) return { status: 404 };
-    if (row.status !== "APPROVED") return { status: 409, error: "Leave must be approved before issuance" };
-    const [existing] = await db.execute("SELECT document_id FROM leave_request_documents WHERE leave_request_id = ?", [id]);
-    if (existing.length) return { status: 409, error: "Paper already issued" };
+async function leaveIssueSnapshot(db, id) {
+  const [rows] = await db.execute(`SELECT r.*, e.first_name, e.last_name, e.employee_number,
+    c.type_id, c.template_key, c.template_review_required, COALESCE(c.balance_type_id, c.leave_type_id) AS balance_type_id, c.name_en, c.name_ar,
+    c.requires_balance, c.active, c.request_fields, l.name AS type_name
+    FROM leave_requests r JOIN employees e ON e.employee_id = r.employee_id
+    JOIN leave_type_catalog c ON c.leave_type_id = r.leave_type_id
+    JOIN leave_types l ON l.leave_type_id = r.leave_type_id
+    WHERE r.leave_request_id = ? FOR UPDATE`, [id]);
+  const row = rows[0];
+  if (!row) return { status: 404 };
+  if (row.status !== "APPROVED") return { status: 409, error: "Leave must be approved before issuance" };
+  const [versions] = await db.execute(`SELECT section, version FROM employee_career_records
+    WHERE employee_id = ? AND section IN ('initial', 'current', 'civil') ORDER BY section FOR UPDATE`, [row.employee_id]);
+  const [employeeRows] = await db.execute(`SELECT e.recruitment_date, g.grade_name FROM employees e
+    LEFT JOIN grades g ON g.grade_id = e.grade_id WHERE e.employee_id = ? FOR UPDATE`, [row.employee_id]);
+  const [balanceSnapshot] = await db.execute(`SELECT ch.year, ch.days, b.allocated_days, b.used_days
+    FROM leave_request_charges ch LEFT JOIN leave_balances b ON b.employee_id = ?
+      AND b.leave_type_id = COALESCE(?, b.leave_type_id) AND b.year = ch.year
+    WHERE ch.leave_request_id = ? ORDER BY ch.year FOR UPDATE`, [row.employee_id, row.balance_type_id, id]);
+  const [existing] = await db.execute("SELECT document_id FROM leave_request_documents WHERE leave_request_id = ?", [id]);
+  if (existing.length) return { status: 409, error: "Paper already issued" };
+  return { row, versions, employee: employeeRows[0] || {}, balanceSnapshot };
+}
+
+function leaveIssueFingerprint(snapshot) {
+  const { row, versions, employee, balanceSnapshot } = snapshot;
+  return JSON.stringify({ request: [row.leave_request_id, row.status, row.employee_id, row.leave_type_id,
+    row.start_date, row.end_date, row.requested_days, row.reason, row.protected_details, row.requires_balance,
+    row.balance_type_id, row.type_id, row.template_key, row.template_review_required, row.request_fields,
+    row.name_en, row.name_ar, row.type_name, row.employee_number, row.first_name, row.last_name],
+    recruitmentDate: employee.recruitment_date, gradeName: employee.grade_name,
+    careerVersions: versions.map(item => [item.section, Number(item.version)]),
+    balanceSnapshot: balanceSnapshot.map(item => [item.year, item.days, item.allocated_days, item.used_days]) });
+}
+
+export async function issueLeavePaper(pool, { id, paperData = {}, templateReviewConfirmed, userId, ip, viewer, authorize }, protection, paperConverter) {
+  const captured = await inTransaction(pool, async db => {
+    const snapshot = await leaveIssueSnapshot(db, id);
+    if (snapshot.status) return snapshot;
+    const { row } = snapshot;
     if (!row.template_key) return { status: 400, error: "Leave template unavailable" };
     if (!protection) return { status: 503, error: "Personnel protection unavailable" };
     paperData = { ...await paperPrefill(db, row.employee_id, row.template_key, protection), ...paperData };
@@ -28,34 +55,47 @@ export async function issueLeavePaper(pool, { id, paperData = {}, templateReview
     const details = payload.details || {};
     const request = await getLeaveRequest(db, id, viewer, protection);
     const remainingBalance = request.requiresBalance ? request.charges.reduce((sum, charge) => sum + (charge.availableDays ?? 0), 0) : undefined;
-    const reference = `CONGE-${String(id).padStart(6, "0")}`;
-    let pdf;
-    try { pdf = await buildMinistryPaper({ ...paperData, grade: paperData.rank, templateKey: row.template_key, reference,
-      ...await paperEmployeeIdentity(db, row, row.template_key, protection), employeeNumber: row.employee_number,
-      startDate: request.startDate, endDate: request.endDate, days: request.days, remainingBalance,
-      issuedAt: new Date().toISOString(), details }, { convert: paperConverter }); }
-    catch (error) {
-      if (["ERR_MINISTRY_TEMPLATE_FIELDS", "ERR_MINISTRY_TEMPLATE_PROVISIONAL"].includes(error.code)) return { status: 400, error: "Verify source template fields and duration" };
-      if (error.code?.startsWith("WORD_PDF_")) return { status: 503, error: "Paper conversion unavailable" };
-      throw error;
-    }
+    const identity = await paperEmployeeIdentity(db, row, row.template_key, protection);
+    return { ...snapshot, fingerprint: leaveIssueFingerprint(snapshot), paperData, payload, details, identity,
+      startDate: request.startDate, endDate: request.endDate, days: request.days, remainingBalance };
+  });
+  if (captured.status) return captured;
+  const { row, paperData: finalPaperData, payload, details, identity, startDate, endDate, days, remainingBalance, fingerprint } = captured;
+  const reference = `CONGE-${String(id).padStart(6, "0")}`;
+  let pdf;
+  try { pdf = await buildMinistryPaper({ ...finalPaperData, grade: finalPaperData.rank, templateKey: row.template_key, reference,
+    ...identity, employeeNumber: row.employee_number, startDate, endDate, days, remainingBalance,
+    issuedAt: new Date().toISOString(), details }, { convert: paperConverter }); }
+  catch (error) {
+    if (["ERR_MINISTRY_TEMPLATE_FIELDS", "ERR_MINISTRY_TEMPLATE_PROVISIONAL"].includes(error.code)) return { status: 400, error: "Verify source template fields and duration" };
+    if (error.code?.startsWith("WORD_PDF_")) return { status: 503, error: "Paper conversion unavailable" };
+    throw error;
+  }
+  return inTransaction(pool, async db => {
+    if (authorize && !await authorize(db)) return { status: 403, error: "Forbidden" };
+    const current = await leaveIssueSnapshot(db, id);
+    if (current.status) return current;
+    if (leaveIssueFingerprint(current) !== fingerprint) return { status: 409, error: "Leave request changed during paper generation" };
+    const fresh = current.row;
     const [created] = await db.execute(`INSERT INTO documents
       (employee_id, document_type, document_name, reference_number) VALUES (?, ?, ?, ?)`,
-    [row.employee_id, row.type_id, row.type_name, reference]);
+    [fresh.employee_id, fresh.type_id, fresh.type_name, reference]);
     const documentId = created.insertId;
-    const sha256 = await saveProtectedPaper(db, { employeeId: row.employee_id, documentId,
+    const sha256 = await saveProtectedPaper(db, { employeeId: fresh.employee_id, documentId,
       fileName: `${reference}.pdf`, pdf, protection });
     await db.execute(`INSERT INTO leave_request_documents
       (leave_request_id, document_id, template_key, issued_by_user_id) VALUES (?, ?, ?, ?)`,
-    [id, documentId, row.template_key, userId]);
-    await db.execute("UPDATE leave_requests SET protected_details = ? WHERE leave_request_id = ?",
-      [protection.encrypt({ ...payload, details, paperData, templateKey: row.template_key, sourceTemplate: pdf.sourceTemplate, templateReviewConfirmed: templateReviewConfirmed === true },
-        paperContext(row.employee_id, "leave-request", id)), id]);
+    [id, documentId, fresh.template_key, userId]);
+    await db.execute("UPDATE leave_requests SET protected_details = ? WHERE leave_request_id = ? AND status = 'APPROVED'",
+      [protection.encrypt({ ...payload, details, paperData: finalPaperData, templateKey: fresh.template_key,
+        sourceTemplate: pdf.sourceTemplate, templateReviewConfirmed: templateReviewConfirmed === true },
+      paperContext(fresh.employee_id, "leave-request", id)), id]);
     await appendWorkflow(db, { entityType: "LEAVE_REQUEST", entityId: id, userId, action: "ISSUED" });
     await appendAudit(db, { userId, action: "GENERATE_DOCUMENT", entityType: "LEAVE_REQUEST", entityId: id, ip,
-      description: "Unsigned source-template leave paper prepared", newValues: { templateKey: row.template_key,
-        templateVersion: pdf.sourceTemplate.templateVersion, documentId, sha256, sourceTemplate: pdf.sourceTemplate, templateReviewConfirmed: templateReviewConfirmed === true } });
-    await notifyPaperReady(db, { employeeId: row.employee_id, entityType: "LEAVE_REQUEST", entityId: id, userId, ip });
+      description: "Unsigned source-template leave paper prepared", newValues: { templateKey: fresh.template_key,
+        templateVersion: pdf.sourceTemplate.templateVersion, documentId, sha256, sourceTemplate: pdf.sourceTemplate,
+        templateReviewConfirmed: templateReviewConfirmed === true } });
+    await notifyPaperReady(db, { employeeId: fresh.employee_id, entityType: "LEAVE_REQUEST", entityId: id, userId, ip });
     return { status: 200, request: await getLeaveRequest(db, id, viewer, protection) };
   });
 }

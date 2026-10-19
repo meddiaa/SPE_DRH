@@ -15,11 +15,9 @@ import {
   careerWorkbookFormulaInventory,
   seniorityHeaders,
   seniorityIndexTable,
-  seniorFunctionCategoryTable,
   seniorPositionAllowanceTable
 } from "../../src/features/hr/career-workbook-data.js";
 import { administrativeStatusForms } from "../../src/features/hr/administrative-status-fields.js";
-import { validateCareerReferenceData } from "../../server/lib/career-reference-validation.mjs";
 
 test("reference exports contain workbook-backed values and exact seniority headers", () => {
   assert.equal(gradeIndexTable.find(row => row.category === 16).minimumIndex, 913);
@@ -170,30 +168,17 @@ test("missing and unsupported current lookup inputs return field errors", () => 
   assert.equal(forged.errors.gradeCategory, "REFERENCE_NOT_FOUND");
 });
 
-test("senior function resolves an exact category and index despite source tatweel differences", () => {
-  const result = calculateCareerFields("current", {
-    seniorFunction: "الامين العام للمجلس الإسلامي الأعلى",
-    seniorFunctionSeniority: "0",
-    seniorFunctionCategory: "أ/1",
-    seniorFunctionIndex: 9999
-  });
-  assert.equal(result.values.seniorFunctionCategory, "هـ/1");
-  assert.equal(result.values.seniorFunctionIndex, 5021);
-  assert.equal(result.errors.seniorFunctionCategory, undefined);
-  assert.equal(result.errors.seniorFunctionIndex, undefined);
-});
-
-test("initial page derives category and index without trusting a draft category", () => {
-  const result = calculateCareerFields("careerInitialSituation", {
-    seniorFunction: "الامين العام للمجلس الإسلامي الأعلى",
-    category: "أ/1",
-    seniorFunctionSeniority: "(2) سنتان"
-  }, { civilStatusDraft: { internalCode: "19908" } });
-  assert.equal(result.values.internalCode, "19908");
-  assert.equal(result.values.category, "هـ/1");
-  assert.equal(result.values.seniorFunctionIndex, 5272);
-  assert.equal(result.errors.category, undefined);
-  assert.equal(result.errors.seniorFunctionIndex, undefined);
+test("free function titles do not determine the selected category or override the calculated index", () => {
+  for (const [page, categoryField] of [["initial", "category"], ["current", "seniorFunctionCategory"]]) {
+    for (const title of ["A new ministry function", "الامين العام للمجلس الإسلامي الأعلى"]) {
+      const result = calculateCareerFields(page, {
+        seniorFunction: title, [categoryField]: "أ/1", seniorFunctionSeniority: "0", seniorFunctionIndex: 9999
+      });
+      assert.equal(result.values[categoryField], undefined, "Selected categories remain inputs");
+      assert.equal(result.values.seniorFunctionIndex, 3552);
+      assert.equal(result.errors[categoryField], undefined);
+    }
+  }
 });
 
 test("seniority lookup handles only documented source category spelling differences", () => {
@@ -201,50 +186,33 @@ test("seniority lookup handles only documented source category spelling differen
   assert.equal(calculateSeniorityIndex("هـ/2", "(2) سنتان"), 5465);
   assert.equal(calculateSeniorityIndex("ج/2", "0"), 4470);
   assert.equal(calculateSeniorityIndex("ج2", "(24) سنة"), 7152);
-  assert.equal(calculateSeniorityIndex("ه1", "0"), undefined, "Other missing slashes are not guessed");
+  assert.equal(calculateSeniorityIndex("ه1", "0"), undefined);
   assert.equal(calculateSeniorityIndex("ج/2", "1 year"), undefined);
 });
 
-test("published mixed-case NFC seniority categories resolve in both administrative forms", () => {
+test("selected published mixed-case NFC categories resolve without a matching function title", () => {
   const references = structuredClone(workbookCareerReferences);
-  const storedCategory = "Te\u0301st-CATEGORY";
-  const linkedCategory = "TÉST-category";
-  const functionRow = references.seniorFunctionCategoryTable[0];
-  const matchingIndexes = references.seniorityIndexTable.find(row => row.category === functionRow.category);
-  assert.ok(matchingIndexes);
-  references.seniorityIndexTable.push({ ...matchingIndexes, category: storedCategory });
-  functionRow.category = linkedCategory;
-  assert.deepEqual(validateCareerReferenceData(references).fields, []);
-
+  const row = references.seniorityIndexTable[0];
+  references.seniorityIndexTable.push({ ...row, category: "Te\u0301st-CATEGORY" });
   for (const [page, categoryField] of [["initial", "category"], ["current", "seniorFunctionCategory"]]) {
     const result = calculateCareerFields(page, {
-      seniorFunction: functionRow.function,
-      seniorFunctionSeniority: seniorityHeaders[0]
+      seniorFunction: "A freely entered title", [categoryField]: "TÉST-category", seniorFunctionSeniority: seniorityHeaders[0]
     }, { employeeId: 19, internalCode: "HR-019", references });
-    assert.equal(result.values[categoryField], linkedCategory);
-    assert.equal(result.values.seniorFunctionIndex, matchingIndexes.values[0]);
-    assert.equal(result.errors.seniorFunctionIndex, undefined);
+    assert.equal(result.values.seniorFunctionIndex, row.values[0]);
+    assert.equal(result.errors[categoryField], undefined);
   }
-  assert.equal(references.seniorityIndexTable.at(-1).category, storedCategory);
-  assert.equal(functionRow.category, linkedCategory);
+  assert.equal(references.seniorityIndexTable.at(-1).category, "Te\u0301st-CATEGORY");
 });
 
-test("every senior function option and seniority header resolves in both administrative forms", () => {
-  const categories = new Map(seniorityIndexTable.map(row => [row.category, row.values]));
-  const functions = new Map(seniorFunctionCategoryTable.map(row => [normalizeWorkbookOption(row.function), row.category]));
-  assert.equal(functions.size, seniorFunctionCategoryTable.length, "Function keys must be unambiguous");
+test("all category and seniority combinations match the stored scale in both administrative forms", () => {
   for (const [page, categoryField] of [["careerInitialSituation", "category"], ["careerCurrentSituation", "seniorFunctionCategory"]]) {
-    const options = administrativeStatusForms[page].fields.find(field => field.name === "seniorFunction").options;
-    assert.equal(options.length, functions.size);
-    for (const option of options) {
-      const expectedCategory = functions.get(option.value);
-      const indexCategory = normalizeWorkbookOption(expectedCategory).replace(/^ج\/2$/u, "ج2");
-      const indices = categories.get(indexCategory);
-      assert.ok(indices, `Missing reference category for ${option.value}`);
+    const title = administrativeStatusForms[page].fields.find(field => field.name === "seniorFunction");
+    assert.equal(title.type, "text");
+    assert.equal(title.options, undefined);
+    for (const row of seniorityIndexTable) {
       for (const [column, header] of seniorityHeaders.entries()) {
-        const result = calculateCareerFields(page, { seniorFunction: option.value, seniorFunctionSeniority: header });
-        assert.equal(result.values[categoryField], expectedCategory);
-        assert.equal(result.values.seniorFunctionIndex, indices[column], `${page}: ${option.value} / ${header}`);
+        const result = calculateCareerFields(page, { seniorFunction: "Custom title", [categoryField]: row.category, seniorFunctionSeniority: header });
+        assert.equal(result.values.seniorFunctionIndex, row.values[column], `${page}: ${row.category} / ${header}`);
         assert.equal(result.errors[categoryField], undefined);
         assert.equal(result.errors.seniorFunctionIndex, undefined);
       }
@@ -252,33 +220,30 @@ test("every senior function option and seniority header resolves in both adminis
   }
 });
 
-test("invalid or incomplete senior function inputs never produce a guessed index", () => {
+test("missing or unknown category/seniority never returns a guessed or stale index", () => {
   for (const [page, categoryField] of [["initial", "category"], ["current", "seniorFunctionCategory"]]) {
-    const missing = calculateCareerFields(page, { seniorFunctionSeniority: "0" });
-    assert.equal(missing.errors[categoryField], "MISSING_INPUT");
-    assert.equal(missing.errors.seniorFunctionIndex, "MISSING_INPUT");
-    const unknown = calculateCareerFields(page, {
-      seniorFunction: "Unknown function",
-      seniorFunctionSeniority: "0",
-      [categoryField]: "أ/1",
-      seniorFunctionIndex: 3552
-    });
-    assert.equal(unknown.values[categoryField], undefined);
-    assert.equal(unknown.values.seniorFunctionIndex, undefined);
-    assert.equal(unknown.errors[categoryField], "REFERENCE_NOT_FOUND");
-    assert.equal(unknown.errors.seniorFunctionIndex, "REFERENCE_NOT_FOUND");
+    for (const draft of [
+      { seniorFunctionSeniority: "0" },
+      { [categoryField]: "Unknown category", seniorFunctionSeniority: "0" },
+      { [categoryField]: "أ/1" },
+      { [categoryField]: "أ/1", seniorFunctionSeniority: "1 year" }
+    ]) {
+      const result = calculateCareerFields(page, { ...draft, seniorFunction: "Custom title", seniorFunctionIndex: 9999 });
+      assert.equal(result.values.seniorFunctionIndex, undefined);
+      assert.ok(result.errors.seniorFunctionIndex);
+    }
+    const unavailable = calculateCareerFields(page, { [categoryField]: "أ/1", seniorFunctionSeniority: "0" }, { references: null });
+    assert.equal(unavailable.errors.seniorFunctionIndex, "REFERENCE_UNAVAILABLE");
   }
 });
 
-test("forged inherited codes and derived categories are ignored", () => {
+test("forged inherited identifiers are ignored while categories are explicit inputs", () => {
   const result = calculateCareerFields("initial", {
-    internalCode: "FORGED",
-    category: "أ/1",
-    seniorFunctionSeniority: "1 year"
+    internalCode: "FORGED", category: "أ/1", seniorFunctionSeniority: "1 year", seniorFunctionIndex: 9999
   });
   assert.equal(result.values.internalCode, "");
   assert.equal(result.errors.internalCode, "INTERNAL_CODE_PENDING");
-  assert.equal(result.values.category, undefined);
-  assert.equal(result.errors.category, "MISSING_INPUT");
-  assert.equal(result.errors.seniorFunctionIndex, "MISSING_INPUT");
+  assert.equal(result.errors.category, undefined);
+  assert.equal(result.errors.seniorFunctionIndex, "REFERENCE_NOT_FOUND");
+  assert.equal(result.values.seniorFunctionIndex, undefined);
 });

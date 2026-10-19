@@ -58,6 +58,22 @@ test("saved civil employee selection carries authoritative identity and referenc
   assert.equal(state.careerHistory.draft.category, "");
 });
 
+test("existing senior function titles stay editable with their category selected from the pinned scale", async () => {
+  const saved = { ...entry, data: { title: "وظيفة حرة", category: "هـ/1", interimDecisionNo: "A-01", interimDecisionDate: "2020-01-01" } };
+  const scale = { id: 7, data: { seniorityIndexTable: [{ category: "ه/1", values: [5021] }] } };
+  const { state, controller } = setup({ getCareerHistory: async () => ok({ employee, civilVersion: 3,
+    entries: [saved], references: { active: scale, snapshots: [scale] } }) });
+  state.page = "careerSeniorFunctionHistory";
+  await controller.loadEmployee(employee.id);
+  controller.open(saved.id, true);
+  assert.equal(state.careerHistory.draft.category, "ه/1");
+  assert.equal(state.careerHistory.draft.title, "وظيفة حرة");
+  const html = careerHistoryDialog(state);
+  assert.match(html, /name="title"[^>]*type="text"/u);
+  assert.match(html, /<select[^>]*name="category"/u);
+  assert.match(html, /value="ه\/1" selected/u);
+});
+
 test("validation preserves unrelated inputs and saving requires explicit confirmation", async () => {
   const { state, calls, controller } = setup();
   await controller.loadEmployee(12);
@@ -115,6 +131,82 @@ test("late employee responses cannot restore data after authentication changes",
   await pending;
   assert.equal(state.careerHistory.employee, null);
   assert.equal(state.careerHistory.entries.length, 0);
+});
+
+test("returning from history restores the original employee search and page", async () => {
+  const { state, controller, calls } = setup();
+  state.careerHistory.search = "Employee search";
+  await controller.loadEmployees(3);
+  state.careerHistory.total = 70;
+  await controller.loadEmployee(employee.id, 1);
+  assert.equal(state.careerHistory.page, 1);
+  controller.backToList();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(state.page, "careerRankHistory");
+  assert.equal(state.careerHistory.employee, null);
+  assert.equal(state.careerHistory.search, "Employee search");
+  assert.equal(state.careerHistory.page, 3);
+  assert.deepEqual(calls.at(-1), ["civil", { q: "Employee search", page: 3 }]);
+});
+
+test("back to the directory cancels an unfinished employee selection", async () => {
+  let finish;
+  const { state, controller } = setup({ getCareerHistory: () => new Promise(resolve => { finish = resolve; }) });
+  await controller.loadEmployees(2);
+  const selection = controller.loadEmployee(employee.id);
+  controller.backToList();
+  finish(ok({ employee, civilVersion: 3, entries: [entry] }));
+  await selection;
+  assert.equal(state.careerHistory.employee, null);
+  assert.deepEqual(state.careerHistory.entries, []);
+  assert.equal(state.page, "careerRankHistory");
+});
+
+test("a mismatched employee response cannot become the selected dossier", async () => {
+  const { state, controller } = setup({ getCareerHistory: async () => ok({ employee: { ...employee, id: 99 }, civilVersion: 3, entries: [entry] }) });
+  await controller.loadEmployee(employee.id);
+  assert.equal(state.careerHistory.employee, null);
+  assert.deepEqual(state.careerHistory.entries, []);
+  assert.equal(state.careerHistory.error, "careerHistoryUnavailable");
+});
+
+test("history section links retain one employee and the directory return context", async () => {
+  const requests = [];
+  const { state, controller } = setup({ getCareerHistory: async (...args) => {
+    requests.push(args); return ok({ employee, civilVersion: 3, entries: [] });
+  } });
+  state.careerHistory.search = "Amine";
+  await controller.loadEmployees(2);
+  await controller.loadEmployee(employee.id);
+  await controller.openLinked("careerSeniorPositionHistory", employee.id);
+  await controller.openLinked("careerSeniorFunctionHistory", employee.id);
+  assert.equal(state.careerHistory.employee.id, employee.id);
+  assert.deepEqual(requests.map(args => args.slice(0, 2)), [[12, "rank"], [12, "senior-position"], [12, "senior-function"]]);
+  controller.backToList();
+  assert.equal(state.page, "careerSeniorFunctionHistory");
+  assert.equal(state.careerHistory.search, "Amine");
+  assert.equal(state.careerHistory.page, 2);
+});
+
+test("employee selection cards and all dossier links show escaped identity in every language", async () => {
+  const { state, controller } = setup();
+  await controller.loadEmployees();
+  for (const lang of ["ar", "fr", "en"]) {
+    state.lang = lang;
+    const html = careerHistory(state);
+    assert.match(html, /class="record-card"/u);
+    assert.match(html, /data-action="career-history-choose" data-employee-id="12"/u);
+    assert.match(html, /aria-label="[^"]+ — /u);
+  }
+  await controller.loadEmployee(employee.id);
+  const html = careerHistory(state);
+  assert.match(html, /career-employee-summary/u);
+  assert.equal([...html.matchAll(/data-action="career-record-link"/gu)].length, 6);
+  assert.equal([...html.matchAll(/data-employee-id="12"/gu)].length, 6);
+  state.careerHistory.employee.firstName = '<script>bad</script>';
+  state.lang = "en";
+  assert.doesNotMatch(careerHistory(state), /<script>bad/u);
+  assert.match(careerHistory(state), /&lt;script&gt;bad/u);
 });
 
 test("late save results cannot restore a closed employee flow after navigation", async () => {

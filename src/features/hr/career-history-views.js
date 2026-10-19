@@ -4,16 +4,14 @@ import { algeriaToday } from "../../shared/career-dates.js";
 import { historyEventDate, historyFields, historyReferenceOptions } from "../../shared/career-history.js";
 import { button, card, dialogCloseButton, h, pageHeading } from "../../ui/components.js";
 import { careerHistoryPages } from "./career-history-api.js";
+import { careerEmployeeIdentity, careerRecordLinks, careerEmployeeChoiceCards } from "./career-record-components.js";
 
 const label = (s, value) => typeof value === "object" && value ? value[s.lang] ?? value.fr ?? value.ar ?? "" : String(value ?? "");
 const valueText = value => value === undefined || value === null || value === "" ? "—" : String(value);
 const action = (s, key, name, attrs = "", style = "secondary") => button(h(t(s.lang, key)), `career-history-${name}`, style, attrs);
 
 function identity(s, employee) {
-  const values = [["employeeNumber", employee.employeeNumber || employee.internalCode],
-    ["careerHistoryLatinName", `${employee.firstName || employee.firstNameLatin || ""} ${employee.lastName || employee.familyNameLatin || ""}`.trim()],
-    ["careerHistoryArabicName", `${employee.firstNameAr || employee.firstNameArabic || ""} ${employee.familyNameAr || employee.familyNameArabic || ""}`.trim()]];
-  return `<section class="civil-status-group" aria-label="${h(t(s.lang, "careerHistoryIdentity"))}"><h2 class="section-title">${h(t(s.lang, "careerHistoryIdentity"))}</h2><dl class="detail-grid">${values.map(([key, value]) => `<div><dt>${h(t(s.lang, key))}</dt><dd><bdi>${h(valueText(value))}</bdi></dd></div>`).join("")}</dl></section>`;
+  return careerEmployeeIdentity(s, employee);
 }
 
 function pagination(s) {
@@ -23,15 +21,15 @@ function pagination(s) {
 
 function choices(s) {
   const data = s.careerHistory;
-  const rows = data.employees.map(employee => `<tr><td><bdi>${h(employee.employeeNumber || employee.internalCode || "—")}</bdi></td><td><bdi>${h(`${employee.firstName || employee.firstNameLatin || ""} ${employee.lastName || employee.familyNameLatin || ""}`.trim())}</bdi></td><td><bdi>${h(`${employee.firstNameAr || employee.firstNameArabic || ""} ${employee.familyNameAr || employee.familyNameArabic || ""}`.trim())}</bdi></td><td>${action(s, "careerHistoryChoose", "choose", `data-employee-id="${h(employee.id)}"`, "primary")}</td></tr>`).join("");
-  return `<p class="help-text">${h(t(s.lang, "careerHistoryChooseHint"))}</p><form id="career-history-search" class="filter-bar"><div class="field"><label for="career-history-search-input">${h(t(s.lang, "search"))}</label><input id="career-history-search-input" name="search" value="${h(data.search)}" type="search"></div><button type="submit" class="button button--primary">${h(t(s.lang, "search"))}</button></form>${data.loading ? `<p role="status">${h(t(s.lang, "employeeDossierLoading"))}</p>` : !data.employees.length ? `<p class="empty-state" role="status">${h(t(s.lang, "careerHistoryNoEmployees"))}</p>` : `<div class="table-wrap"><table><thead><tr>${["employeeNumber", "careerHistoryLatinName", "careerHistoryArabicName", "action"].map(key => `<th scope="col">${h(t(s.lang, key))}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>${pagination(s)}`}`;
+  const rows = careerEmployeeChoiceCards(s, data.employees, { action: "career-history-choose", busy: data.loading, selectedId: data.selectingEmployeeId });
+  return `<p class="help-text">${h(t(s.lang, "careerHistoryChooseHint"))}</p><form id="career-history-search" class="filter-bar"><div class="field"><label for="career-history-search-input">${h(t(s.lang, "search"))}</label><input id="career-history-search-input" name="search" value="${h(data.search)}" type="search" maxlength="100" autocomplete="off"></div><button type="submit" class="button button--primary"${data.loading ? " disabled" : ""}>${h(t(s.lang, "search"))}</button></form>${data.loading ? `<p role="status">${h(t(s.lang, data.selectingEmployeeId ? "careerOpeningDossier" : "employeeDossierLoading"))}</p>` : ""}${data.employees.length ? `${rows}${pagination(s)}` : !data.loading ? `<p class="empty-state" role="status">${h(t(s.lang, "careerHistoryNoEmployees"))}</p>` : ""}`;
 }
 
 function entries(s, kind) {
   const data = s.careerHistory;
   const fields = historyFields(kind);
   const rows = data.entries.slice().sort((a, b) => historyEventDate(kind, a.data).localeCompare(historyEventDate(kind, b.data)) || Number(a.id) - Number(b.id)).map(entry => `<tr>${fields.map(field => `<td data-label="${h(label(s, field.label))}"><bdi${field.type === "date" || field.type === "number" ? ' dir="ltr"' : ""}>${h(valueText(entry.data[field.name]))}</bdi></td>`).join("")}<td class="table-actions">${action(s, "careerHistoryView", "view", `data-id="${h(entry.id)}"`)}</td></tr>`).join("");
-  return `${identity(s, data.employee)}<div class="button-row">${action(s, "careerHistoryChooseOther", "back")}${hasPermission(s, "employees.manage") ? action(s, "careerHistoryAdd", "new", "", "primary") : ""}</div><h2 class="section-title">${h(t(s.lang, "careerHistoryEntries"))}</h2><p class="help-text">${h(t(s.lang, "careerHistoryChronology"))}</p>${data.loading ? `<p role="status">${h(t(s.lang, "employeeDossierLoading"))}</p>` : rows ? `<div class="table-wrap career-register-wrap"><table class="career-register"><thead><tr>${fields.map(field => `<th scope="col">${h(label(s, field.label))}</th>`).join("")}<th scope="col">${h(t(s.lang, "action"))}</th></tr></thead><tbody>${rows}</tbody></table></div>${pagination(s)}` : `<p class="empty-state" role="status">${h(t(s.lang, "careerHistoryEmpty"))}</p>`}`;
+  return `${careerRecordLinks(s, { employeeId: data.employee.id, employee: data.employee, records: { civil: { version: data.civilVersion } } })}<div class="career-history-toolbar"><h2 class="section-title">${h(t(s.lang, "careerHistoryEntries"))}</h2>${hasPermission(s, "employees.manage") ? action(s, "careerHistoryAdd", "new", data.loading ? "disabled" : "", "primary") : ""}</div>${data.loading ? `<p role="status">${h(t(s.lang, "employeeDossierLoading"))}</p>` : rows ? `<div class="table-wrap career-register-wrap"><table class="career-register"><thead><tr>${fields.map(field => `<th scope="col">${h(label(s, field.label))}</th>`).join("")}<th scope="col">${h(t(s.lang, "action"))}</th></tr></thead><tbody>${rows}</tbody></table></div>${pagination(s)}` : `<p class="empty-state" role="status">${h(t(s.lang, "careerHistoryEmpty"))}</p>`}`;
 }
 
 function errorMessage(s, code) {

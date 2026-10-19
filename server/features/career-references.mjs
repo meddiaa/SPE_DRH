@@ -1,3 +1,4 @@
+import { denyRequest, sendServiceFailure } from "../lib/security-events.mjs";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { inTransaction } from "../db/mysql.mjs";
@@ -37,9 +38,9 @@ export function createCareerReferencesFeature(auth, pool) {
       sendJson(response, 405, { error: "Method not allowed" }, { Allow: expectedMethod }); return true;
     }
     const current = await auth.getSession(request);
-    if (!current) { sendJson(response, 401, { error: "Authentication required" }); return true; }
+    if (!current) { await denyRequest(pool, request, response, 401, { error: "Authentication required" }, current); return true; }
     if (current.session.user?.role !== "admin" || !auth.hasPermission(current, "career_references.manage")) {
-      sendJson(response, 403, { error: "Forbidden" }); return true;
+      await denyRequest(pool, request, response, 403, { error: "Forbidden" }, current); return true;
     }
     const actor = { userId: current.session.userId, ip: request.socket.remoteAddress || null };
     if (request.method === "GET") {
@@ -51,22 +52,22 @@ export function createCareerReferencesFeature(auth, pool) {
             entityId: numericHistoricalId, ip: actor.ip, description: "Admin career reference snapshot read",
             newValues: { found: Boolean(value) } });
           return value;
-        }); } catch { sendJson(response, 500, { error: "Career references unavailable" }); return true; }
+        }); } catch (error) { sendServiceFailure(response, error, "Career references unavailable"); return true; }
         if (!snapshot) { sendJson(response, 404, { error: "Career reference snapshot unavailable" }); return true; }
         sendJson(response, 200, { snapshot }); return true;
       }
       try { sendJson(response, 200, await getCareerReferences(pool, actor)); }
-      catch { sendJson(response, 500, { error: "Career references unavailable" }); }
+      catch (error) { sendServiceFailure(response, error, "Career references unavailable"); }
       return true;
     }
     if (!hasSameOrigin(request) || !safeTokenMatch(current.session.csrfToken, request.headers["x-csrf-token"])) {
-      sendJson(response, 403, { error: "Request verification failed" }); return true;
+      await denyRequest(pool, request, response, 403, { error: "Request verification failed" }, current); return true;
     }
     const parsed = await readJsonBody(request, 64 * 1024);
     if (parsed.error) { sendJson(response, parsed.error, { error: "Invalid JSON body" }); return true; }
     let result;
     try { result = await publishCareerReferences(pool, actor, parsed.value); }
-    catch { sendJson(response, 500, { error: "Career reference publication failed" }); return true; }
+    catch (error) { sendServiceFailure(response, error, "Career reference publication failed"); return true; }
     if (result.snapshot) sendJson(response, result.status, { snapshot: result.snapshot });
     else sendJson(response, result.status, result);
     return true;

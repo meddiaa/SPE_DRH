@@ -145,7 +145,10 @@ test("the next conversion can start immediately after success or failure without
 test("optional installed Word integration exports a ministry DOCX to PDF", {
   skip: process.platform !== "win32" || process.env.WORD_PDF_INTEGRATION !== "1"
 }, async () => {
-  const source = await readFile(new URL("../server/templates/ministry/work-certificate.docx", import.meta.url));
-  const pdf = await convertWordToPdf(source);
+  const { prepareMinistryDocx } = await import("../server/lib/ministry-paper.mjs");
+  const { docx } = await prepareMinistryDocx({ templateKey: "visa-attestation", reference: "DEM-999999",
+    issuedAt: "2026-10-19", employeeGivenName: "Synthetic", employeeFamilyName: "Employee",
+    grade: "Ingenieur", employmentStart: "2020-01-02" });
+  const pdf = await convertWordToPdf(docx);
   assert.ok(pdf.subarray(0, 5).equals(Buffer.from("%PDF-")));
 });

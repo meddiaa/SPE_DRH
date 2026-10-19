@@ -5,6 +5,7 @@ import test from "node:test";
 import { unzipSync, strFromU8 } from "fflate";
 import { readMinistryTemplate, fillTemplateXml, fillMinistryDocx } from "../server/lib/ministry-docx.mjs";
 import { buildMinistryPaper, prepareMinistryDocx, nextCalendarDay } from "../server/lib/ministry-paper.mjs";
+import { readMinistryLetterhead, applyMinistryLetterhead } from "../server/lib/ministry-letterhead.mjs";
 
 const manifest = JSON.parse(await readFile(new URL("../server/templates/ministry/fields.json", import.meta.url), "utf8"));
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -71,8 +72,8 @@ test("saved identities and dates are inserted in original source, including conf
   assert.match(xml, /Ministère de l’Energie/u, "fixed legacy ministry wording is preserved");
   assert.equal(metadata.templateKey, "visa-attestation");
   const local = await prepareMinistryDocx({ ...visaSample, templateKey: "visa-attestation", issuedAt: "2026-10-12T23:30:00Z" });
-  assert.match(strFromU8(unzipSync(local.docx)["word/document.xml"]), /13\/10\/2026/u,
-    "issue date follows the ministry's Algeria timezone, including the UTC midnight boundary");
+  assert.doesNotMatch(strFromU8(unzipSync(local.docx)["word/document.xml"]), /13\/10\/2026/u,
+    "the issue date remains blank even when a server timestamp is supplied");
   const protectedIdentity = await prepareMinistryDocx({ ...visaSample, templateKey: "visa-attestation",
     details: { employeeFamilyName: "SpoofedFamily", employeeGivenName: "SpoofedGiven" } });
   assert.doesNotMatch(strFromU8(unzipSync(protectedIdentity.docx)["word/document.xml"]), /SpoofedFamily|SpoofedGiven/u,
@@ -119,4 +120,64 @@ test("source-language validation blocks wrong-script identity and linguistic fie
     { code: "ERR_MINISTRY_TEMPLATE_FIELDS" });
   await assert.rejects(prepareMinistryDocx({ ...sample, templateKey: "sick-leave", doctorName: "Test Doctor" }),
     { code: "ERR_MINISTRY_TEMPLATE_FIELDS" });
+});
+
+test("all new papers use the supplied letterhead, exact logo and header fonts, preserving the entire body except filled blanks", async () => {
+  const letterhead = await readMinistryLetterhead();
+  const sourcesBefore = new Map();
+  assert.match(strFromU8(letterhead.header), /Diwani Letter/u);
+  assert.match(strFromU8(letterhead.header), /Monotype Corsiva/u);
+  const headerText = [...strFromU8(letterhead.header).matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/gu)].map(match => match[1]).join("");
+  const originalHeader = strFromU8(unzipSync(letterhead.original)["word/header1.xml"]);
+  assert.deepEqual(letterhead.header, unzipSync(letterhead.original)["word/header1.xml"], "header XML is copied byte-for-byte");
+  assert.deepEqual(letterhead.relationships, unzipSync(letterhead.original)["word/_rels/header1.xml.rels"], "header relationships are copied byte-for-byte");
+  assert.deepEqual(letterhead.logo, unzipSync(letterhead.original)["word/media/image1.jpeg"], "the original embedded seal is not substituted");
+  const originalText = [...originalHeader.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/gu)].map(match => match[1]).join("");
+  assert.equal(headerText, originalText, "all supplied header text is preserved exactly");
+  assert.match(headerText, /MINISTRY OF HYDROCARBONS ET DES MINES/u, "supplied wording is not rewritten");
+  for (const [key, specification] of Object.entries(manifest.templates)) {
+    const source = await readMinistryTemplate(key);
+    sourcesBefore.set(key, hash(source.original));
+    if (!specification.usable) continue;
+    const { docx, metadata } = await prepareMinistryDocx({ ...sample, templateKey: key,
+      ...(key === "visa-attestation" ? { grade: "Ingénieur" } : {}),
+      ...(key === "maternity-leave" ? { days: 150 } : {}) });
+    const after = unzipSync(docx);
+    const before = unzipSync(source.original);
+    assert.deepEqual(after["word/header2.xml"], letterhead.header);
+    assert.deepEqual(after["word/media/image1.jpeg"], letterhead.logo);
+    assert.deepEqual(after["word/_rels/header2.xml.rels"], letterhead.relationships);
+    assert.equal(metadata.letterheadSha256, hash(letterhead.original));
+    assert.equal(metadata.logoSha256, hash(letterhead.logo));
+    assert.equal(metadata.printedReference, "handwritten");
+    assert.equal(metadata.printedIssueDate, "handwritten");
+    assert.equal(metadata.letterheadVersion, 2);
+    assert.equal(metadata.fonts[0].family, "Diwani Letter");
+    for (const part of Object.keys(before)) {
+      if (["word/header2.xml", "word/_rels/header2.xml.rels", "[Content_Types].xml"].includes(part)) continue;
+      if (Object.hasOwn(specification.parts, part)) {
+        assert.equal(strFromU8(after[part]).replace(textMarkup, "TEXT"), strFromU8(before[part]).replace(textMarkup, "TEXT"),
+          `${key}: body formatting, positions and styles preserved`);
+      } else assert.deepEqual(after[part], before[part], `${key}: ${part} unchanged`);
+    }
+    const xml = strFromU8(after["word/document.xml"]);
+    assert.doesNotMatch(xml, /000123|DEM-/u, "the internal serial is never printed");
+    // Both exact original blanks must remain unchanged, at their source offsets.
+    const manualFields = specification.parts["word/document.xml"].filter(field => ["reference", "issuedAt"].includes(field.key));
+    assert.ok(manualFields.some(field => field.key === "reference"), `${key}: serial blank identified`);
+    assert.ok(manualFields.some(field => field.key === "issuedAt"), `${key}: issue-date blank identified`);
+    const checked = fillTemplateXml(xml, manualFields, { reference: "HANDWRITTEN_NUMBER", issuedAt: "HANDWRITTEN_DATE" });
+    assert.match(checked, /HANDWRITTEN_NUMBER/u);
+    assert.match(checked, /HANDWRITTEN_DATE/u);
+  }
+  for (const [key, originalHash] of sourcesBefore) {
+    assert.equal(hash((await readMinistryTemplate(key)).original), originalHash, `${key}: source file never overwritten`);
+  }
+  assert.equal(hash((await readMinistryLetterhead()).original), hash(letterhead.original), "supplied letterhead never overwritten");
+});
+
+test("unexpected letterhead targets fail closed rather than editing an unreviewed document", async () => {
+  const letterhead = await readMinistryLetterhead();
+  const { zipSync } = await import("fflate");
+  assert.throws(() => applyMinistryLetterhead(Buffer.from(zipSync({})), letterhead), /Unexpected ministry header/u);
 });

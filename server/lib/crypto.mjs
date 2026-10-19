@@ -2,21 +2,28 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 
 const PASSWORD_HASH = Object.freeze({ N: 2 ** 17, r: 8, p: 1, keyLength: 64, maxmem: 256 * 1024 * 1024 });
 const HASH_CONCURRENCY = 2;
-const HASH_QUEUE_LIMIT = 16;
+const HASH_QUEUE_LIMIT = 32;
 
-export function createPasswordHasher() {
+export function createPasswordHasher({ derive = scrypt, queueTimeoutMs = 5000 } = {}) {
+  if (typeof derive !== "function" || !Number.isSafeInteger(queueTimeoutMs) || queueTimeoutMs < 1 || queueTimeoutMs > 10000) {
+    throw new TypeError("Invalid password queue configuration");
+  }
   let active = 0;
   const waiting = [];
+  let rejected = 0;
 
-  return (password, salt) => new Promise((resolveHash, rejectHash) => {
+  const hash = (password, salt) => new Promise((resolveHash, rejectHash) => {
     if (active >= HASH_CONCURRENCY && waiting.length >= HASH_QUEUE_LIMIT) {
+      rejected++;
       rejectHash(Object.assign(new Error("Password hashing is busy"), { code: "AUTH_BUSY" }));
       return;
     }
 
+    const job = { run: null, timer: null };
     const run = () => {
+      clearTimeout(job.timer);
       active += 1;
-      scrypt(password, salt, PASSWORD_HASH.keyLength, {
+      derive(password, salt, PASSWORD_HASH.keyLength, {
         N: PASSWORD_HASH.N,
         r: PASSWORD_HASH.r,
         p: PASSWORD_HASH.p,
@@ -25,13 +32,25 @@ export function createPasswordHasher() {
         active -= 1;
         if (error) rejectHash(error);
         else resolveHash(derivedKey);
-        waiting.shift()?.();
+        waiting.shift()?.run();
       });
     };
 
     if (active < HASH_CONCURRENCY) run();
-    else waiting.push(run);
+    else {
+      job.run = run;
+      job.timer = setTimeout(() => {
+        const index = waiting.indexOf(job);
+        if (index === -1) return;
+        waiting.splice(index, 1);
+        rejected++;
+        rejectHash(Object.assign(new Error("Password hashing is busy"), { code: "AUTH_BUSY" }));
+      }, queueTimeoutMs);
+      waiting.push(job);
+    }
   });
+  hash.metrics = () => ({ active, waiting: waiting.length, rejected, concurrency: HASH_CONCURRENCY, queueLimit: HASH_QUEUE_LIMIT });
+  return hash;
 }
 
 export function hashSessionToken(token) {

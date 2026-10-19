@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { runtimeGrants } from "../server/db/runtime-grants.mjs";
+import { migrationDatabaseConfig } from "../server/db/mysql.mjs";
+
+test("runtime grant plan omits DDL and protects audits, revisions and migration history", () => {
+  const sql = runtimeGrants({ database: "fixture", user: "runtime_fixture", tables: ["employees", "audit_logs",
+    "employee_career_record_revisions", "portal_sessions", "security_rate_limits", "schema_migrations", "audit_export_outbox"] });
+  assert.match(sql[0], /SELECT, INSERT, UPDATE/u);
+  for (const line of [sql[1], sql[2]]) { assert.match(line, /SELECT, INSERT ON/u); assert.doesNotMatch(line, /UPDATE|DELETE/u); }
+  assert.match(sql[3], /DELETE/u); assert.match(sql[4], /DELETE/u);
+  assert.match(sql[5], /^GRANT SELECT ON/u);
+  assert.doesNotMatch(sql.join("\n"), /ALL|CREATE|DROP|ALTER|TRIGGER|GRANT OPTION|audit_export_outbox/u);
+  assert.throws(() => runtimeGrants({ database: "fixture", user: "root", tables: [] }));
+  assert.throws(() => runtimeGrants({ database: "fixture", user: "a'; DROP USER x", tables: [] }));
+  const policy = runtimeGrants({ database: "fixture", user: "runtime_fixture", tables: ["users", "user_roles", "career_reference_snapshots", "document_files", "payroll_records"] });
+  assert.match(policy[0], /SELECT, UPDATE \(last_login\)/u);
+  assert.match(policy[1], /^GRANT SELECT ON/u);
+  assert.doesNotMatch(policy[2], /UPDATE|DELETE/u); assert.doesNotMatch(policy[3], /UPDATE|DELETE/u);
+  assert.match(policy[4], /^GRANT SELECT ON/u);
+});
+
+test("migration credentials are explicit and never replace runtime configuration", () => {
+  const env = { DB_NAME: "fixture", DB_USER: "runtime", DB_PASSWORD: "fixture", DB_MIGRATION_USER: "migrator", DB_MIGRATION_PASSWORD: "migration-fixture" };
+  assert.equal(migrationDatabaseConfig(env).user, "migrator");
+  assert.equal(env.DB_USER, "runtime");
+  assert.throws(() => migrationDatabaseConfig({ ...env, DB_MIGRATION_USER: "runtime" }), /separate/u);
+});

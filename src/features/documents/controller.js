@@ -1,11 +1,14 @@
+import { createSubmissionKey } from "../../api/submission-key.js";
 import { requestRef, allowedTransitions } from "../../demo/data.js";
 import { hasPermission } from "../../app/access.js";
-import { apiRequest } from "../../api/request.js";
+import { apiRequest, requestListPath, requestPageMetadata, updateRequestPageSummary } from "../../api/request.js";
 import { paperFieldValues, updatePaperDetail, validatePaperDetails } from "./paper-fields.js";
 import { validatePaperValues } from "../../shared/ministry-papers.js";
 
 export function createDocumentController({ state, flash, draw }) {
   let detailRefreshVersion = 0;
+  let listVersion = 0;
+  const submissionKey = createSubmissionKey();
   function updateRequestDetail(key, value) {
     const type = state.documentCatalog.find(item => item.id === state.formType);
     if (!type?.templateKey || state.role !== "employee" || state.page !== "newRequest" || state.step !== 1) return;
@@ -21,22 +24,26 @@ export function createDocumentController({ state, flash, draw }) {
     return !error;
   }
 
-  async function loadRequests() {
-    if (!state.signedIn || !["employee", "hr"].includes(state.role) || state.documentRequestsLoading ||
+  async function loadRequests(page = 1) {
+    if (!state.signedIn || !["employee", "hr"].includes(state.role) ||
         !hasPermission(state, state.role === "employee" ? "requests.view_own" : "requests.view")) return;
     const epoch = state.authEpoch;
+    const version = ++listVersion, context = state.page;
+    const path = requestListPath("document", { page, q: context === "requests" ? state.search : "",
+      status: context === "myDocuments" ? "issued" : context === "requests" ? state.filter : "" });
     state.documentRequestsLoading = true;
     state.documentRequestsError = "";
     draw();
     try {
-      const result = await apiRequest("/api/document-requests");
-      if (state.authEpoch !== epoch) return;
+      const result = await apiRequest(path);
+      if (state.authEpoch !== epoch || version !== listVersion || context !== state.page) return;
       if (!result.ok || !Array.isArray(result.body?.requests)) throw new Error("Requests unavailable");
       state.requests = result.body.requests;
+      state.documentRequestPage = requestPageMetadata(result.body);
     } catch {
-      if (state.authEpoch === epoch) state.documentRequestsError = "documentRequestsUnavailable";
+      if (state.authEpoch === epoch && version === listVersion) state.documentRequestsError = "documentRequestsUnavailable";
     } finally {
-      if (state.authEpoch === epoch) { state.documentRequestsLoading = false; draw(); }
+      if (state.authEpoch === epoch && version === listVersion) { state.documentRequestsLoading = false; draw(); }
     }
   }
 
@@ -78,10 +85,13 @@ export function createDocumentController({ state, flash, draw }) {
       if (type?.templateKey && !validateRequestDetails(typeId)) return;
       const payload = type?.templateKey ? { typeId, details: paperFieldValues(type.requestFields, state.documentRequestDetails || {}) } : { typeId };
       const result = await apiRequest("/api/document-requests", { method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken }, body: JSON.stringify(payload) });
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken,
+          "Idempotency-Key": submissionKey([epoch, flow], payload) }, body: JSON.stringify(payload) });
       if (state.authEpoch !== epoch) return;
       if (!result.ok || !result.body?.request) throw new Error("submission failed");
-      state.requests.unshift(result.body.request);
+      state.documentRequestPage = updateRequestPageSummary(state.documentRequestPage,
+        state.requests.find(item => item.id === result.body.request.id), result.body.request);
+      state.requests = [result.body.request, ...state.requests.filter(item => item.id !== result.body.request.id)];
       if (state.documentFlowVersion === flow) {
         state.createdId = result.body.request.id;
         state.step = 3;
@@ -238,7 +248,8 @@ export function createDocumentController({ state, flash, draw }) {
       flash("loginUnavailable");
     } else {
       const index = state.requests.findIndex(item => item.id === id);
-    if (index !== -1) state.requests[index] = { ...result.body.request, paperDataLoaded: true };
+      state.documentRequestPage = updateRequestPageSummary(state.documentRequestPage, state.requests[index], result.body.request);
+      if (index !== -1) state.requests[index] = { ...result.body.request, paperDataLoaded: true };
       if (state.selectedId === id && state.page === "detail" && state.confirmAction === confirmAction) {
         state.confirmAction = null;
         state.paperIssueDraft = {};

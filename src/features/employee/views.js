@@ -3,6 +3,8 @@ import { people, requestRef } from "../../demo/data.js";
 import { h, documentTypeLabel, personFor, button, pageHeading, card, format, documentRequestList, detailGrid, personCard, taskCard, requestLayout, statusGuidance, documentRequestFeedback, recordCard, recordList } from "../../ui/components.js";
 import { hasPermission } from "../../app/access.js";
 import { renderPaperFields, renderPaperDetails } from "../documents/paper-fields.js";
+import { requiredLeaveDuration } from "../../shared/ministry-papers.js";
+import { requestPagination } from "../../ui/components.js";
 
 export function employeeDashboard(s) {
   const own = s.requests.filter(r => r.employee === "self").sort((a, b) => b.id - a.id);
@@ -68,7 +70,7 @@ export function requestForm(s) {
 
 export function myRequests(s) {
   const own = s.requests.filter(r => r.employee === "self").sort((a, b) => b.id - a.id);
-  return pageHeading(t(s.lang, "documentRequests"), t(s.lang, "documentTrackingIntro"), hasPermission(s, "requests.create") ? button(t(s.lang, "requestDocument"), "new-request") : "") + (documentRequestFeedback(s) || documentRequestList(s, own, true));
+  return pageHeading(t(s.lang, "documentRequests"), t(s.lang, "documentTrackingIntro"), hasPermission(s, "requests.create") ? button(t(s.lang, "requestDocument"), "new-request") : "") + (documentRequestFeedback(s) || documentRequestList(s, own, true)) + requestPagination(s, "document");
 }
 
 export function myDocuments(s) {
@@ -89,7 +91,7 @@ export function myDocuments(s) {
   return pageHeading(t(s.lang, "issuedDocuments"), t(s.lang, "issuedDocumentsIntro")) +
     `<p class="notice">${t(s.lang, "manualSignatureGuidance")}</p>` +
     (s.leaveRequestsError ? `<div class="request-feedback"><p class="form-error" role="alert">${t(s.lang, s.leaveRequestsError)}</p>${button(t(s.lang, "reload"), "reload-leave-requests", "secondary")}</div>` : "") +
-    (documentRequestFeedback(s) || (records.length ? recordList(records) : `<div class="empty-state"><strong>${t(s.lang, "noDocuments")}</strong><p>${t(s.lang, "noIssuedDocumentsHelp")}</p>${button(t(s.lang, "documentRequests"), "my-requests", "secondary")}</div>`));
+    (documentRequestFeedback(s) || (records.length ? recordList(records) : `<div class="empty-state"><strong>${t(s.lang, "noDocuments")}</strong><p>${t(s.lang, "noIssuedDocumentsHelp")}</p>${button(t(s.lang, "documentRequests"), "my-requests", "secondary")}</div>`)) + requestPagination(s, "document") + requestPagination(s, "leave");
 }
 
 export function profile(s) {
@@ -125,12 +127,13 @@ export function employeeLeaveRequest(s) {
     } else if (!availableTypes.length) {
       choices = `<div class="empty-state"><strong>${t(s.lang, "noActiveLeaveTypes")}</strong><p>${t(s.lang, "noActiveLeaveTypesHelp")}</p></div>`;
     } else {
-      const durationHint = selectedType && Number.isInteger(selectedType.defaultDays) && selectedType.defaultDays > 0 ?
+      const fixedDays = requiredLeaveDuration(selectedType?.templateKey);
+      const durationHint = fixedDays !== null ? `${fixedDays} ${t(s.lang, "days")}.` : selectedType && Number.isInteger(selectedType.defaultDays) && selectedType.defaultDays > 0 ?
         `${t(s.lang, "leaveDefaultDays")}: ${selectedType.defaultDays} ${t(s.lang, "days")} · ${t(s.lang, "indicativeOnly")}.` :
-        t(s.lang, "leaveDefaultDaysContext");
+        "";
       choices = `<div class="form-grid request-fields"><div class="field field--full"><label for="leave-type">${t(s.lang, "leaveType")}</label><select id="leave-type" name="typeId" aria-describedby="leave-duration-help" required><option value="">${t(s.lang, "chooseLeaveType")}</option>${availableTypes.map(type => `<option value="${h(type.id)}" ${s.employeeLeaveDraft.typeId === type.id ? "selected" : ""}>${typeName(type)}</option>`).join("")}</select><p class="help-text" id="leave-duration-help">${durationHint}</p></div>
         <div class="field"><label for="leave-start-date">${t(s.lang, "leaveStartDate")}</label><input id="leave-start-date" name="startDate" type="date" value="${h(s.employeeLeaveDraft.startDate)}" required></div>
-        <div class="field"><label for="leave-end-date">${t(s.lang, "leaveEndDate")}</label><input id="leave-end-date" name="endDate" type="date" value="${h(s.employeeLeaveDraft.endDate)}" required></div>
+        <div class="field"><label for="leave-end-date">${t(s.lang, "leaveEndDate")}</label><input id="leave-end-date" name="endDate" type="date" value="${h(s.employeeLeaveDraft.endDate)}" ${fixedDays !== null ? 'readonly aria-readonly="true"' : ""} required></div>
         <div class="field field--full"><label for="leave-reason">${t(s.lang, "leaveReasonOptional")}</label><textarea id="leave-reason" name="reason" maxlength="1000">${h(s.employeeLeaveDraft.reason)}</textarea></div>${selectedType?.templateKey ? renderPaperFields(selectedType.requestFields, s.employeeLeaveDraft.details, s.lang, "leave-paper") : ""}</div>`;
     }
     content = `<h2 class="section-title">${t(s.lang, "chooseLeave")}</h2>${error}<form id="employee-leave-form" novalidate>${choices}<div class="button-row">${button(t(s.lang, "dashboard"), "dashboard", "secondary")}${!s.employeeLeaveCatalogLoading && !s.employeeLeaveCatalogError && availableTypes.length ? button(t(s.lang, "next"), "leave-next", "primary", s.employeeLeaveSubmitBusy ? "disabled" : "") : ""}</div></form>`;

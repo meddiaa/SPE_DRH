@@ -47,8 +47,8 @@ test("refreshed role URLs canonicalize safely and retain role checks", async () 
     assert.equal(logo.status, 200);
     assert.equal(logo.headers.get("content-type"), "image/jpeg");
     assert.deepEqual(Array.from(new Uint8Array(await logo.arrayBuffer()).slice(0, 3)), [255, 216, 255], "Serve the supplied logo as a JPEG image");
-    for (const weight of ["Regular", "Bold"]) {
-      const font = await fetch(`${base}/assets/fonts/NotoSansArabic-${weight}.ttf`);
+    for (const file of ["NotoSansArabic-Regular.ttf", "NotoSansArabic-Bold.ttf", "DIWANI%20BENT.TTF"]) {
+      const font = await fetch(`${base}/assets/fonts/${file}`);
       assert.equal(font.status, 200, "Arabic fonts must be available from the portal itself");
       assert.equal(font.headers.get("content-type"), "font/ttf");
       const bytes = new Uint8Array(await font.arrayBuffer());
@@ -70,7 +70,7 @@ test("refreshed role URLs canonicalize safely and retain role checks", async () 
     for (const module of ["src/app/location.js", "src/shared/algeria-geography.js", "src/shared/algeria-geography-data.js", "src/shared/career-dates.js", "src/features/hr/civil-status-rules.js", "src/features/hr/career-select-options.js", "src/features/hr/career-filter-views.js", "src/features/hr/career-reference-fields.js", "src/features/admin/career-reference-management.js", "src/features/admin/career-reference.css"]) {
       assert.equal((await fetch(`${base}/${module}`)).status, 200, "New shared form modules must be available");
     }
-    for (const path of ["/.env", "/docs/careers-civil-status.md", "/docs/ministry-template-inventory.md", "/docs/ministry-template-fields.json", "/server/templates/ministry/visa-attestation.docx", "/server/templates/ministry/fields.json", "/server/lib/word-to-pdf.ps1", "/assets/personnel.xlsm", "/assets/Attestation_fr_visa.docx", "/server/db/leave-papers.mjs", "/server/lib/ministry-paper.mjs", "/database/reference/geography/communes-source.json", "/scripts/build-geography.mjs"]) {
+    for (const path of ["/.env", "/docs/careers-civil-status.md", "/docs/ministry-template-inventory.md", "/docs/ministry-template-fields.json", "/server/templates/ministry/visa-attestation.docx", "/server/templates/ministry/fields.json", "/server/templates/ministry/letterhead.json", "/assets/fonts/MTCORSVA.TTF", "/assets/fonts/DIWANLTR.TTF", "/server/lib/ministry-letterhead.mjs", "/assets/Ent%C3%AAte%20Courriers%20Structures_Ar_Eng.docx", "/server/lib/word-to-pdf.ps1", "/assets/personnel.xlsm", "/assets/Attestation_fr_visa.docx", "/server/db/leave-papers.mjs", "/server/lib/ministry-paper.mjs", "/database/reference/geography/communes-source.json", "/scripts/build-geography.mjs"]) {
       assert.equal((await fetch(`${base}${path}`)).status, 404);
     }
   } finally {

@@ -1,3 +1,4 @@
+import { denyRequest, sendServiceFailure } from "../lib/security-events.mjs";
 import { getPayrollRecord, listPayrollPeriods, listPayrollRecords, parsePayrollPeriod } from "../db/payroll.mjs";
 import { sendJson } from "../lib/http.mjs";
 
@@ -15,9 +16,9 @@ export function createPayrollFeature(auth, pool) {
       return true;
     }
     const current = await auth.getSession(request);
-    if (!current) { sendJson(response, 401, { error: "Authentication required" }); return true; }
+    if (!current) { await denyRequest(pool, request, response, 401, { error: "Authentication required" }, current); return true; }
     if (current.session.user?.role !== "hr" || !auth.hasPermission(current, "payroll.view")) {
-      sendJson(response, 403, { error: "Forbidden" }); return true;
+      await denyRequest(pool, request, response, 403, { error: "Forbidden" }, current); return true;
     }
     const actor = { userId: current.session.userId, ip: request.socket.remoteAddress || null };
     try {
@@ -46,8 +47,8 @@ export function createPayrollFeature(auth, pool) {
       const result = await getPayrollRecord(pool, { recordId: detail[1] }, actor);
       sendJson(response, result.status, result.status === 200 ? { record: result.record } : { error: result.error });
       return true;
-    } catch {
-      sendJson(response, 500, { error: "Payroll data unavailable" });
+    } catch (error) {
+      sendServiceFailure(response, error, "Payroll data unavailable");
       return true;
     }
   }

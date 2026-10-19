@@ -75,7 +75,12 @@ try {
     }
     throw new Error(`Browser did not reach: ${description}; ${await evaluate('document.body.innerText.slice(-1500)')}`);
   }
-  const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const click = async selector => {
+    await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    if (await evaluate('!!document.querySelector("[data-action=action-confirm]")')) {
+      await evaluate('document.querySelector("[data-action=action-confirm]").click()');
+    }
+  };
   const assertEmptyCareerFilters = async () => assert.deepEqual(await evaluate(`
     ["career-search", "career-name-filter", "career-code-filter", "career-status-filter"]
       .map(id => document.getElementById(id)?.value)
@@ -109,12 +114,12 @@ try {
   const background = selector => evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).backgroundColor`);
   assert.equal(await background('.career-reference-heading [data-action="career-reference-close"]'), "rgb(180, 35, 24)", "close icon is red");
   assert.equal(await background('#career-reference-form [data-action="career-reference-close"]'), "rgb(180, 35, 24)", "cancel is red");
-  assert.equal(await background('[data-action="career-reference-review"]'), "rgb(11, 112, 217)", "forward review is blue");
+  assert.equal(await background('[data-action="career-reference-review"]'), "rgb(33, 124, 61)", "reference review uses its success button style");
   const sharedColors = await evaluate(`(() => {
     const probe = document.createElement('div'); probe.hidden = true; document.body.append(probe);
     try {
       return ['cancel-confirm', 'cancel-catalog-confirm', 'confirm-reject', 'request-next'].map(action => {
-        const button = document.createElement('button'); button.className = 'button button--primary';
+        const button = document.createElement('button'); button.className = action === 'confirm-reject' ? 'button button--danger' : 'button button--primary';
         button.dataset.action = action; probe.append(button);
         const color = getComputedStyle(button).backgroundColor;
         button.disabled = true;
@@ -125,7 +130,7 @@ try {
   assert.deepEqual(sharedColors, [
     ["rgb(180, 35, 24)", "rgb(252, 232, 230)"],
     ["rgb(180, 35, 24)", "rgb(252, 232, 230)"],
-    ["rgb(33, 124, 61)", "rgb(229, 243, 233)"],
+    ["rgb(180, 35, 24)", "rgb(252, 232, 230)"],
     ["rgb(11, 112, 217)", "rgb(229, 239, 248)"]
   ], "Cancellation stays red even when its action name contains confirm; disabled actions retain their color family");
   const effectiveMax = await evaluate('document.querySelector("#career-reference-effective-from").max');
@@ -290,7 +295,7 @@ try {
       "The authorized RH list must display the complete identifier");
   }
   await click('[data-action="career-open"]');
-  await waitFor('!!document.querySelector("#civil-status-form") && document.querySelectorAll("[data-action=career-record-link]").length===3', "reopened civil form");
+  await waitFor('!!document.querySelector("#civil-status-form") && document.querySelectorAll("[data-action=career-record-link]").length===6', "reopened civil form");
   await fillStep("#civil-status-form", {});
   assert.equal(await evaluate('document.querySelector("#civil-status-birthPlace").value'), civil.birthPlace,
     "the value captured on Back survives saving and reopening");
@@ -365,12 +370,12 @@ try {
     await assertEmptyCareerFilters();
   }
   await click('[data-action="career-open"]');
-  await waitFor('!!document.querySelector("#administrative-status-form") && document.querySelectorAll("[data-action=career-record-link]").length===3', "open saved linked form");
+  await waitFor('!!document.querySelector("#administrative-status-form") && document.querySelectorAll("[data-action=career-record-link]").length===6', "open saved linked form");
   assert.equal(await evaluate('!!document.querySelector("[data-action=career-reference-open]") || !!document.querySelector(".career-reference-dialog")'), false,
     "reference management is unavailable while viewing an employee dossier");
   for (const lang of ["fr", "en", "ar"]) {
     await click(`[data-action="language"][data-lang="${lang}"]`);
-    assert.ok(await evaluate('document.querySelectorAll("[data-action=career-record-link]").length===3'));
+    assert.ok(await evaluate('document.querySelectorAll("[data-action=career-record-link]").length===6'));
     assert.equal(await evaluate('!!document.querySelector("[data-action=career-record-history]")'), false);
     assert.equal(await evaluate('document.documentElement.dir'), lang === "ar" ? "rtl" : "ltr");
   }
@@ -402,7 +407,7 @@ try {
   await evaluate('document.querySelector("#administrative-status-seniorPosition").value="Unsaved browser edit"');
   await click('[data-action="administrative-status-close"]');
   assert.equal(await evaluate('!!document.querySelector("#career-action-confirmation-title")'), true, "Close captures un-fired DOM edits and requests confirmation");
-  await click('[data-page="dashboard"]');
+  await click('[data-action="navigate"][data-page="careerCivilStatus"]');
   assert.equal(await evaluate('!!document.querySelector("#career-action-confirmation-title")'), true, "Background navigation is blocked");
   await click('[data-action="career-action-cancel"]');
   assert.equal(await evaluate('document.querySelector("#administrative-status-seniorPosition").value'), "Unsaved browser edit", "Cancel preserves captured edits");

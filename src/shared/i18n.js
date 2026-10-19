@@ -1,7 +1,36 @@
 export const languages = Object.freeze(["ar", "fr", "en"]);
 export const defaultLanguage = languages[0];
 
+const languagePreferenceKey = "spe-drh.language";
+
+// Persist only display language, never account or personnel data.
+export function readLanguagePreference() {
+  try {
+    const saved = globalThis.localStorage?.getItem(languagePreferenceKey);
+    return languages.includes(saved) ? saved : defaultLanguage;
+  } catch {
+    return defaultLanguage;
+  }
+}
+
+export function saveLanguagePreference(language) {
+  if (!languages.includes(language)) return false;
+  try {
+    const storage = globalThis.localStorage;
+    if (!storage) return false;
+    storage.setItem(languagePreferenceKey, language);
+    return true;
+  } catch {
+    // Restricted browser storage must not prevent changing the current UI.
+    return false;
+  }
+}
+
 const messages = {
+  sessionExpired: ["Votre session a expiré. Veuillez vous reconnecter.", "Your session has expired. Please sign in again.", "انتهت صلاحية الجلسة. يرجى تسجيل الدخول من جديد."],
+  actionUnavailable: ["Cette action est indisponible dans cet espace.", "This action is unavailable in this workspace.", "هذا الإجراء غير متاح في هذه المساحة."],
+  leaveDurationInvalid: ["Les dates ne correspondent pas à la durée de ce congé. Vérifiez la date de début.", "The dates do not match this leave's duration. Check the start date.", "التواريخ لا تتوافق مع مدة هذه العطلة. تحقق من تاريخ البداية."],
+  sidebarMainMenu: ["Retour au menu principal", "Back to main menu", "العودة إلى القائمة الرئيسية"],
   careerRankHistory: ["Parcours professionnel dans les grades", "Career history in grades", "المسار المهني في الرتب"],
   careerSeniorPositionHistory: ["Parcours professionnel dans les postes supérieurs", "Career history in senior positions", "المسار المهني في المناصب العليا"],
   careerSeniorFunctionHistory: ["Parcours professionnel dans les fonctions supérieures", "Career history in senior functions", "المسار المهني في الوظائف العليا"],
@@ -9,6 +38,9 @@ const messages = {
   careerHistoryChooseHint: ["Sélectionnez un agent dont l’état civil est enregistré.", "Select an employee with a saved civil status record.", "اختر موظفاً لديه ملف حالة مدنية محفوظ."],
   careerHistoryChoose: ["Sélectionner", "Select", "اختيار"],
   careerHistoryChooseOther: ["Choisir un autre agent", "Choose another employee", "اختيار موظف آخر"],
+  careerSelectedEmployee: ["Dossier de l’agent", "Employee dossier", "ملف الموظف"],
+  careerOpenDossier: ["Ouvrir le dossier", "Open dossier", "فتح الملف"],
+  careerOpeningDossier: ["Ouverture du dossier…", "Opening dossier…", "جارٍ فتح الملف…"],
   careerHistoryNoEmployees: ["Aucun dossier d’état civil ne correspond à la recherche.", "No saved civil status records match the search.", "لا يوجد ملف حالة مدنية محفوظ يطابق البحث."],
   careerHistoryIdentity: ["Identité de l’agent", "Employee identity", "هوية الموظف"],
   careerHistoryLatinName: ["Nom et prénom en caractères latins", "Full name in Latin characters", "الاسم واللقب بالأحرف اللاتينية"],
@@ -68,7 +100,6 @@ const messages = {
   paperMedicalCorrespondenceDate: ["Date du courrier médical (facultative)", "Medical correspondence date (optional)", "تاريخ المراسلة الطبية (اختياري)"],
   paperMedicalSource: ["Organisme émetteur (facultatif)", "Issuing organization (optional)", "الهيئة المرسلة (اختيارية)"],
   paperDoctorName: ["Nom du médecin signataire", "Signing physician’s name", "اسم الطبيب الموقّع"],
-  paperDraftNotice: ["Le papier suit le modèle Word fourni. RH vérifie les champs complétés. Le document reste non signé : il doit être imprimé puis signé à la main et tamponné à la DRH.", "The paper follows the supplied Word template. HR verifies the completed fields. It remains unsigned: print it for handwritten signature and the DRH stamp.", "تتبع الوثيقة نموذج Word المقدم. تتحقق الموارد البشرية من الحقول المستكملة. تبقى الوثيقة غير موقعة؛ يجب طباعتها للتوقيع اليدوي ووضع ختم مديرية الموارد البشرية."],
   paperReviewConfirmed: ["J’ai vérifié les réserves du modèle et la durée accordée.", "I have checked the template warnings and the granted duration.", "تحققت من تحفظات النموذج ومدة العطلة الممنوحة."],
   paperMaternityWarning: ["Alerte à vérifier dans l’interface RH — non imprimée : le modèle mentionne 98 et 150 jours. Confirmez la durée et les dates approuvées avant l’émission.", "HR review warning — shown in the interface only, not printed: the template states both 98 and 150 days. Confirm the approved duration and dates before issuance.", "تنبيه للمراجعة في واجهة الموارد البشرية فقط — لا يُطبع: يذكر النموذج 98 و150 يوماً. يرجى تأكيد المدة والتواريخ المعتمدة قبل الإصدار."],
   paperGenericWarning: ["Alerte à vérifier dans l’interface RH — non imprimée : le modèle générique comporte un texte provisoire incomplet. Confirmez les éléments autorisés avant l’émission.", "HR review warning — shown in the interface only, not printed: the generic template contains unfinished placeholder text. Confirm the authorized wording before issuance.", "تنبيه للمراجعة في واجهة الموارد البشرية فقط — لا يُطبع: يتضمن النموذج العام نصاً مؤقتاً غير مكتمل. يرجى تأكيد الصياغة المعتمدة قبل الإصدار."],
@@ -152,70 +183,35 @@ const messages = {
   language: ["Langue", "Language", "اللغة"],
   signIn: ["Se connecter", "Sign in", "تسجيل الدخول"],
   close: ["Fermer", "Close", "إغلاق"],
-  accountPendingTitle: ["Demande en attente", "Request pending", "الطلب قيد الانتظار"],
-  accountRejectedTitle: ["Demande refusée", "Request rejected", "تم رفض الطلب"],
   signOut: ["Se déconnecter", "Sign out", "تسجيل الخروج"],
   username: ["Identifiant", "Username", "اسم المستخدم"],
   password: ["Mot de passe", "Password", "كلمة المرور"],
   showPassword: ["Afficher le mot de passe", "Show password", "إظهار كلمة المرور"],
   hidePassword: ["Masquer le mot de passe", "Hide password", "إخفاء كلمة المرور"],
   loginIntro: ["Accédez à votre espace personnel.", "Access your personal workspace.", "ادخل إلى مساحتك الشخصية."],
-  demoLogin: ["Utilisez les identifiants qui vous ont été attribués.", "Use the credentials assigned to you.", "استخدم بيانات الدخول المخصصة لك."],
   loginError: ["Saisissez un identifiant et un mot de passe.", "Enter a username and password.", "أدخل اسم المستخدم وكلمة المرور."],
   invalidCredentials: ["Identifiant ou mot de passe incorrect.", "Incorrect username or password.", "اسم المستخدم أو كلمة المرور غير صحيحة."],
-  accountPendingLogin: ["Votre demande de compte attend encore la validation de l’administrateur.", "Your account request is still awaiting administrator approval.", "طلب حسابك لا يزال بانتظار موافقة المسؤول."],
-  accountRejectedLogin: ["Votre demande de compte a été refusée.", "Your account request was rejected.", "تم رفض طلب حسابك."],
-  accountRejectionReason: ["Motif communiqué par l’administrateur :", "Reason given by the administrator:", "السبب الذي قدمه المسؤول:"],
   tooManyAttempts: ["Trop de tentatives. Réessayez plus tard.", "Too many attempts. Try again later.", "محاولات كثيرة جداً. حاول لاحقاً."],
   loginUnavailable: ["Connexion indisponible. Réessayez dans un instant.", "Sign-in is unavailable. Please try again shortly.", "تسجيل الدخول غير متاح. حاول بعد قليل."],
   checkingSession: ["Vérification de votre session…", "Checking your session…", "جارٍ التحقق من جلستك…"],
-  noAccount: ["Vous n’avez pas encore de compte ?", "Don't have an account yet?", "ليس لديك حساب بعد؟"],
-  createAccount: ["Créer un compte", "Create an account", "إنشاء حساب"],
-  accountRequestIntro: ["Renseignez vos informations professionnelles pour demander un accès.", "Enter your employment details to request access.", "أدخل معلوماتك المهنية لطلب الوصول."],
-  registrationDemoNotice: ["Pour cet essai local, utilisez uniquement des données fictives.", "For this local test, use fictional details only.", "في هذا الاختبار المحلي، استخدم بيانات افتراضية فقط."],
   employeeNumber: ["Matricule", "Employee number", "الرقم الوظيفي"],
   firstName: ["Prénom", "First name", "الاسم"],
   lastName: ["Nom", "Last name", "اللقب"],
   dateOfBirth: ["Date de naissance", "Date of birth", "تاريخ الميلاد"],
   email: ["Adresse e-mail professionnelle", "Work email address", "البريد الإلكتروني المهني"],
   phone: ["Téléphone (facultatif)", "Phone (optional)", "الهاتف (اختياري)"],
-  confirmPassword: ["Confirmer le mot de passe", "Confirm password", "تأكيد كلمة المرور"],
-  passwordHelp: ["12 caractères minimum. Choisissez un mot de passe unique.", "At least 12 characters. Choose a unique password.", "12 حرفاً على الأقل. اختر كلمة مرور فريدة."],
-  emailAsUsername: ["Cette adresse sera votre identifiant après validation.", "This address will be your username after approval.", "سيكون هذا البريد اسم المستخدم بعد الموافقة."],
-  sendAccountRequest: ["Envoyer la demande", "Send request", "إرسال الطلب"],
-  accountRequestSent: ["Demande de compte envoyée", "Account request sent", "تم إرسال طلب الحساب"],
-  accountRequestSentText: ["Si votre demande est recevable, un administrateur la vérifiera. L’accès sera possible après validation.", "If your request is eligible, an administrator will review it. Access will be available after approval.", "إذا كان طلبك مستوفياً للشروط، فسيراجعه المسؤول. سيكون الوصول متاحاً بعد الموافقة."],
-  accountRequestCheckLater: ["Revenez sur la page de connexion plus tard pour vérifier votre demande avec vos identifiants. Réessayez de temps en temps tant qu’elle est en attente. En cas de refus, le motif du refus apparaîtra ; après validation, vous pourrez vous connecter.", "Return to the sign-in page later and use your credentials to check your request. Check again from time to time while it is pending. If it is rejected, the reason will appear; once approved, you can sign in.", "عد إلى صفحة تسجيل الدخول لاحقاً واستخدم بياناتك للتحقق من طلبك. أعد المحاولة من وقت لآخر ما دام الطلب قيد الانتظار. إذا رُفض الطلب، فسيظهر سبب الرفض؛ وبعد الموافقة يمكنك تسجيل الدخول."],
   requestReference: ["Référence de la demande", "Request reference", "مرجع الطلب"],
-  backToLogin: ["Retour à la connexion", "Back to sign in", "العودة لتسجيل الدخول"],
-  passwordMismatch: ["Les mots de passe ne correspondent pas.", "Passwords do not match.", "كلمتا المرور غير متطابقتين."],
-  registrationInvalid: ["Vérifiez les informations saisies et le mot de passe.", "Check the entered details and password.", "تحقق من المعلومات المدخلة وكلمة المرور."],
-  registrationFailed: ["Impossible d’envoyer la demande. Réessayez.", "Could not send the request. Please try again.", "تعذر إرسال الطلب. حاول مجدداً."],
-  registrationRateLimited: ["Trop de demandes. Réessayez plus tard.", "Too many requests. Try again later.", "طلبات كثيرة جداً. حاول لاحقاً."],
-  accountRequests: ["Demandes de comptes", "Account requests", "طلبات الحسابات"],
-  accountRequestsIntro: ["Vérifiez l’identité dans le dossier RH avant toute décision.", "Verify identity against the HR record before making a decision.", "تحقق من الهوية في ملف الموارد البشرية قبل اتخاذ القرار."],
   pendingReview: ["À vérifier", "Awaiting review", "بانتظار المراجعة"],
   applicant: ["Demandeur", "Applicant", "صاحب الطلب"],
   receivedOn: ["Reçue le", "Received", "تاريخ الاستلام"],
-  reviewApplication: ["Examiner", "Review", "مراجعة"],
-  accountRequestDetails: ["Détails de la demande de compte", "Account request details", "تفاصيل طلب الحساب"],
-  approveAccount: ["Approuver le compte", "Approve account", "الموافقة على الحساب"],
-  rejectAccount: ["Refuser la demande", "Reject request", "رفض الطلب"],
-  confirmApproveAccount: ["Confirmer l’approbation", "Confirm approval", "تأكيد الموافقة"],
-  confirmRejectAccount: ["Confirmer le refus", "Confirm rejection", "تأكيد الرفض"],
-  accountRejectReasonRequired: ["Indiquez un motif de 5 à 500 caractères.", "Enter a reason of 5 to 500 characters.", "أدخل سبباً من 5 إلى 500 حرف."],
   verifiedIdentity: ["J’ai comparé ces informations au dossier RH officiel.", "I checked these details against the official HR record.", "قارنت هذه المعلومات بملف الموارد البشرية الرسمي."],
   verificationRequired: ["Confirmez la vérification du dossier RH.", "Confirm that you checked the HR record.", "أكد التحقق من ملف الموارد البشرية."],
-  noAccountRequests: ["Aucune demande de compte pour le moment.", "No account requests yet.", "لا توجد طلبات حساب حالياً."],
-  noMatchingAccountRequests: ["Aucune demande ne correspond à votre recherche.", "No account requests match your search.", "لا توجد طلبات حساب تطابق البحث."],
-  accountSearchHint: ["Nom, matricule ou e-mail", "Name, employee number or email", "الاسم أو الرقم الوظيفي أو البريد"],
   reviewUnavailable: ["Impossible de charger ou traiter les demandes. Réessayez.", "Could not load or process requests. Try again.", "تعذر تحميل الطلبات أو معالجتها. حاول مجدداً."],
   reload: ["Réessayer", "Retry", "إعادة المحاولة"],
   employee: ["Employé", "Employee", "الموظف"],
   hr: ["Ressources humaines", "Human Resources", "الموارد البشرية"],
   admin: ["Administration", "Administration", "الإدارة"],
   presentationRole: ["Voir l'espace", "View workspace", "عرض مساحة العمل"],
-  presentationNotice: ["Présentation locale · données fictives · lecture seule", "Local presentation · fictional data · read only", "عرض محلي · بيانات وهمية · للقراءة فقط"],
   dashboard: ["Tableau de bord", "Dashboard", "لوحة التحكم"],
   newRequest: ["Nouvelle demande", "New request", "طلب جديد"],
   myRequests: ["Mes demandes", "My requests", "طلباتي"],
@@ -523,8 +519,6 @@ const messages = {
   confirmIssue: ["Confirmer la délivrance", "Confirm issuance", "تأكيد التسليم"],
   cancel: ["Annuler", "Cancel", "إلغاء"],
   issuedNote: ["Papier prêt à télécharger et à imprimer. La signature manuscrite et le cachet sont réalisés à la DRH.", "Paper ready to download and print. The handwritten signature and stamp are completed at HR.", "الوثيقة جاهزة للتنزيل والطباعة. يتم التوقيع اليدوي ووضع الختم لدى الموارد البشرية."],
-  sampleModule: ["Aperçu de module", "Module preview", "معاينة الوحدة"],
-  sampleModuleText: ["Écran illustratif avec données fictives. Les opérations réelles seront reliées au serveur Node.js.", "Illustrative screen with fictional data. Real operations will be connected to the Node.js server.", "واجهة توضيحية ببيانات افتراضية. ستتصل العمليات الحقيقية بخادم Node.js."],
   employeeFile: ["Dossier employé", "Employee record", "ملف الموظف"],
   role: ["Rôle", "Role", "الدور"],
   active: ["Actif", "Active", "نشط"],
@@ -534,7 +528,6 @@ const messages = {
   privacy: ["Confidentialité", "Privacy", "الخصوصية"],
   accessibility: ["Accessibilité", "Accessibility", "إمكانية الوصول"],
   publicSite: ["Site du ministère", "Ministry website", "موقع الوزارة"],
-  footerDemo: ["Maquette de démonstration · données fictives", "Demo sketch · fictional data", "نموذج توضيحي · بيانات افتراضية"],
   submitted: ["Soumise", "Submitted", "مودع"],
   in_progress: ["En cours", "In progress", "قيد المعالجة"],
   approved: ["Approuvée", "Approved", "مقبول"],
@@ -550,11 +543,7 @@ const messages = {
   accessUnavailable: ["Liste des utilisateurs indisponible. Réessayez.", "User list is unavailable. Try again.", "قائمة المستخدمين غير متاحة. حاول مجدداً."],
   chooseRole: ["Choisir un rôle", "Choose a role", "اختر دوراً"],
   roleRequired: ["Choisissez un rôle avant d'approuver le compte.", "Choose a role before approving the account.", "اختر دوراً قبل الموافقة على الحساب."],
-  adminDashboardStatsNote: ["Visites et demandes de documents ou de congés ne sont pas enregistrées.", "Visits and document or leave requests aren't recorded.", "لا تُسجَّل الزيارات ولا طلبات الوثائق أو العطل."],
-  pendingAccountRequests: ["Demandes de compte à traiter", "Pending account requests", "طلبات الحساب قيد المراجعة"],
-  accountRequestsToday: ["Demandes de compte aujourd’hui", "Account requests today", "طلبات الحساب اليوم"],
   userAccounts: ["Comptes utilisateurs", "User accounts", "حسابات المستخدمين"],
-  rejectedAccountRequests: ["Demandes de compte refusées", "Rejected account requests", "طلبات الحساب المرفوضة"],
   activeDocumentTypes: ["Types de documents disponibles", "Available document types", "أنواع الوثائق المتاحة"],
   activeLeaveTypes: ["Types de congés disponibles", "Available leave types", "أنواع العطل المتاحة"],
   careerTitle: ["Carrières", "Career records", "المسارات المهنية"],
@@ -610,7 +599,7 @@ Object.assign(messages, {
   careerPrintConfirmText: ["L’impression utilisera les valeurs enregistrées du dossier. Les documents imprimés peuvent exposer des données personnelles sensibles.", "Printing uses the saved record values. Printed pages may expose sensitive personal data.", "ستستخدم الطباعة القيم المحفوظة في الملف. قد تكشف الصفحات المطبوعة بيانات شخصية حساسة."],
   careerExportConfirm: ["Continuer", "Continue", "متابعة"],
   careerExportCancel: ["Annuler", "Cancel", "إلغاء"],
-  careerExportTooLarge: ["L’export dépasse la limite de 500 dossiers. Affinez les filtres et réessayez.", "The export exceeds the 500-record limit. Narrow the filters and try again.", "يتجاوز التصدير الحد الأقصى وهو 500 ملف. ضيّق الفلاتر وأعد المحاولة."],
+  careerExportTooLarge: ["Affinez les filtres puis r?essayez l?export.", "Narrow the filters and try exporting again.", "???? ????? ????? ???? ?? ??? ???????."],
   careerExportRecordMissing: ["Le dossier enregistré est introuvable. Actualisez le dossier puis réessayez.", "The saved record could not be found. Refresh the record and try again.", "تعذر العثور على الملف المحفوظ. حدّث الملف وأعد المحاولة."],
   careerExportUnavailable: ["L’export ou l’impression n’a pas pu être préparé. Réessayez.", "The export or print view could not be prepared. Try again.", "تعذر إعداد التصدير أو معاينة الطباعة. أعد المحاولة."]
 });

@@ -4,7 +4,7 @@ import { dialogCloseButton, h } from "../../ui/components.js";
 
 const pages = new Set(["careerCivilStatus", "careerInitialSituation", "careerCurrentSituation"]);
 const sections = Object.freeze({ careerCivilStatus: "civil", careerInitialSituation: "initial", careerCurrentSituation: "current" });
-const canUse = state => state.signedIn && state.role === "hr" && hasPermission(state, "employees.view") &&
+const canUse = state => state.signedIn && state.role === "hr" && hasPermission(state, "employees.view") && hasPermission(state, "employees.export") &&
   !state.presentationMode && pages.has(state.page);
 const recordPhase = state => state.page === "careerCivilStatus" ? state.civilStatusPhase : state.careerAdministrativePhase;
 

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createAccessHandler } from "../server/features/access.mjs";
-import { createRegistrationFeature } from "../server/features/registration.mjs";
 import { createCatalogFeature } from "../server/features/catalog.mjs";
 import { createLeaveFeature } from "../server/features/leaves.mjs";
 import { createDocumentFeature } from "../server/features/documents.mjs";
@@ -17,8 +16,7 @@ const authFor = role => ({
 const forbiddenDb = new Proxy({}, { get() { throw new Error("Unauthorized database access"); } });
 
 for (const [name, factory, url, method, role] of [
-  ["admin users", auth => ({ handle: createAccessHandler(auth) }), "/api/admin/users", "GET", "hr"],
-  ["admin applications", auth => createRegistrationFeature(auth, {}, forbiddenDb), "/api/admin/registration-requests", "GET", "employee"],
+  ["admin users", auth => ({ handle: createAccessHandler(auth, forbiddenDb) }), "/api/admin/users", "GET", "hr"],
   ["admin document creation", auth => createCatalogFeature(auth, forbiddenDb), "/api/admin/document-types", "POST", "hr"],
   ["admin leave creation", auth => createLeaveFeature(auth, forbiddenDb), "/api/admin/leave-types", "POST", "employee"],
   ["document decision", auth => createDocumentFeature(auth, forbiddenDb), "/api/document-requests/2/approve", "POST", "employee"],

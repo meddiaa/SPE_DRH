@@ -77,8 +77,22 @@ export async function verifyHistoryBrowser({ base, employeeId }) {
     for (const [page, count, code] of [["careerRankHistory", 7, "BROWSER-R"], ["careerSeniorPositionHistory", 7, "BROWSER-P"], ["careerSeniorFunctionHistory", 15, "BROWSER-F"]]) {
       await click(`[data-page="${page}"]`);
       await waitFor(`!!document.querySelector('[data-action="career-history-choose"][data-employee-id="${employeeId}"]')`, "saved employee selector");
+      assert.equal(await evaluate('!!document.querySelector(".career-employee-choices .record-card")'), true);
+      const selectedNumber = await evaluate(`document.querySelector('[data-action="career-history-choose"][data-employee-id="${employeeId}"]').closest('.record-card').querySelector('dd').textContent.trim()`);
+      await evaluate(`document.querySelector("#career-history-search-input").value = ${JSON.stringify(selectedNumber)}`);
+      await evaluate('document.querySelector("#career-history-search").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}))');
+      await waitFor(`!!document.querySelector('[data-action="career-history-choose"][data-employee-id="${employeeId}"]:not(:disabled)')`, "filtered employee selector");
       await click(`[data-action="career-history-choose"][data-employee-id="${employeeId}"]`);
       await waitFor('!!document.querySelector("[data-action=career-history-new]")', "selected employee history");
+      assert.equal(await evaluate(`document.querySelector('[data-action="page-return"]').dataset.page === ${JSON.stringify(page)}`), true);
+      assert.equal(await evaluate(`document.querySelectorAll('[data-action="career-record-link"][data-employee-id="${employeeId}"]').length`), 6);
+      await click('[data-action="page-return"]');
+      await waitFor('!!document.querySelector("#career-history-search")', "return to employee list");
+      assert.equal(await evaluate('document.querySelector("#career-history-search-input").value'), selectedNumber);
+      assert.equal(await evaluate(`!!document.querySelector('[data-page="${page}"][aria-current="page"]')`), true);
+      await waitFor(`!!document.querySelector('[data-action="career-history-choose"][data-employee-id="${employeeId}"]:not(:disabled)')`, "restored employee list");
+      await click(`[data-action="career-history-choose"][data-employee-id="${employeeId}"]`);
+      await waitFor('!!document.querySelector("[data-action=career-history-new]")', "reselected employee history");
       assert.equal(await evaluate('document.querySelectorAll("table.career-register thead th").length'), count + 1);
       await click('[data-action="career-history-new"]');
       await waitFor('!!document.querySelector("#career-history-form input")', "new event form");
@@ -95,8 +109,9 @@ export async function verifyHistoryBrowser({ base, employeeId }) {
         await fill({ title: "رئيس مكتب تجريبي", level, decisionNo: code, decisionDate: "2011-01-01" });
         assert.ok(await evaluate('document.querySelector("[name=indexAllowance]").value'), "index allowance calculates immediately");
       } else {
-        const title = await evaluate('document.querySelector("[name=title]").options[1].value');
-        await fill({ title, interimDecisionNo: code, interimDecisionDate: "2012-01-01" });
+        assert.equal(await evaluate('document.querySelector("[name=title]").type'), "text");
+        const category = await evaluate('document.querySelector("[name=category]").options[1].value');
+        await fill({ title: "وظيفة عليا تجريبية", category, interimDecisionNo: code, interimDecisionDate: "2012-01-01" });
         assert.equal(await evaluate('document.querySelectorAll("#career-history-form [name]").length'), 15);
       }
       await evaluate('document.querySelector("#career-history-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}))');
@@ -119,6 +134,18 @@ export async function verifyHistoryBrowser({ base, employeeId }) {
       assert.equal(await evaluate('document.documentElement.dir'), "rtl");
       assert.equal(await evaluate('!!document.querySelector("[data-action=career-history-new]")'), true);
     }
+    for (const page of ["careerCivilStatus", "careerInitialSituation", "careerCurrentSituation", "careerRankHistory", "careerSeniorPositionHistory", "careerSeniorFunctionHistory"]) {
+      await click(`[data-action="career-record-link"][data-page="${page}"]`);
+      await waitFor(`document.querySelectorAll('[data-action="career-record-link"][data-employee-id="${employeeId}"]').length === 6 && !!document.querySelector('[data-action="career-record-link"][data-page="${page}"][aria-current="page"]') && !!document.querySelector('[data-action="career-record-link"]:not(:disabled)')`, "linked section for same employee");
+      assert.equal(await evaluate('!!document.querySelector(".career-employee-summary")'), true);
+      assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+    }
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, "Linked dossier fits an Arabic mobile screen");
+    await click('[data-action="page-return"]');
+    await waitFor('!!document.querySelector("#career-history-search")', "mobile employee selector");
+    await waitFor(`!!document.querySelector('[data-action="career-history-choose"][data-employee-id="${employeeId}"]:not(:disabled)')`, "mobile employee cards");
+    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, "Employee cards fit a mobile screen");
     await send("Page.reload");
     await waitFor('!!document.querySelector("[data-page=careerSeniorFunctionHistory][aria-current=page]") && !!document.querySelector("#career-history-search")', "route after refresh");
     assert.deepEqual(failedModules, [], "all imported modules are served");

@@ -5,7 +5,6 @@ import { render } from "../../src/views.js";
 import { navigation } from "../../src/ui/navigation.js";
 import { employeeDashboard, myRequests, myDocuments } from "../../src/features/employee/views.js";
 import { leaveList } from "../../src/features/leaves/request-views.js";
-import { accountRequestResults } from "../../src/features/admin/views.js";
 import { createAuthController } from "../../src/features/auth/controller.js";
 import { pageLocation, restorePageLocation } from "../../src/app/location.js";
 import { canPage } from "../../src/app/access.js";
@@ -13,7 +12,7 @@ import { canPage } from "../../src/app/access.js";
 const permissions = {
   employee: ["requests.create", "requests.view_own", "documents.view_own"],
   hr: ["requests.view", "requests.process", "documents.issue", "employees.view", "employees.manage", "payroll.view", "history.view"],
-  admin: ["accounts.review", "users.view", "audit.view", "catalog.manage", "leave_types.manage", "career_references.manage"]
+  admin: ["users.view", "audit.view", "catalog.manage", "leave_types.manage", "career_references.manage"]
 };
 function pageState(role = "employee", overrides = {}) {
   return { ...structuredClone(initialState), lang: "fr", signedIn: true, loading: false, role, page: "dashboard",
@@ -94,8 +93,14 @@ test("page locations retain only permitted section names and omit personal recor
   for (const hash of ["#users", "#constructor", "#careerCurrentSituation?nin=PRIVATE", "#" + "a".repeat(101)]) {
     assert.equal(restorePageLocation(state, hash), "dashboard");
   }
+  for (const hash of ["#accountRequests", "#accountRequestDetail", "#documents"]) {
+    assert.equal(restorePageLocation(state, hash), "dashboard", `${hash} is no longer a permitted HR section`);
+  }
+  for (const page of ["accountRequests", "accountRequestDetail"]) {
+    assert.equal(pageLocation(pageState("admin", { page })), "/admin");
+  }
   for (const [role, page, parent] of [["employee", "detail", "myRequests"], ["hr", "detail", "requests"],
-    ["employee", "leaveDetail", "myLeaves"], ["hr", "leaveDetail", "leave"], ["admin", "accountRequestDetail", "accountRequests"]]) {
+    ["employee", "leaveDetail", "myLeaves"], ["hr", "leaveDetail", "leave"]]) {
     assert.equal(pageLocation(pageState(role, { page, selectedId: 123 })), `/${role}#${parent}`);
     assert.equal(restorePageLocation(pageState(role), `#${page}`), parent);
   }
@@ -117,8 +122,7 @@ test("employee navigation groups the available tasks and exposes a controlled mo
 test("a request detail keeps its parent section visibly selected", () => {
   for (const [role, page, want] of [
     ["employee", "detail", "myRequests"], ["employee", "leaveDetail", "myLeaves"],
-    ["hr", "detail", "requests"], ["hr", "leaveDetail", "leave"],
-    ["admin", "accountRequestDetail", "accountRequests"]
+    ["hr", "detail", "requests"], ["hr", "leaveDetail", "leave"]
   ]) {
     const html = render(pageState(role, { page }));
     const active = [...html.matchAll(/data-page="([^"]+)" aria-current="page"/gu)].map(match => match[1]);
@@ -167,8 +171,8 @@ test("the same task navigation works in French, English and Arabic", () => {
   }
 });
 
-test("RH document screens show an unavailable source and retry instead of an empty queue", () => {
-  for (const page of ["dashboard", "requests", "documents"]) {
+test("implemented RH request screens show an unavailable source and retry instead of an empty queue", () => {
+  for (const page of ["dashboard", "requests"]) {
     const html = render(pageState("hr", { page, documentRequestsError: "documentRequestsUnavailable" }));
     assert.match(html, /role="alert"/u, page);
     assert.match(html, /data-action="reload-document-requests"/u, page);
@@ -261,15 +265,9 @@ test("leave cards retain date and duration information and status/search filters
   assert.doesNotMatch(html, /CONGE-000011/u);
 });
 
-test("account request cards retain review actions and filtered results", () => {
-  const state = pageState("admin", { accountRequestStatus: "pending", accountRequestSearch: "Agent",
-    registrationRequests: [
-      { requestId: "ACC-1", firstName: "Agent", lastName: "<test>", employeeNumber: "EMP-1", email: "agent@example.test", status: "pending", submittedAt: "2026-10-05" },
-      { requestId: "ACC-2", firstName: "Agent", lastName: "Other", status: "approved", submittedAt: "2026-10-04" }
-    ] });
-  const html = accountRequestResults(state);
-  assert.equal((html.match(/<li class="record-card"/gu) || []).length, 1);
-  assert.match(html, /data-action="open-account-request" data-id="ACC-1"/u);
-  assert.match(html, /Agent &lt;test&gt;/u);
-  assert.doesNotMatch(html, /ACC-2|Agent <test>/u);
+test("removed admin account-review and HR document routes never render fictional previews", () => {
+  const accountReview = render(pageState("admin", { page: "accountRequests" }));
+  assert.doesNotMatch(accountReview, /create-account|accountRequests|approve-account|reject-account|sampleModuleText/u);
+  const hrDocuments = render(pageState("hr", { page: "documents" }));
+  assert.doesNotMatch(hrDocuments, /sampleModuleText|Illustrative screen|Écran illustratif|data-page="documents"/u);
 });

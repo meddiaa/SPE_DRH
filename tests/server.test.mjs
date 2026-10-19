@@ -104,20 +104,6 @@ async function login(username, password) {
   return { response, body: response.status === 200 ? await response.json() : null };
 }
 
-async function registrationRequest(fields, { csrfToken: suppliedToken, csrfCookie: suppliedCookie, origin: requestOrigin = origin() } = {}) {
-  const csrf = suppliedToken ? { csrfToken: suppliedToken, csrfCookie: suppliedCookie } : await anonymousCsrf();
-  return fetch(`${baseUrl}/api/registration-requests`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Origin: requestOrigin,
-      "X-CSRF-Token": csrf.csrfToken,
-      Cookie: `portal_csrf=${csrf.csrfCookie}`
-    },
-    body: JSON.stringify(fields)
-  });
-}
-
 async function adminSession() {
   const { response, body } = await login("admin", "admin");
   assert.equal(response.status, 200);
@@ -127,23 +113,18 @@ async function adminSession() {
   };
 }
 
-const applicant = (overrides = {}) => ({
-  employeeNumber: "EMP-00888",
-  firstName: "Nadia",
-  lastName: "Test",
-  dateOfBirth: "1994-03-12",
-  email: "nadia.test@example.com",
-  phone: "+213555123456",
-  password: "a-long-demo-password-2026",
-  ...overrides
-});
-
-async function adminRegistrationAction(path, action, { cookie, csrfToken }, token = csrfToken, verification = action.endsWith("/approve") ? { verifiedAgainstHrRecord: true, roleId: "employee" } : { reason: "Dossier RH incomplet" }) {
-  return fetch(`${baseUrl}${path}/${action}`, {
-    method: "POST",
-    headers: { Origin: origin(), "X-CSRF-Token": token, Cookie: cookie, ...(verification ? { "Content-Type": "application/json" } : {}) },
-    ...(verification ? { body: JSON.stringify(verification) } : {})
-  });
+async function createFixtureEmployeeAccount(employeeNumber, username) {
+  const [[source]] = await database.execute("SELECT password_hash FROM users WHERE username = 'employee@example.com'");
+  const [[role]] = await database.execute("SELECT role_id FROM roles WHERE role_name = 'employee'");
+  const [employee] = await database.execute(`INSERT INTO employees
+    (employee_number, first_name, last_name, date_of_birth, email)
+    VALUES (?, 'Imported', 'Fixture', '1991-02-03', ?)`, [employeeNumber, username]);
+  const [user] = await database.execute(`INSERT INTO users (username, password_hash, employee_id)
+    VALUES (?, ?, ?)`, [username, source.password_hash, employee.insertId]);
+  await database.execute("INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", [user.insertId, role.role_id]);
+  await database.execute("INSERT INTO user_profiles (user_id, public_id, display_name) VALUES (?, ?, ?)",
+    [user.insertId, `fixture-${employeeNumber}`, "Imported Fixture"]);
+  return login(username, "employee");
 }
 
 test("account listing stays protected and role-creation endpoints are absent", async () => {
@@ -274,25 +255,37 @@ test("leave types can be created and retired only by an administrator", async ()
   assert.ok(!authEvents.some(event => JSON.stringify(event).includes(entry.names.fr)));
 });
 
-test("approval requires one of the three fixed roles", async () => {
+test("retired account registration and admin review endpoints are absent", async () => {
   const admin = await adminSession();
-  const pending = await registrationRequest(applicant({ employeeNumber: "EMP-00997", email: "limited.rh@example.com" }));
-  const { requestId } = await pending.json();
-  assert.equal((await adminRegistrationAction("/api/admin/registration-requests", `${requestId}/approve`, admin, admin.csrfToken, { verifiedAgainstHrRecord: true })).status, 400);
-  assert.equal((await adminRegistrationAction("/api/admin/registration-requests", `${requestId}/approve`, admin, admin.csrfToken, { verifiedAgainstHrRecord: true, roleId: "unknown" })).status, 400);
-  assert.equal((await adminRegistrationAction("/api/admin/registration-requests", `${requestId}/approve`, admin, admin.csrfToken, { verifiedAgainstHrRecord: true, roleId: "role-previously-created" })).status, 400);
-  const approved = await adminRegistrationAction("/api/admin/registration-requests", `${requestId}/approve`, admin, admin.csrfToken, { verifiedAgainstHrRecord: true, roleId: "hr" });
-  assert.equal(approved.status, 200);
-  const { response, body } = await login("limited.rh@example.com", "a-long-demo-password-2026");
-  assert.equal(response.status, 200);
-  assert.equal(body.user.role, "hr");
-  assert.equal(body.user.roleId, "hr");
-  assert.ok(body.user.permissions.includes("requests.view"));
-  const cookie = `portal_session=${cookieValue(response, "portal_session")}`;
-  assert.equal((await fetch(`${baseUrl}/hr`, { headers: { Cookie: cookie } })).status, 200);
-  assert.equal((await fetch(`${baseUrl}/rh`, { headers: { Cookie: cookie } })).status, 200);
-  assert.equal((await fetch(`${baseUrl}/admin`, { headers: { Cookie: cookie } })).status, 403);
-  assert.equal((await fetch(`${baseUrl}/api/admin/users`, { headers: { Cookie: cookie } })).status, 403);
+  const csrf = await anonymousCsrf();
+  const retired = [
+    ["GET", "/api/registration-requests", null, { Cookie: `portal_csrf=${csrf.csrfCookie}` }],
+    ["POST", "/api/registration-requests", { employeeNumber: "EMP-00128" }, {
+      Origin: origin(), "X-CSRF-Token": csrf.csrfToken, Cookie: `portal_csrf=${csrf.csrfCookie}`, "Content-Type": "application/json"
+    }],
+    ["GET", "/api/admin/registration-requests", null, { Cookie: admin.cookie }],
+    ["POST", "/api/admin/registration-requests/1/approve", {}, {
+      Origin: origin(), "X-CSRF-Token": admin.csrfToken, Cookie: admin.cookie, "Content-Type": "application/json"
+    }]
+  ];
+  for (const [method, path, body, headers] of retired) {
+    const response = await fetch(`${baseUrl}${path}`, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}) });
+    assert.equal(response.status, 404, `${method} ${path} is retired`);
+  }
+  for (const credentials of [["rh@example.com", "rhrh"], ["employee@example.com", "employee"]]) {
+    const { response: loginResponse, body } = await login(...credentials);
+    const cookie = cookieHeader(`portal_session=${cookieValue(loginResponse, "portal_session")}`,
+      `portal_csrf=${cookieValue(loginResponse, "portal_csrf")}`);
+    assert.ok(!body.user.permissions.includes("accounts.review"));
+    const get = await fetch(`${baseUrl}/api/admin/registration-requests`, { headers: { Cookie: cookie } });
+    assert.equal(get.status, 404);
+    const post = await fetch(`${baseUrl}/api/admin/registration-requests/1/approve`, { method: "POST",
+      headers: { Origin: origin(), Cookie: cookie, "X-CSRF-Token": body.csrfToken, "Content-Type": "application/json" },
+      body: JSON.stringify({ roleId: "admin" }) });
+    assert.equal(post.status, 404);
+  }
+  const session = await fetch(`${baseUrl}/api/auth/session`, { headers: { Cookie: admin.cookie } });
+  assert.ok(!(await session.json()).user.permissions.includes("accounts.review"));
 });
 
 test("demo accounts authenticate into server assigned roles and role routes enforce access", async () => {
@@ -382,160 +375,6 @@ test("login rejects invalid credentials and CSRF or cross-origin requests", asyn
   assert.deepEqual(await badCredentials.json(), { error: "Invalid username or password" });
 });
 
-test("registration requests stay pending until an admin approves, then create employee login", async () => {
-  const submitted = await registrationRequest(applicant());
-  assert.equal(submitted.status, 202);
-  const receipt = await submitted.json();
-  assert.equal(receipt.status, "pending");
-  assert.match(receipt.requestId, /^[A-Za-z0-9_-]{32}$/);
-
-  const beforeApproval = await login("nadia.test@example.com", "a-long-demo-password-2026");
-  assert.equal(beforeApproval.response.status, 403);
-  assert.deepEqual(await beforeApproval.response.json(), { error: "account_pending" });
-  assert.equal(cookieValue(beforeApproval.response, "portal_session"), undefined);
-  const wrongPendingPassword = await login("nadia.test@example.com", "wrong-password");
-  assert.equal(wrongPendingPassword.response.status, 401);
-  assert.deepEqual(await wrongPendingPassword.response.json(), { error: "Invalid username or password" });
-
-  const admin = await adminSession();
-  const listResponse = await fetch(`${baseUrl}/api/admin/registration-requests`, { headers: { Cookie: admin.cookie } });
-  assert.equal(listResponse.status, 200);
-  const list = await listResponse.json();
-  const pending = list.requests.find(request => request.requestId === receipt.requestId);
-  assert.deepEqual(pending, {
-    requestId: receipt.requestId,
-    status: "pending",
-    submittedAt: pending.submittedAt,
-    employeeNumber: "EMP-00888",
-    firstName: "Nadia",
-    lastName: "Test",
-    dateOfBirth: "1994-03-12",
-    email: "nadia.test@example.com",
-    phone: "+213555123456",
-    roleId: null
-  });
-  assert.doesNotMatch(JSON.stringify(list), /password|hash|a-long-demo-password-2026/i);
-
-  const rejectedWithoutCsrf = await adminRegistrationAction("/api/admin/registration-requests", `${receipt.requestId}/approve`, admin, "invalid");
-  assert.equal(rejectedWithoutCsrf.status, 403);
-  const rejectedWithoutVerification = await adminRegistrationAction("/api/admin/registration-requests", `${receipt.requestId}/approve`, admin, admin.csrfToken, null);
-  assert.equal(rejectedWithoutVerification.status, 400);
-  const approved = await adminRegistrationAction("/api/admin/registration-requests", `${receipt.requestId}/approve`, admin);
-  assert.equal(approved.status, 200);
-  assert.deepEqual(await approved.json(), { requestId: receipt.requestId, status: "approved" });
-  assert.ok(authEvents.some(event => event.event === "registration_request_approved" && event.requestId === receipt.requestId && event.actorId === "admin"));
-
-  const acceptedLogin = await login("nadia.test@example.com", "a-long-demo-password-2026");
-  assert.equal(acceptedLogin.response.status, 200);
-  assert.equal(acceptedLogin.body.user.role, "employee");
-  assert.equal(acceptedLogin.body.user.username, "nadia.test@example.com");
-  assert.equal(acceptedLogin.body.user.employeeNumber, "EMP-00888");
-});
-
-test("admin registration queue and decisions are restricted to administrators", async () => {
-  const anonymous = await fetch(`${baseUrl}/api/admin/registration-requests`);
-  assert.equal(anonymous.status, 401);
-
-  for (const credentials of [["rh@example.com", "rhrh"], ["employee@example.com", "employee"]]) {
-    const { response } = await login(...credentials);
-    const cookie = cookieHeader(`portal_session=${cookieValue(response, "portal_session")}`);
-    const deniedList = await fetch(`${baseUrl}/api/admin/registration-requests`, { headers: { Cookie: cookie } });
-    assert.equal(deniedList.status, 403);
-    const deniedAction = await fetch(`${baseUrl}/api/admin/registration-requests/not-a-real-id/approve`, {
-      method: "POST", headers: { Origin: origin(), Cookie: cookie }
-    });
-    assert.equal(deniedAction.status, 403);
-  }
-});
-
-test("duplicate registrations return a generic receipt and only one account can be approved", async () => {
-  const [first, second] = await Promise.all([
-    registrationRequest(applicant({ employeeNumber: "EMP-00889", email: "duplicate@example.com" })),
-    registrationRequest(applicant({ employeeNumber: "EMP-00889", email: "duplicate@example.com" }))
-  ]);
-  assert.equal(first.status, 202);
-  assert.equal(second.status, 202);
-  const firstReceipt = await first.json();
-  const secondReceipt = await second.json();
-  assert.equal(typeof firstReceipt.requestId, "string");
-  assert.equal(typeof secondReceipt.requestId, "string");
-  assert.equal(secondReceipt.status, "pending");
-  assert.notEqual(secondReceipt.requestId, firstReceipt.requestId);
-
-  const admin = await adminSession();
-  const list = await fetch(`${baseUrl}/api/admin/registration-requests`, { headers: { Cookie: admin.cookie } });
-  assert.equal(list.status, 200);
-  assert.equal((await list.json()).requests.filter(request => request.employeeNumber === "EMP-00889").length, 1);
-
-  const existingEmployee = await registrationRequest(applicant({ employeeNumber: "EMP-00128", email: "another.sam@example.com" }));
-  assert.equal(existingEmployee.status, 202);
-  const refreshed = await fetch(`${baseUrl}/api/admin/registration-requests`, { headers: { Cookie: admin.cookie } });
-  assert.equal((await refreshed.json()).requests.some(request => request.email === "another.sam@example.com"), false);
-});
-
-test("an administrator can reject a request without creating a login", async () => {
-  const submitted = await registrationRequest(applicant({ employeeNumber: "EMP-00890", email: "rejected@example.com" }));
-  const receipt = await submitted.json();
-  const admin = await adminSession();
-  const path = "/api/admin/registration-requests";
-  assert.equal((await adminRegistrationAction(path, `${receipt.requestId}/reject`, admin, "wrong")).status, 403);
-  assert.equal((await adminRegistrationAction(path, `${receipt.requestId}/reject`, admin, admin.csrfToken, null)).status, 400);
-  assert.equal((await adminRegistrationAction(path, `${receipt.requestId}/reject`, admin, admin.csrfToken, { reason: "Non" })).status, 400);
-  assert.equal((await adminRegistrationAction(path, `${receipt.requestId}/reject`, admin, admin.csrfToken, { reason: "<script>alert(1)</script>" })).status, 400);
-  assert.equal((await adminRegistrationAction(path, `${receipt.requestId}/reject`, admin, admin.csrfToken, { reason: "x".repeat(501) })).status, 400);
-  const rejected = await adminRegistrationAction("/api/admin/registration-requests", `${receipt.requestId}/reject`, admin);
-  assert.equal(rejected.status, 200);
-  assert.deepEqual(await rejected.json(), { requestId: receipt.requestId, status: "rejected" });
-  const list = await fetch(`${baseUrl}/api/admin/registration-requests`, { headers: { Cookie: admin.cookie } });
-  assert.equal((await list.json()).requests.find(item => item.requestId === receipt.requestId).rejectionReason, "Dossier RH incomplet");
-
-  const rejectedLogin = await login("rejected@example.com", "a-long-demo-password-2026");
-  assert.equal(rejectedLogin.response.status, 403);
-  assert.deepEqual(await rejectedLogin.response.json(), { error: "account_rejected", reason: "Dossier RH incomplet" });
-  assert.equal(cookieValue(rejectedLogin.response, "portal_session"), undefined);
-  const wrongPassword = await login("rejected@example.com", "wrong-password");
-  assert.equal(wrongPassword.response.status, 401);
-  assert.deepEqual(await wrongPassword.response.json(), { error: "Invalid username or password" });
-  assert.ok(!authEvents.some(event => JSON.stringify(event).includes("Dossier RH incomplet")));
-
-  const reapplied = await registrationRequest(applicant({ employeeNumber: "EMP-00890", email: "rejected@example.com", password: "another-long-password-2026" }));
-  assert.equal(reapplied.status, 202);
-  const oldPassword = await login("rejected@example.com", "a-long-demo-password-2026");
-  assert.equal(oldPassword.response.status, 401);
-  const awaitingReview = await login("rejected@example.com", "another-long-password-2026");
-  assert.equal(awaitingReview.response.status, 403);
-  assert.deepEqual(await awaitingReview.response.json(), { error: "account_pending" });
-  const newReceipt = await reapplied.json();
-  assert.equal((await adminRegistrationAction(path, `${newReceipt.requestId}/approve`, admin)).status, 409);
-  await database.execute(`INSERT INTO employees
-    (employee_number, first_name, last_name, date_of_birth, email)
-    VALUES ('EMP-00890', 'Nadia', 'Test', '1994-03-12', 'rejected@example.com')`);
-  assert.equal((await adminRegistrationAction(path, `${newReceipt.requestId}/approve`, admin)).status, 200);
-  assert.equal((await login("rejected@example.com", "another-long-password-2026")).response.status, 200);
-});
-
-test("registration enforces same-origin, CSRF, strong password, and request rate limits", async () => {
-  const csrf = await anonymousCsrf();
-  const invalidCsrf = await registrationRequest(applicant({ email: "csrf@example.com" }), { ...csrf, csrfToken: "invalid" });
-  assert.equal(invalidCsrf.status, 403);
-  const crossOrigin = await registrationRequest(applicant({ email: "origin@example.com" }), { ...csrf, origin: "https://attacker.example" });
-  assert.equal(crossOrigin.status, 403);
-  const weakPassword = await registrationRequest(applicant({ email: "weak@example.com", password: "short" }));
-  assert.equal(weakPassword.status, 400);
-  const invalidDate = await registrationRequest(applicant({ email: "date@example.com", dateOfBirth: "2026-02-30" }));
-  assert.equal(invalidDate.status, 400);
-  const futureDate = await registrationRequest(applicant({ email: "future@example.com", dateOfBirth: "2999-01-01" }));
-  assert.equal(futureDate.status, 400);
-
-  let limitedResponse;
-  for (let attempt = 0; attempt < 16; attempt += 1) {
-    limitedResponse = await registrationRequest({ invalid: true });
-    if (limitedResponse.status === 429) break;
-  }
-  assert.equal(limitedResponse.status, 429);
-  assert.ok(Number(limitedResponse.headers.get("retry-after")) > 0);
-});
-
 test("document journey is authorized, audited, durable, and private across employees", async () => {
   await persistCivilIdentity("EMP-00128", {
     firstNameAr: "سميرة", familyNameAr: "بن علي", firstNameLatin: "Samira", familyNameLatin: "Benali"
@@ -580,11 +419,7 @@ test("document journey is authorized, audited, durable, and private across emplo
   assert.equal(file.headers.get("content-type"), "application/pdf");
   assert.equal(Buffer.from(await file.arrayBuffer()).subarray(0, 4).toString(), "%PDF");
 
-  const application = await registrationRequest(applicant());
-  assert.equal(application.status, 202);
-  const receipt = await application.json();
   const admin = await adminSession();
-  assert.equal((await adminRegistrationAction("/api/admin/registration-requests", `${receipt.requestId}/approve`, admin)).status, 200);
   const addedType = await fetch(`${baseUrl}/api/admin/document-types`, { method: "POST",
     headers: { Origin: origin(), Cookie: admin.cookie, "X-CSRF-Token": admin.csrfToken, "Content-Type": "application/json" },
     body: JSON.stringify({ kind: "attestation", names: { fr: "Attestation de stage", en: "Internship attestation", ar: "شهادة تربص" } }) });
@@ -595,7 +430,7 @@ test("document journey is authorized, audited, durable, and private across emplo
     body: JSON.stringify({ names: { fr: "Congé test", en: "Test leave", ar: "عطلة تجريبية" }, defaultDays: 2 }) });
   assert.equal(addedLeave.status, 201);
   const persistedLeaveId = (await addedLeave.json()).type.id;
-  const otherLogin = await login("nadia.test@example.com", "a-long-demo-password-2026");
+  const otherLogin = await createFixtureEmployeeAccount("TEST-OTHER-001", "other-fixture@example.test");
   assert.equal(otherLogin.response.status, 200);
   const otherCookie = `portal_session=${cookieValue(otherLogin.response, "portal_session")}`;
   assert.equal((await fetch(`${baseUrl}/api/document-requests/${created.id}`, { headers: { Cookie: otherCookie } })).status, 404);
@@ -612,12 +447,12 @@ test("document journey is authorized, audited, durable, and private across emplo
   assert.equal(restored.status, 200);
   assert.equal((await restored.json()).request.status, "issued");
   assert.equal((await fetch(`${baseUrl}/api/document-requests/${created.id}/download`, { headers: { Cookie: employee.cookie } })).status, 200);
-  assert.equal((await fetch(`${baseUrl}/api/admin/registration-requests`, { headers: { Cookie: admin.cookie } })).status, 200);
+  assert.equal((await fetch(`${baseUrl}/api/admin/registration-requests`, { headers: { Cookie: admin.cookie } })).status, 404);
   const restoredTypes = await fetch(`${baseUrl}/api/document-types`, { headers: { Cookie: employee.cookie } });
   assert.ok((await restoredTypes.json()).types.some(type => type.id === persistedTypeId));
   const restoredLeaves = await fetch(`${baseUrl}/api/leave-types`, { headers: { Cookie: employee.cookie } });
   assert.ok((await restoredLeaves.json()).types.some(type => type.id === persistedLeaveId));
-  assert.equal((await login("nadia.test@example.com", "a-long-demo-password-2026")).response.status, 200);
+  assert.equal((await login("other-fixture@example.test", "employee")).response.status, 200);
   const [workflow] = await database.execute("SELECT action FROM workflow_actions WHERE entity_type = 'DOCUMENT_REQUEST' AND entity_id = ? ORDER BY workflow_action_id", [created.id]);
   assert.deepEqual(workflow.map(row => row.action), ["SUBMITTED", "IN_REVIEW", "APPROVED", "ISSUED"]);
   const [audits] = await database.execute("SELECT action_type FROM audit_logs WHERE entity_type = 'DOCUMENT_REQUEST' AND entity_id = ?", [created.id]);
@@ -678,20 +513,15 @@ test("Word conversion failure returns 503 and leaves issuance rows and workflow 
   assert.equal(freshEmployeeLogin.response.status, 200);
 });
 
-test("approval cannot attach an account to a different employee record", async () => {
-  const submitted = await registrationRequest(applicant({ firstName: "Another", email: "nadia.test@example.com" }));
-  assert.equal(submitted.status, 202);
-  const receipt = await submitted.json();
-  const admin = await adminSession();
-  const decision = await adminRegistrationAction("/api/admin/registration-requests", `${receipt.requestId}/approve`, admin);
-  assert.equal(decision.status, 409);
-  assert.equal((await decision.json()).error, "employee_record_mismatch");
-  const [accounts] = await database.execute("SELECT user_id FROM users WHERE username = 'nadia.test@example.com'");
-  assert.equal(accounts.length, 0);
-  const [applications] = await database.execute("SELECT status FROM account_applications WHERE request_id = ?", [receipt.requestId]);
-  assert.equal(applications[0].status, "PENDING");
+test("an employee record can be linked to only one account", async () => {
+  const [[employee]] = await database.execute(`SELECT e.employee_id FROM employees e
+    JOIN users u ON u.employee_id = e.employee_id WHERE u.username = 'employee@example.com'`);
+  const [[source]] = await database.execute("SELECT password_hash FROM users WHERE username = 'employee@example.com'");
+  await assert.rejects(database.execute(`INSERT INTO users (username, password_hash, employee_id)
+    VALUES ('duplicate-link@example.test', ?, ?)`, [source.password_hash, employee.employee_id]), error => error.code === "ER_DUP_ENTRY");
+  const [duplicates] = await database.execute("SELECT user_id FROM users WHERE employee_id = ?", [employee.employee_id]);
+  assert.equal(duplicates.length, 1);
 });
-
 test("RH rejection after taking a request requires a reason and remains auditable", async () => {
   const employeeLogin = await login("employee@example.com", "employee");
   const hrLogin = await login("rh@example.com", "rhrh");
@@ -755,16 +585,13 @@ test("leave submission, RH approval, balances, history and ownership survive res
   assert.deepEqual((await balance.json()).balances.find(item => item.typeId === typeId && item.year === 2027),
     { typeId, year: 2027, allocatedDays: 8, usedDays: 5, availableDays: 3 });
 
-  const application = await registrationRequest(applicant());
-  const receipt = await application.json();
-  assert.equal((await adminRegistrationAction("/api/admin/registration-requests", `${receipt.requestId}/approve`, admin)).status, 200);
-  const otherLogin = await login("nadia.test@example.com", "a-long-demo-password-2026");
+  const otherLogin = await createFixtureEmployeeAccount("TEST-OTHER-002", "other-leave@example.test");
   const otherCookie = `portal_session=${cookieValue(otherLogin.response, "portal_session")}`;
   assert.equal((await fetch(`${baseUrl}/api/leave-requests/${created.id}`, { headers: { Cookie: otherCookie } })).status, 404);
   assert.deepEqual((await (await fetch(`${baseUrl}/api/leave-requests`, { headers: { Cookie: otherCookie } })).json()).requests, []);
 
   await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-  server = await createPortalServer({ environment: "development", database, seedDemo: false, paperConverter, logger: () => {} });
+  server = await createPortalServer({ environment: "development", database, seedDemo: false, personnelProtection, paperConverter, logger: () => {} });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
   assert.equal((await fetch(`${baseUrl}/api/leave-requests/${created.id}`, { headers: { Cookie: employee.cookie } })).status, 200);
@@ -871,6 +698,9 @@ EMP-10000,Amine,Benali,1990-01-02,Alger,amine@example.com,,2020-03-04,SDP,ACTIVE
   assert.equal((await database.query("SELECT COUNT(*) AS total FROM personnel_import_batches"))[0][0].total, 0);
   const imported = await importPersonnel(database, { ...input, apply: true });
   assert.equal(imported.employees.inserted, 1);
+  const [importedAccounts] = await database.execute(`SELECT u.user_id FROM users u
+    JOIN employees e ON e.employee_id = u.employee_id WHERE e.employee_number = 'EMP-10000'`);
+  assert.equal(importedAccounts.length, 0, "personnel import creates employee records without creating logins");
   const [batches] = await database.execute("SELECT source_label, database_principal FROM personnel_import_batches WHERE import_batch_id = ?", [imported.batchId]);
   assert.equal(batches[0].source_label, input.sourceLabel);
   assert.match(batches[0].database_principal, /@/u);
@@ -1165,7 +995,7 @@ test("saved form references, own employee profile and minimized history survive 
   const history = (await feed.json()).activity;
   assert.ok(history.length > 0);
   for (const item of history) {
-    assert.deepEqual(Object.keys(item).sort(), ["action", "actor", "entityId", "entityType", "timestamp"]);
+    assert.deepEqual(Object.keys(item).sort(), ["action", "actor", "actorId", "entityId", "entityType", "outcome", "timestamp"]);
     assert.ok(!["USER_LIST", "ACCOUNT_APPLICATION", "ACCOUNT_APPLICATION_LIST", "USER"].includes(item.entityType));
   }
   assert.equal((await get("/api/activity", employeeCookie)).status, 403);

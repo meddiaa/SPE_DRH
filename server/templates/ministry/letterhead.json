@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "file": "Entête Courriers Structures_Ar_Eng.docx",
+  "sha256": "b4212aa9de8de52f0acb4226ff2d045286573830f93fff74095476499608325f",
+  "fonts": [
+    { "file": "DIWANLTR.TTF", "family": "Diwani Letter", "sha256": "d3e2289b3d625facfd38a4d0bc53a45e5f95a9050a5cdcb377cd34c30b6fb5f7" },
+    { "file": "MTCORSVA.TTF", "family": "Monotype Corsiva", "sha256": "a6f6dacb871be365ad93fe1aab09332f768cd2aa35fdfca8e0053a38f5a2662b" },
+    { "file": "DIWANI BENT.TTF", "family": "Diwani Bent", "sha256": "e81f2a155d23ee347a3ed5bfcf5e99537b1d38f7c0595ce00896d10ceefff778" }
+  ]
+}

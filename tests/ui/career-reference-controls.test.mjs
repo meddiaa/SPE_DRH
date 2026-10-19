@@ -104,7 +104,7 @@ test("pinned 180-character grade and function labels remain intact through contr
   functionController.next({ elements: functionElements });
   assert.equal(functionState.careerAdministrativeDraft.seniorFunction, seniorFunction);
   assert.equal(functionState.careerAdministrativeDraft.seniorFunctionCategory,
-    workbookCareerReferences.seniorFunctionCategoryTable[0].category);
+    fieldsByName.get("seniorFunctionCategory").options[0].value);
   assert.equal(functionState.careerAdministrativeFieldErrors.seniorFunction, undefined);
 });
 
@@ -124,8 +124,8 @@ test("NFD reference labels resolve to NFC option values without changing snapsho
   const resolvedFunction = resolveCareerReferenceField(seniorFunctionField, references);
   assert.equal(resolvedGrade.options[0].value, rank);
   assert.equal(resolvedGrade.options[0].sourceValue, sourceRank);
-  assert.equal(resolvedFunction.options[0].value, seniorFunction);
-  assert.equal(resolvedFunction.options[0].sourceValue, sourceFunction);
+  assert.equal(resolvedFunction.type, "text");
+  assert.equal(resolvedFunction.options, undefined, "Free titles do not depend on a matching reference name");
 
   const state = stateFor({ careerWorkbookContext: { references }, careerAdministrativeStep: 3 });
   const controller = createAdministrativeStatusController({ state, draw() {} });
@@ -147,7 +147,7 @@ test("NFD reference labels resolve to NFC option values without changing snapsho
   functionController.next({ elements: functionElements });
   assert.equal(functionState.careerAdministrativeDraft.seniorFunction, seniorFunction);
   assert.equal(functionState.careerAdministrativeDraft.seniorFunctionCategory,
-    workbookCareerReferences.seniorFunctionCategoryTable[0].category);
+    fieldsByName.get("seniorFunctionCategory").options[0].value);
   assert.equal(functionState.careerAdministrativeFieldErrors.seniorFunction, undefined);
 });
 
@@ -195,17 +195,21 @@ test("snapshot options retain translated metadata when the source value matches 
   assert.ok(review.includes(`>${matchingLabel.en}</bdi>`));
 });
 
-test("senior-function and seniority dropdowns display options from the reference snapshot", () => {
+test("free function titles and category/seniority dropdowns use the pinned index snapshot", () => {
   const references = snapshot({
     seniorFunctionCategoryTable: [{ function: "Snapshot function", category: "Snapshot category" }],
+    seniorityIndexTable: [{ category: "Snapshot category", values: [42] }],
     seniorityHeaders: ["Snapshot duration"]
   });
   const state = stateFor({ careerWorkbookContext: { references }, careerAdministrativeStep: 5 });
   const functionField = fieldsByName.get("seniorFunction");
   const seniorityField = fieldsByName.get("seniorFunctionSeniority");
+  const categoryField = fieldsByName.get("seniorFunctionCategory");
   const functionHtml = careerFormField(state, functionField, {}, "administrative-status");
   const seniorityHtml = careerFormField(state, seniorityField, {}, "administrative-status");
-  assert.match(functionHtml, /<option value="Snapshot function">Snapshot function<\/option>/u);
+  assert.match(functionHtml, /name="seniorFunction"[^>]*type="text"/u);
+  assert.doesNotMatch(functionHtml, /<select|<option/u);
+  assert.match(careerFormField(state, categoryField, {}, "administrative-status"), /<option value="snapshot category">snapshot category<\/option>/u);
   assert.match(seniorityHtml, /<option value="Snapshot duration">Snapshot duration<\/option>/u);
 
   const review = careerReviewGroups(state, form.fields, form.groups, {

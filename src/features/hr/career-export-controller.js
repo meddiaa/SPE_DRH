@@ -2,7 +2,7 @@ import { hasPermission } from "../../app/access.js";
 
 const sections = Object.freeze({ careerCivilStatus: "civil", careerInitialSituation: "initial", careerCurrentSituation: "current" });
 const language = state => ["ar", "fr", "en"].includes(state.lang) ? state.lang : "fr";
-const canUse = state => state.signedIn && state.role === "hr" && hasPermission(state, "employees.view") &&
+const canUse = state => state.signedIn && state.role === "hr" && hasPermission(state, "employees.view") && hasPermission(state, "employees.export") &&
   !state.presentationMode && Object.hasOwn(sections, state.page);
 const canExport = state => canUse(state) && state.careerSectionMode === "list";
 const recordPhase = state => state.page === "careerCivilStatus" ? state.civilStatusPhase : state.careerAdministrativePhase;

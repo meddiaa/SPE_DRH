@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import PDFDocument from "pdfkit";
 import { unzipSync } from "fflate";
 import { readMinistryTemplate } from "../../server/lib/ministry-docx.mjs";
+import { readMinistryLetterhead, applyMinistryLetterhead } from "../../server/lib/ministry-letterhead.mjs";
 
 const templateKeys = ["work-certificate", "visa-attestation", "employment-declaration", "installation-minutes",
   "annual-leave", "annual-leave-abroad", "exceptional-leave", "birth-leave", "circumcision-leave",
@@ -15,15 +16,16 @@ async function identifyFilledTemplate(docx) {
   assert.ok(filled["word/document.xml"], "converter input must contain the Word document body");
   assert.ok(filled["word/styles.xml"], "converter input must retain the source Word styles");
   const names = Object.keys(filled).sort();
+  const letterhead = await readMinistryLetterhead();
   for (const templateKey of templateKeys) {
     const source = await readMinistryTemplate(templateKey);
-    const original = unzipSync(source.original);
+    const original = unzipSync(applyMinistryLetterhead(source.original, letterhead));
     if (JSON.stringify(names) !== JSON.stringify(Object.keys(original).sort())) continue;
     const mappedParts = new Set(Object.keys(source.specification.parts));
     const changed = names.filter(name => !sameBytes(original[name], filled[name]));
     if (!changed.length || changed.some(name => !mappedParts.has(name))) continue;
     if (names.some(name => !mappedParts.has(name) && !sameBytes(original[name], filled[name]))) continue;
-    return { templateKey, metadata: source.metadata, changedParts: changed, filled };
+    return { templateKey, metadata: { ...source.metadata, ...letterhead.metadata }, changedParts: changed, filled };
   }
   assert.fail("converter must receive a filled copy of one supplied ministry DOCX with all unmapped package parts intact");
 }
