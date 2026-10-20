@@ -102,6 +102,12 @@ a { color: var(--blue-dark); text-underline-offset: 2px; }
 .brand__title { margin: 8px 0 0; color: var(--institutional-blue-hover); font-size: 36px; font-weight: 700; line-height: 1.25; }
 .brand__portal { display: block; margin-top: 6px; color: var(--muted); font-size: 18px; line-height: 1.5; }
 
+/* Keep the flag at the reading start and the ministry logo at the reading end. */
+.brand { direction: ltr; }
+html[dir="rtl"] .brand { direction: rtl; }
+.brand__flag { grid-column: 1; grid-row: 1; justify-self: start; }
+.brand__logo { grid-column: 3; grid-row: 1; }
+
 .header-controls { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 14px; padding: 10px max(32px, calc((100vw - 1280px) / 2)); background: var(--surface); border-bottom: 1px solid var(--border); }
 .presentation-role { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
 .presentation-role select { min-height: 36px; max-width: 190px; padding: 5px 9px; color: var(--text); background: #fff; border: 1px solid var(--border); border-radius: 5px; font: inherit; }

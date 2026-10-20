@@ -48,6 +48,21 @@ try {
   };
   const settle = () => evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
   const click = async selector => { await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`); await settle(); };
+  const verifyHeaderSides = async language => {
+    const layout = await evaluate(`(() => {
+      const flag=document.querySelector('.brand__flag').getBoundingClientRect();
+      const logo=document.querySelector('.brand__logo').getBoundingClientRect();
+      return {language:document.documentElement.lang,dir:document.documentElement.dir,
+        flagLeft:flag.left,flagRight:flag.right,logoLeft:logo.left,logoRight:logo.right,
+        flagTop:flag.top,flagBottom:flag.bottom,logoTop:logo.top,logoBottom:logo.bottom};
+    })()`);
+    assert.equal(layout.language, language);
+    assert.equal(layout.dir, language === "ar" ? "rtl" : "ltr");
+    assert.ok(language === "ar" ? layout.logoRight <= layout.flagLeft : layout.flagRight <= layout.logoLeft,
+      `${language}: Arabic places logo left/flag right; Latin places flag left/logo right`);
+    assert.ok(layout.flagBottom > layout.logoTop && layout.logoBottom > layout.flagTop,
+      "flag and logo stay on the same header row");
+  };
   await send("Page.enable"); await send("Runtime.enable");
   await send("DOM.enable"); await send("CSS.enable");
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -85,6 +100,7 @@ try {
       }
       assert.ok(ready, `presentation opens ${role}/${lang}`);
       await click(`[data-lang="${lang}"]`); await evaluate("document.fonts.ready"); await settle();
+      await verifyHeaderSides(lang);
       const expectedFont = lang === "ar" ? "Noto Sans Arabic" : "Arial";
       assert.ok((await evaluate("getComputedStyle(document.body).fontFamily")).includes(expectedFont), "website uses readable language-appropriate typography");
       if (lang === "ar") assert.ok(await evaluate(`Array.from(document.fonts).some(font => font.family.replaceAll('"','') === ${JSON.stringify(expectedFont)} && font.status === 'loaded')`), "local Arabic font actually loads");
@@ -170,6 +186,10 @@ try {
     await evaluate("window.scrollTo(0,0)"); await settle();
     await click('[data-action="menu"]');
     assert.equal(await evaluate("getComputedStyle(document.querySelector('.sidebar')).position"), "static", "mobile menu stays in document flow");
+    for (const language of ["ar", "fr", "en"]) {
+      await click(`[data-lang="${language}"]`);
+      await verifyHeaderSides(language);
+    }
     assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth"), "mobile has no horizontal overflow");
     await evaluate("document.querySelector('.workspace-content').style.minHeight='2400px';window.scrollTo(0,500)"); await settle();
     assert.equal(await evaluate("document.querySelector('.identity-band').getBoundingClientRect().top"), 0, "mobile identity remains fixed");
