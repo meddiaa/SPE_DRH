@@ -1,5 +1,7 @@
 # Database files
 
+Migration **026** adds the four employee-linked workbook supplements (qualifications, training, special situations and end of employment), encrypted retained revisions and immutable reference snapshots. Initialization seeds the reviewed workbook dropdowns only when no active snapshot exists; it fails on an unapproved source change instead of silently replacing active references. Retention triggers require the same migration-principal trigger privileges as earlier trigger migrations. Run migrations using the separate migration identity, then start with the restricted application identity. The original three dossier records, account links and issued documents are preserved.
+
 `reference/BDD.sql` is an unchanged snapshot of the original SQL sketch from the parent `stage_ministere` folder. The Node.js prototype uses MySQL tables created by the numbered scripts in `migrations/`; it does not execute the snapshot directly.
 
 Add numbered, reviewable SQL migrations here rather than editing the snapshot in place. Run `npm.cmd run db:migrate` against a dedicated development database before starting the server. Migration 005 adds stable source codes and import provenance for personnel and directions. See [the personnel import instructions](../docs/personnel-import.md). Do not place employee records, database exports, or credentials in this repository.

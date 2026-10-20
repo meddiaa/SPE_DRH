@@ -9,6 +9,8 @@ import { careers } from "./features/hr/career-views.js";
 import { careerRegister } from "./features/hr/career-register-views.js";
 import { careerHistory, careerHistoryDialog } from "./features/hr/career-history-views.js";
 import { careerHistoryPages } from "./features/hr/career-history-api.js";
+import { careerSupplementPages } from "./features/hr/career-supplement-api.js";
+import { careerSupplements, careerSupplementDialog } from "./features/hr/career-supplement-views.js";
 import { careerReferenceDialog, careerReferencesPage } from "./features/admin/career-reference-management.js";
 import { careerActionConfirmationView } from "./features/hr/career-action-confirmation.js";
 import { careerExportConfirmation } from "./features/hr/career-export-components.js";
@@ -56,6 +58,7 @@ function content(s) {
     if (s.page === "leave") return leaveList(s);
     if (s.page === "careers") return careers(s);
     if (careerHistoryPages[s.page]) return careerHistory(s);
+    if (careerSupplementPages[s.page] || s.page === "careerTerminationReasons") return careerSupplements(s);
     if (careerSectionPages.has(s.page)) {
       if (s.careerSectionMode === "dossier") return careers(s);
       if (s.careerSectionMode === "form") return s.page === "careerCivilStatus" ? civilStatus(s) : administrativeStatus(s);
@@ -78,14 +81,14 @@ export function render(s) {
   const returnPage = s.page === "detail" ? s.role === "employee" ? "myRequests" : "requests" :
     s.page === "leaveDetail" ? s.role === "employee" ? "myLeaves" : "leave" :
     careerListDestination(s) || "dashboard";
-  const returnButton = s.signedIn && s.page !== "dashboard" ? `<div class="page-return">${pageReturnButton(s, returnPage, s.employeeLeaveSubmitBusy || s.careerRecordBusy || s.careerHistory?.busy)}</div>` : "";
+  const returnButton = s.signedIn && s.page !== "dashboard" ? `<div class="page-return">${pageReturnButton(s, returnPage, s.employeeLeaveSubmitBusy || s.careerRecordBusy || s.careerHistory?.busy || s.careerSupplements?.busy)}</div>` : "";
   const footer = `<footer class="footer"><div class="footer-inner"><span>© 2026 ${t(s.lang, "ministry")}</span><div class="footer-links"><button type="button" class="text-button" data-action="help">${t(s.lang, "help")}</button><span>${t(s.lang, "privacy")}</span><span>${t(s.lang, "accessibility")}</span><a href="https://www.oilmines.gov.dz/" target="_blank" rel="noopener noreferrer">${t(s.lang, "publicSite")}</a></div></div></footer>`;
   const pageContent = `${returnButton}${content(s)}`;
   return `<div class="app-frame">
     <a class="skip-link" href="#main">${t(s.lang, "skipToContent")}</a>
     <header class="portal-header">
       <div class="identity-band">
-        <div class="brand"><img class="brand__flag" src="assets/flagpng.png" alt="${t(s.lang, "flagAlt")}"><div class="brand__copy"><div class="brand__kicker">${t(s.lang, "republic")}</div><div class="brand__title">${t(s.lang, "ministry")}</div><span class="brand__portal">${t(s.lang, "portal")}</span></div><img class="brand__logo" src="assets/img-20260423-wa0000_69ea021f576a0.jpg" alt="${t(s.lang, "ministryLogoAlt")}" width="815" height="768" decoding="async"></div>
+        <div class="brand"><img class="brand__flag" src="assets/flagpng.png" alt="${t(s.lang, "flagAlt")}"><div class="brand__copy"><div class="brand__kicker">${t(s.lang, "republic")}</div><div class="brand__title">${t(s.lang, "ministry")}</div><span class="brand__portal">${t(s.lang, "portal")}</span></div><img class="brand__logo" src="assets/logo_Minist%C3%A8re%20des%20Hydrocarbures_fond%20blanc.png" alt="${t(s.lang, "ministryLogoAlt")}" width="2098" height="2098" decoding="async"></div>
       </div>
       <div class="header-controls">${notificationControl(s)}${s.presentationMode ? `<div class="presentation-role"><label for="presentation-role">${t(s.lang, "presentationRole")}</label><select id="presentation-role">${["employee", "hr", "admin"].map(role => `<option value="${role}" ${s.role === role ? "selected" : ""}>${t(s.lang, role)}</option>`).join("")}</select></div>` : ""}<div class="control-group" aria-label="${t(s.lang, "language")}">${languages.map(k => `<button type="button" class="language-button" data-action="language" data-lang="${k}" aria-pressed="${s.lang === k}">${k.toUpperCase()}</button>`).join("")}</div>${s.presentationMode ? "" : s.signedIn ? `${s.role === "employee" && canPage(s, "profile") ? `<button type="button" class="text-button account-profile" data-action="navigate" data-page="profile" ${s.page === "profile" ? 'aria-current="page"' : ""}>${t(s.lang, "profile")}</button>` : ""}<button type="button" class="text-button" data-action="sign-out">${t(s.lang, "signOut")}</button>` : !s.loading ? `<button type="button" class="text-button" data-action="help">${t(s.lang, "help")}</button>` : ""}</div>
       ${notificationsPanel(s)}
@@ -95,6 +98,7 @@ export function render(s) {
     ${careerReferenceDialog(s)}
     ${adminManagementDialog(s)}
     ${careerHistoryDialog(s)}
+    ${careerSupplementDialog(s)}
     ${careerActionConfirmationView(s)}
     ${careerExportConfirmation(s)}
     ${manualSignatureDialog(s)}

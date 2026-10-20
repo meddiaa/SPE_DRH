@@ -7,6 +7,8 @@ The authenticated portal uses the configured MySQL database for saved business r
 | Employee identities and organization | `employees`, `directions`, `positions`, `grades` |
 | Every civil/initial/current form field and correction | Encrypted `employee_career_records` and `employee_career_record_revisions` |
 | Automatic employee identifier counter | `employee_internal_code_sequence` and unique employee/record indexes |
+| Qualifications, training, special situations and end of employment | `employee_career_supplement_entries`, `employee_career_supplement_revisions`; encrypted payloads/reasons, common civil employee link, version and duplicate controls |
+| Workbook supplement dropdowns and termination reasons | `career_supplement_reference_snapshots`, `active_career_supplement_reference_snapshot`; immutable source snapshots consumed by the normal forms |
 | Ranks, functions, categories and formula inputs | Typed `career_reference_*` tables and active snapshot pointer |
 | Form choices and translated birthplace hierarchy | `form_reference_versions`, `form_reference_options`, `form_reference_wilayas`, `form_reference_dairas`, `form_reference_communes`, active catalog pointer |
 | Accounts, roles, permissions and historical applications | `users`, `user_profiles`, `roles`, `permissions`, mapping tables, `account_applications` |

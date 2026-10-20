@@ -44,8 +44,8 @@ export const state = {
   careerDetail: null, careerDetailLoading: false, careerOptions: null, careerOptionsLoading: false,
   careerFormOpen: false, careerFormPhase: "edit", careerBusy: false, careerDraft: null,
   careerActionConfirmation: null, careerActionBaseline: null,
-  careerMenuOpen: false, careerSectionMode: "list",
-  careerHistory: null,
+  careerMenuOpen: false, careerProgressionMenuOpen: false, careerSectionMode: "list",
+  careerHistory: null, careerSupplements: null, careerSupplementReferences: null,
   careerRecordMode: "list", careerRecordConfirm: false, careerRecordBusy: false, careerRecordReason: "",
   careerRecordError: "", careerRecordVersion: 0, careerRecordCivilVersion: 0, careerRecords: null,
   careerRecordChoosingEmployee: false, careerRecordSelectingEmployeeId: null, careerRecordSavingEmployeeId: null, careerRecordSaved: false, careerRecordSavedVersion: null,
@@ -66,6 +66,6 @@ export const state = {
 
 export const rolePages = {
   employee: new Set(["dashboard", "newRequest", "leaveRequest", "myLeaves", "leaveDetail", "myRequests", "myDocuments", "profile", "help", "detail"]),
-  hr: new Set(["dashboard", "requests", "employees", "leave", "leaveDetail", "careers", "careerCivilStatus", "careerInitialSituation", "careerCurrentSituation", "careerRankHistory", "careerSeniorPositionHistory", "careerSeniorFunctionHistory", "payroll", "history", "help", "detail"]),
+  hr: new Set(["dashboard", "requests", "employees", "leave", "leaveDetail", "careers", "careerCivilStatus", "careerInitialSituation", "careerCurrentSituation", "careerRankHistory", "careerSeniorPositionHistory", "careerSeniorFunctionHistory", "careerTermination", "careerSpecialCases", "careerTraining", "careerQualification", "careerTerminationReasons", "payroll", "history", "help", "detail"]),
   admin: new Set(["dashboard", "users", "documentCatalog", "leaveTypes", "careerReferences", "history", "help"])
 };

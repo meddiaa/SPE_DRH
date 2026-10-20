@@ -7,7 +7,7 @@ export function runtimeGrants({ database, user, host = "localhost", tables }) {
   const principal = `'${user}'@'${host}'`;
   const readOnly = new Set(["schema_migrations", "roles", "permissions", "role_permissions",
     "positions", "grades", "directions", "payroll_periods", "payroll_records", "payroll_elements", "payslips",
-    "active_form_reference_version", "account_applications"]);
+    "active_form_reference_version", "account_applications", "career_supplement_reference_snapshots", "active_career_supplement_reference_snapshot"]);
   const appendOnly = new Set(["audit_logs", "document_files", "career_events", "personnel_import_batches", "leave_request_charges", "user_roles", "user_profiles"]);
   return tables.map(table => {
     if (!/^[A-Za-z0-9_]{1,64}$/u.test(table)) throw new Error("Invalid table identifier");

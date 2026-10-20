@@ -25,7 +25,8 @@ export async function listPaperNotifications(db, employeeId) {
   unreadCount: Number(counts[0].unread_count) };
 }
 
-export async function markPaperNotificationRead(db, { id, employeeId, userId, ip }) {
+export async function markPaperNotificationRead(db, { id, employeeId, userId, ip, authorize }) {
+  if (authorize && !await authorize(db)) return { status: 403, error: "Forbidden" };
   const [rows] = await db.execute(`SELECT notification_id, kind, entity_type, entity_id, created_at, read_at
     FROM paper_notifications WHERE notification_id = ? AND employee_id = ? FOR UPDATE`, [id, employeeId]);
   const row = rows[0];

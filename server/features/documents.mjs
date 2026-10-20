@@ -16,7 +16,9 @@ export function createDocumentFeature(auth, db, protection, paperConverter) {
     const current = await auth.getSession(request);
     if (!current) { await denyRequest(db, request, response, 401, { error: "Authentication required" }, current); return true; }
     const viewer = { role: current.session.user.role, employeeId: current.session.employeeId };
-    if (!["employee", "hr"].includes(viewer.role) || (action && action !== "download" && viewer.role !== "hr")) {
+    if (!["employee", "hr"].includes(viewer.role) ||
+        (viewer.role === "employee" && (!Number.isSafeInteger(viewer.employeeId) || viewer.employeeId < 1)) ||
+        (action && action !== "download" && viewer.role !== "hr")) {
       await denyRequest(db, request, response, 403, { error: "Forbidden" }, current); return true;
     }
     const permission = list && request.method === "POST" ? "requests.create" :

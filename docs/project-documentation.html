@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Developer handover for the Ministry of Hydrocarbons HR portal: architecture, workflows, functions, persistence, security, operation and testing.">
+  <meta name="referrer" content="no-referrer">
+  <title>Ministry HR Portal — Developer Documentation</title>
+  <style>
+    :root { color-scheme: light; --ink:#172b3a; --muted:#42596a; --blue:#185a82; --green:#166534; --border:#ccd9e1; --paper:#fff; --page:#f3f6f8; }
+    * { box-sizing:border-box; }
+    html { scroll-padding-top:1rem; }
+    body { margin:0; background:var(--page); color:var(--ink); font:16px/1.65 Arial,Helvetica,sans-serif; overflow-wrap:anywhere; }
+    a { color:#125681; text-underline-offset:3px; overflow-wrap:anywhere; }
+    a:hover { color:var(--green); }
+    a:focus-visible, summary:focus-visible { outline:3px solid #1676ce; outline-offset:4px; }
+    .skip { position:absolute; top:-100px; padding:12px; background:white; z-index:3; }
+    .skip:focus { top:8px; }
+    header { background:var(--blue); color:white; padding:36px max(24px,calc((100vw - 1440px)/2)); }
+    header h1 { margin:4px 0 12px; font-size:clamp(26px,3vw,40px); line-height:1.25; }
+    header p { max-width:900px; margin:8px 0; }
+    header a { color:white; }
+    .eyebrow { text-transform:uppercase; letter-spacing:.08em; font-size:13px; font-weight:bold; }
+    .layout { display:grid; grid-template-columns:265px minmax(0,1fr); max-width:1440px; margin:auto; }
+    nav { align-self:start; position:sticky; top:0; max-height:100vh; overflow:auto; padding:24px 20px; }
+    nav h2 { margin:0 0 12px; font-size:18px; }
+    nav ol { list-style:none; padding:0; margin:0; }
+    nav li { margin:4px 0; }
+    nav a { display:block; padding:7px 10px; border-radius:4px; text-decoration:none; }
+    nav a:hover { background:#e2edf4; }
+    main { min-width:0; padding:28px; background:var(--paper); }
+    section { margin-bottom:48px; }
+    h2 { font-size:26px; border-bottom:2px solid var(--border); padding-bottom:10px; margin:0 0 20px; line-height:1.3; }
+    h3 { font-size:20px; color:var(--green); margin:28px 0 10px; line-height:1.4; }
+    h4 { font-size:17px; margin:18px 0 8px; }
+    p { margin:10px 0 16px; }
+    li { margin:6px 0; }
+    code { font: .9em/1.5 Consolas,"Courier New",monospace; background:#eff4f7; padding:2px 5px; border-radius:3px; overflow-wrap:anywhere; }
+    pre { white-space:pre-wrap; overflow-wrap:anywhere; overflow:auto; padding:18px; background:#112f41; color:#f5f8fb; border-radius:6px; }
+    pre code { display:block; background:transparent; color:inherit; padding:0; }
+    .table-wrap { overflow:auto; margin:18px 0; }
+    table { width:100%; border-collapse:collapse; text-align:left; font-size:15px; }
+    caption { text-align:left; font-weight:bold; padding-bottom:10px; }
+    th,td { padding:12px; border:1px solid var(--border); vertical-align:top; }
+    th { background:#eaf2f7; }
+    tr:nth-child(even) td { background:#f8fafb; }
+    .note { padding:16px 20px; border-inline-start:4px solid var(--blue); background:#edf5fa; margin:20px 0; }
+    .warning { border-color:#985800; background:#fff7e7; }
+    .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; }
+    .card { border:1px solid var(--border); padding:18px; border-radius:6px; }
+    .card h3 { margin:0 0 8px; }
+    .flow { border:1px solid var(--border); padding:16px 24px 16px 42px; border-radius:6px; }
+    details { border:1px solid var(--border); border-radius:5px; padding:12px 16px; margin:14px 0; }
+    summary { font-weight:bold; cursor:pointer; }
+    .back { font-size:14px; }
+    footer { padding:24px; text-align:center; color:var(--muted); }
+    [lang="ar"] { font-family:Tahoma,Arial,sans-serif; }
+    @media(max-width:900px) { .layout { grid-template-columns:1fr; } nav { position:static; max-height:none; border-bottom:1px solid var(--border); } nav ol { columns:2; } main { padding:22px 16px; } }
+    @media(max-width:480px) { nav ol { columns:1; } th,td { padding:8px; } }
+    @media print { body { background:white; font-size:10pt; } header { background:white; color:black; padding:0 0 16px; } header a { color:black; } .layout { display:block; } nav,.skip,.back { display:none; } main { padding:0; } h2,h3,h4 { break-after:avoid; } tr,pre,.note { break-inside:avoid; } section { margin-bottom:24px; } a { color:inherit; } }
+  </style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to documentation</a>
+<header id="top">
+  <div class="eyebrow">Ministry of Hydrocarbons · Human Resources</div>
+  <h1>HR Portal — Developer Documentation</h1>
+  <p>A guide to the existing implementation, its important functions, and the rules a developer must preserve while extending it.</p>
+  <p><strong>Documentation baseline:</strong> 21 October 2026 · Authenticated local development portal · Arabic, French and English interface.</p>
+  <p><a href="#quickstart">Run the project</a> · <a href="#architecture">Understand the code</a> · <a href="#functions">Function reference</a> · <a href="#limitations">Remaining work</a></p>
+</header>
+<div class="layout">
+<nav aria-label="Documentation contents" id="contents">
+  <h2>Contents</h2>
+  <ol>
+    <li><a href="#overview">1. Purpose and implemented scope</a></li>
+    <li><a href="#quickstart">2. Installation and operation</a></li>
+    <li><a href="#architecture">3. Architecture and request flow</a></li>
+    <li><a href="#frontend">4. Frontend, navigation and UX</a></li>
+    <li><a href="#identity">5. Roles, accounts and employee identity</a></li>
+    <li><a href="#careers">6. Career dossiers and history</a></li>
+    <li><a href="#calculations">7. Validation and Excel calculations</a></li>
+    <li><a href="#references">8. Reference data and imports</a></li>
+    <li><a href="#documents">9. Document requests and issuance</a></li>
+    <li><a href="#leave">10. Leave requests and balances</a></li>
+    <li><a href="#other-features">11. Notifications, payroll and activity</a></li>
+    <li><a href="#api">12. HTTP API reference</a></li>
+    <li><a href="#database">13. Database and migrations</a></li>
+    <li><a href="#security">14. Security and traceability</a></li>
+    <li><a href="#functions">15. Important function reference</a></li>
+    <li><a href="#testing">16. Tests and capacity evidence</a></li>
+    <li><a href="#extension">17. How to extend the project</a></li>
+    <li><a href="#troubleshooting">18. Troubleshooting</a></li>
+    <li><a href="#limitations">19. Limits and decisions pending</a></li>
+    <li><a href="#glossary">20. Glossary and further reading</a></li>
+  </ol>
+</nav>
+<main id="content">
+<section id="overview">
+  <h2>1. Purpose and implemented scope</h2>
+  <p>The portal manages personnel dossiers, employee career information, requests for administrative papers, and leave workflows. Employees use a self-service workspace; RH agents handle personnel records and requests; administrators maintain catalogs, references and access to audit information.</p>
+  <div class="cards">
+    <div class="card"><h3>Employee</h3><p>Submit document and leave requests, review their progress, consult personal balances and profile, receive paper-ready notifications, and download authorized issued papers.</p></div>
+    <div class="card"><h3>RH / HR</h3><p>Create and correct linked career dossiers, maintain dated history, process requests, manage leave allocations, issue unsigned papers, export registers and print career dossiers.</p></div>
+    <div class="card"><h3>Administrator</h3><p>Create employee, HR and administrator accounts linked to existing civil identities; maintain document and leave catalogs; create and revise document text templates; publish career references; inspect filtered audit activity. Roles are fixed; role creation and account approval are retired.</p></div>
+  </div>
+  <p><strong>Implemented does not mean approved for production.</strong> Local persistence, authorization and audit mechanisms exist. Ministry identity integration, deployment controls, official reference approval and several business rules remain pending. Read <a href="#limitations">the limits</a> before working with real data.</p>
+  <p>This guide describes the source tree. It does not contain personnel records, credentials, encryption keys or example exports of real employees. Source links are relative to this file and work from a local checkout. Markdown links open the supporting source documents; this guide itself needs no Markdown renderer.</p>
+  <h3 id="feature-map">Feature map and implementation boundaries</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Current functionality</th><th scope="col">Read next</th></tr></thead><tbody>
+      <tr><td>Identity and accounts</td><td>Local password login, persistent expiring sessions, fixed roles, admin-created accounts linked to saved civil employees; filtered account list.</td><td><a href="#admin-provisioning">Provisioning</a>, <a href="#sessions">sessions</a></td></tr>
+      <tr><td>Personnel and career management</td><td>Approved CSV import/dry run, searchable personnel dossiers, three linked workbook registers and validated step forms, computed identifiers/indices, controlled corrections.</td><td><a href="#career-sections">Dossiers</a>, <a href="#calculations">calculations</a></td></tr>
+      <tr><td>Career progression</td><td>Dated grade, senior-position and senior-function histories; qualifications, training, special situations, termination entries; read-only termination reasons.</td><td><a href="#career-history">History</a>, <a href="#career-supplements">workbook supplements</a></td></tr>
+      <tr><td>Reference administration</td><td>Admin publication of validated, versioned career scales. HR consumes pinned references and database-backed form/geography options.</td><td><a href="#references">References</a></td></tr>
+      <tr><td>Document service</td><td>Catalog maintenance, supplied models and editable text revisions, employee submission, RH review/decision/issuance, owner-only download, ready notice and physical-completion declaration.</td><td><a href="#documents">Document journey</a>, <a href="#editable-templates">text models</a></td></tr>
+      <tr><td>Leave service</td><td>Admin leave types; employee submission/tracking; RH decisions, yearly allocation, calendar-day balance charges, audited exceptions and approved-leave papers.</td><td><a href="#leave">Leave journey</a></td></tr>
+      <tr><td>Outputs and monitoring</td><td>Three-section register XLSX and printable career dossier, filtered activity, audit evidence export, health probes. Payroll is saved-data consultation only.</td><td><a href="#career-outputs">Outputs</a>, <a href="#other-features">consultation</a></td></tr>
+    </tbody>
+  </table></div>
+  <p>The standalone presentation launch, public signup/approval, custom role creation, illustrative unimplemented document screens, inspection-mode form bypass and end-user version-history controls are not active product features. Historical records and internal revision/audit mechanisms remain retained. See <a href="#limitations">the remaining work</a> for capabilities that must not be presented as complete.</p>
+  <p class="back"><a href="#contents">Back to contents</a></p>
+</section>
+
+<section id="quickstart">
+  <h2>2. Installation and operation</h2>
+  <h3 id="prerequisites">2.1 Requirements</h3>
+  <ul>
+    <li>A patched Node.js 24 LTS runtime meeting <a href="../package.json">package.json</a>: <code>&gt;=24.21.0 &lt;25</code>. The runtime check verifies this reviewed baseline, not whether the installed patch is the newest available.</li>
+    <li>MySQL 8 is the tested database. MariaDB compatibility exists in the connection adapter but requires validation on the intended version.</li>
+    <li>Windows and installed Microsoft Word are required by the current original-template PDF converter. Other portal functions do not require Word.</li>
+    <li>Chrome is required for the optional real-browser checks. There is no frontend compilation or framework installation step.</li>
+  </ul>
+  <h3 id="configuration">2.2 Local configuration</h3>
+  <pre><code>npm.cmd ci
+# Only for the first setup; do not overwrite an existing .env:
+Copy-Item .env.example .env
+# Edit .env locally before continuing.
+npm.cmd run security:runtime
+npm.cmd run db:migrate
+npm.cmd start</code></pre>
+  <p>Open <code>http://127.0.0.1:3000/</code>. Stop the server using <kbd>Ctrl</kbd> + <kbd>C</kbd> in its terminal. Preserve the existing <code>.env</code> when updating the repository. Never regenerate its encryption key after saving protected data.</p>
+  <div class="table-wrap"><table>
+    <caption>Configuration ownership — see <a href="../.env.example">.env.example</a>, never commit .env</caption>
+    <thead><tr><th scope="col">Setting</th><th scope="col">Meaning</th></tr></thead><tbody>
+      <tr><td><code>DB_HOST / DB_PORT / DB_NAME</code></td><td>Existing database server and selected schema. Migrations update that schema; they do not automatically create a database or attach an unmanaged old schema.</td></tr>
+      <tr><td><code>DB_USER / DB_PASSWORD</code></td><td>Application database principal. Restrict its grants; do not use an administrator as the routine runtime identity.</td></tr>
+      <tr><td><code>DB_MIGRATION_USER / DB_MIGRATION_PASSWORD</code></td><td>Optional separate principal used by the migration CLI, including DDL and trigger creation. Runtime credentials remain separate. Binary logging can impose additional trigger-creation privileges.</td></tr>
+      <tr><td><code>DB_TLS_CA_FILE</code></td><td>Trusted CA for a nonlocal database connection. Host identity and certificate checks stay enabled.</td></tr>
+      <tr><td><code>PERSONNEL_ENCRYPTION_KEY</code></td><td>Stable 32-byte base64 secret protecting saved records and anchoring identity blind indexes. Back it up outside Git and separately from the database.</td></tr>
+      <tr><td><code>PERSONNEL_ENCRYPTION_KEYRING / PERSONNEL_ACTIVE_KEY_ID</code></td><td>Optional key identifiers for new ciphertext. Preserve legacy keys and the original blind-index key; this does not automatically re-encrypt historical data.</td></tr>
+      <tr><td><code>DB_SEED_DEMO</code></td><td><code>1</code> enables fictional development seeding. Existing demo accounts are not suitable for deployment. Turning seeding off does not delete previously created accounts.</td></tr>
+      <tr><td><code>HOST / PORT / NODE_ENV</code></td><td>Startup settings. The current normal portal only supports development mode and a loopback bind. Default port: 3000.</td></tr>
+    </tbody>
+  </table></div>
+  <h3 id="presentation">2.3 One application server; isolated automated fixtures</h3>
+  <p><code>npm.cmd start</code> is the supported application entry point: it runs the authenticated MySQL-backed portal. The standalone no-login presentation server, root presentation page and launch command have been removed. Opening the portal requires the normal login; there is no workspace-switching entry point exposed by the application.</p>
+  <p>Automated browser checks retain a synthetic fixture helper under <a href="../tests/support/presentation-server.mjs">tests/support</a>. Tests create it programmatically on an ephemeral loopback port and close it afterward. It has no command-line launcher, database connection or writable application API. Test-only fixtures are not a second deployment mode. Source changes to server modules require a restart; browser modules/styles can be refreshed.</p>
+  <h3 id="operations">2.4 Operational tools</h3>
+  <ul>
+    <li><code>npm.cmd run db:runtime-grants</code> prints a grant plan for review; it does not provision or revoke privileges automatically. Read <a href="../server/db/runtime-grants.mjs">its arguments and validation</a>.</li>
+    <li><code>npm.cmd run db:import-personnel</code> validates approved source CSVs; apply only after reviewing a dry run and <a href="personnel-import.md">the import contract</a>.</li>
+    <li><code>npm.cmd run audit:export</code> exports bounded, signed evidence batches; use a separately managed exporter identity and signing key. See <a href="#audit-evidence">independent evidence</a>.</li>
+    <li><code>npm.cmd run db:cleanup</code> inspects explicitly allowlisted obsolete tables; applying requires exact arguments and verified empty, unreferenced tables. It is not a general database deletion command.</li>
+    <li><code>npm.cmd run db:create-development-account</code> creates a local test account linked to an existing eligible employee. Review <a href="development-account.md">the safeguards</a>; this is not public registration.</li>
+  </ul>
+  <p class="back"><a href="#contents">Back to contents</a></p>
+</section>
+
+<section id="architecture">
+  <h2>3. Architecture and request flow</h2>
+  <p>The stack is plain browser JavaScript plus Node ES modules, the native <code>node:http</code> server and <code>mysql2/promise</code>. There is no Express, ORM or frontend framework. <code>fflate</code> handles ZIP-based formats; <code>pdfkit</code> supports custom demonstration PDFs. The Word converter handles supplied ministry models.</p>
+  <pre aria-label="Application layers"><code>index.html → src/main.js → feature controller → apiRequest()
+                                           ↓ same-origin HTTP
+server/server.mjs → server/features/* → server/db/* → MySQL
+                       ↓                    ↓
+                authorization        validation + transactions
+                       ↓                    ↓
+                server/lib/*        audits + workflow + encryption
+
+Response → controller updates temporary state → src/views.js → shared UI</code></pre>
+  <div class="table-wrap"><table>
+    <caption>Where responsibilities belong</caption>
+    <thead><tr><th scope="col">Location</th><th scope="col">Responsibility and boundary</th></tr></thead><tbody>
+      <tr><td><a href="../src/main.js">src/main.js</a></td><td>Composes browser controllers, event delegation, drawing and navigation. It coordinates features; database rules do not belong here.</td></tr>
+      <tr><td><a href="../src/views.js">src/views.js</a>, <a href="../src/ui/components.js">src/ui/components.js</a></td><td>Shared page shell, ministry header, dialogs, lists, buttons, progress and escaping. Renderers turn state into HTML.</td></tr>
+      <tr><td><a href="../src/app/state.js">src/app</a>, <a href="../src/api/request.js">src/api</a></td><td>Ephemeral UI state, client permission hints, route restoration and HTTP helpers. The server remains authoritative.</td></tr>
+      <tr><td><a href="../server/server.mjs">server/server.mjs</a></td><td>Assembles services, asserts migrations, installs security headers and bounded HTTP behavior, dispatches routes and handles shutdown.</td></tr>
+      <tr><td><a href="../server/features/documents.mjs">server/features</a></td><td>HTTP adapters: match path/method, verify session/role/permission, check origin/CSRF/body, call a repository and select an HTTP response.</td></tr>
+      <tr><td><a href="../server/db/mysql.mjs">server/db</a></td><td>Persistence adapters and business transactions, locking, expected versions, projection, audit and workflow writes. Repositories are called by authorized server adapters.</td></tr>
+      <tr><td><a href="../server/lib/http.mjs">server/lib</a></td><td>Transport, cryptography, validation, conversion and output utilities. Some server validation intentionally imports shared pure form/calculation definitions from src.</td></tr>
+      <tr><td><a href="../database/README.md">database</a></td><td>Versioned SQL migrations, historical reference schema and seed/reference sources. Migration files define runtime schema evolution.</td></tr>
+    </tbody>
+  </table></div>
+  <h3 id="request-lifecycle">3.1 Example: loading an employee's document request</h3>
+  <ol class="flow">
+    <li><code>apiRequest()</code> sends same-origin cookies and disables caching.</li>
+    <li><code>createPortalServer()</code> validates the host and selects <code>createDocumentFeature().handle()</code>.</li>
+    <li><code>auth.getSession()</code> hashes the cookie token, checks persisted deadlines and loads current account permissions.</li>
+    <li>The feature checks role and the required permission, then builds <code>viewer</code> using the session's employee ID, not a supplied ID.</li>
+    <li><code>auditedRead()</code> starts a transaction. <code>getDocumentRequest()</code> binds both request ID and employee ownership in SQL.</li>
+    <li>The read audit commits before data is returned. A missing or nonowned request returns 404; a failed audit prevents delivery.</li>
+    <li>The controller verifies that the result still belongs to the active page/session context before updating state.</li>
+  </ol>
+  <p><a href="architecture.md">Existing architecture notes</a> · <a href="#functions">Function details</a> · <a href="#security">Security boundaries</a></p>
+</section>
+
+<section id="frontend">
+  <h2>4. Frontend, navigation and UX</h2>
+  <h3>4.1 State and controllers</h3>
+  <p><a href="../src/app/state.js">state.js</a> contains the signed-in user, role, page, lists, filters, selected employee, form drafts, loading states and version counters. This is temporary working memory, not an alternate database. Controllers expose actions used by the delegated event handlers in main.js. They call APIs, handle errors and update the shared state.</p>
+  <p>Async requests use generation counters and an authentication epoch to reject stale responses after a later search, employee selection, page change or logout. Preserve these checks when adding calls. On protected-API 401, <a href="../src/api/request.js">apiRequest()</a> emits <code>portal:session-expired</code>; the auth controller clears private state and returns to login.</p>
+  <h3 id="localization">4.2 Languages and routes</h3>
+  <p><a href="../src/shared/i18n.js">i18n.js</a> contains translations and locale helpers. Arabic is the first-visit default, followed by explicit French/English selection. Only the language preference is stored under <code>spe-drh.language</code> in localStorage. Arabic sets right-to-left layout and mirrors sidebar positioning; Latin languages use left-to-right layout.</p>
+  <p><a href="../src/app/location.js">restorePageLocation()</a>, <code>pageLocation()</code> and <code>rememberPageLocation()</code> restore allowed section names after authentication. URLs resemble <code>/hr#careerRankHistory</code>. Refresh does not preserve unsaved forms or private detail IDs. A refresh reopens the parent register where appropriate.</p>
+  <h3 id="design">4.3 Shared visual rules</h3>
+  <p><a href="../styles.css">styles.css</a> defines Arial for Latin and locally hosted Noto Sans Arabic for Arabic. The compact ministry identity band remains sticky; the account/language toolbar scrolls away. <code>createWorkspaceScrolling()</code> measures the translated header so the sidebar fits below it. The two career submenus independently focus on administrative records or career progression instead of displaying every unrelated action.</p>
+  <p>Arabic places the Algerian flag on the right, the ministry logo on the left and the sidebar on the right. French/English mirror that arrangement. The employee home emphasizes quick actions, shows only the three latest requests and places pending/ready counters beside their navigation destinations. Shared cards, inline filters and progress steps keep lists and forms consistent.</p>
+  <ul>
+    <li>Use shared <code>button()</code>, <code>recordCard()</code>, <code>recordList()</code>, <code>formStepper()</code> and <code>pageReturnButton()</code>.</li>
+    <li>Blue: navigation/next; green: confirmation and Excel; red: cancellation, closing, destructive actions; purple: print.</li>
+    <li>Escape dynamic plain text with <code>h()</code>. Shared HTML helpers sometimes accept trusted markup: never pass raw user input as a markup argument.</li>
+    <li>Use labeled inputs, keyboard focus and dialog close controls. Preserve drafts when changing steps or opening/cancelling confirmations.</li>
+    <li>A confirmation dialog expresses user intent; it never replaces server authorization, validation or a transaction.</li>
+  </ul>
+  <p>The full visual contract is <a href="../instructions/ui.md">instructions/ui.md</a>. Synthetic UI fixtures remain for regression tests, not for user access or persistent data. The normal static handler does not expose their no-login entry point.</p>
+</section>
+
+<section id="identity">
+  <h2>5. Roles, accounts and employee identity</h2>
+  <p>An <strong>account</strong> is a login principal in <code>users</code>. An <strong>employee</strong> is a personnel identity in <code>employees</code>. A session joins the account to that employee and its current fixed role/permissions. The unique account–employee constraint prevents linking the same employee to multiple ordinary accounts. It does not prove that a new external identity belongs to a particular employee; future institutional association needs an approved process.</p>
+  <div class="note"><strong>Primary key versus official identifier:</strong> <code>employees.employee_id</code> links all dossiers, administrative sections, requests and career-history entries. The 12-character internal code/matricule is a generated textual identifier; never use a name, translated label or row position to join employee records.</div>
+  <p><a href="../server/features/access.mjs">access.mjs</a> provides the protected administrator account list, eligible personnel picker and account creation endpoint. Public signup, approval and rejection flows were intentionally removed. The portal currently uses local password authentication; ministry SSO/AD identification is a future integration, not an implemented behavior.</p>
+  <p><a href="../src/app/access.js">Frontend canPage()/hasPermission()</a> hide unavailable UI actions. Every server feature independently checks the exact role and permission. Employee endpoints derive ownership from the session, while HR endpoints intentionally allow authorized staff access across employees. Direction-limited scopes are not yet agreed.</p>
+  <h3 id="admin-provisioning">5.1 Administrator-created accounts</h3>
+  <ol class="flow">
+    <li>Open <strong>Users → Create account</strong>. Search the paginated eligible employee list; only employees with a saved civil dossier and no linked account can be selected.</li>
+    <li>Choose the fixed Employee, HR or Administrator role. Enter a unique lowercase username and an initial password of at least 16 characters. The confirmation review never displays the password.</li>
+    <li>Review the employee association and confirm. The server checks admin + <code>users.manage</code>, origin/CSRF and fresh authority inside the transaction; it locks the employee and verifies <code>expectedCivilVersion</code>.</li>
+    <li>Salted scrypt hash, account, employee association, role, profile and minimized creation audit commit together. The account is immediately active. Duplicate usernames/employee associations and stale identity versions are rejected.</li>
+  </ol>
+  <p>The eligible-personnel response excludes NIN, NSS, birth date and credentials. Passwords are neither returned nor audited. The admin interface uses shared confirmation/discard dialogs and clears its private password draft on close/logout. Arbitrary role/permission creation, public signup and account approval are unavailable. Password reset, forced first-login rotation and institutional identity verification remain pending; account creation does not implement those controls. See <a href="admin-account-and-template-management.md">account/template workflow details</a>.</p>
+  <h3 id="internal-code">5.2 Generated internal code / matricule</h3>
+  <pre><code>000001 + 04 + 2345 = 000001042345
+counter   YY   birth-act digits
+
+6-digit transactionally allocated counter
++ last two digits of birth year
++ NIN digits 11–14 (one-based, left to right)</code></pre>
+  <p>Leading zeroes matter: keep identifiers as strings in forms and Excel exports. The server's private <code>nextCounter()</code> locks the singleton <code>employee_internal_code_sequence</code> row. <code>generatedCode()</code> assembles the identifier; employee, code and encrypted dossier commit together. Capacity ends at counter 999999. Database triggers reserve imported prefixes so later allocation cannot reuse them. Preview calculations in the browser never allocate an official code.</p>
+  <p>See <a href="career-record-persistence.md">career persistence</a>, <a href="career-registry-calculations.md">identifier calculations</a> and <a href="personnel-authority.md">the personnel authority map</a>.</p>
+</section>
+
+<section id="careers">
+  <h2>6. Career dossiers and history</h2>
+  <h3 id="career-sections">6.1 Three linked workbook sections</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Section</th><th scope="col">Form and persistence behavior</th></tr></thead><tbody>
+      <tr><td>Civil status · État civil · <span lang="ar" dir="rtl">الحالة المدنية</span></td><td>Five steps: identity, birth, parents, family, contact. Creates/attaches the employee identity; saves encrypted <code>civil</code> record and revisions. Fields are defined in <a href="../src/features/hr/civil-status-fields.js">civil-status-fields.js</a>.</td></tr>
+      <tr><td>Initial administrative status · <span lang="ar" dir="rtl">الوضعية الإدارية عند أول توظيف</span></td><td>Select an existing civil employee. Three grouped steps, using inherited identity and pinned references. Saves <code>initial</code> independently.</td></tr>
+      <tr><td>Current administrative status · <span lang="ar" dir="rtl">الوضعية الإدارية الحالية</span></td><td>Select the same employee. Five grouped steps. Saves the current workbook snapshot as <code>current</code>, not a new employee.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Each section first shows a saved-record register, with workbook column definitions from <a href="../src/features/hr/career-register-fields.js">career-register-fields.js</a>. Search, employee selection and return navigation preserve the relevant list context. <a href="../src/features/hr/career-dossier-navigation.js">Linked-dossier navigation</a> carries the employee ID between the sections and history forms.</p>
+  <h3 id="career-save">6.2 Save and correction contract</h3>
+  <ol class="flow">
+    <li>Load the selected employee, saved record versions and historical reference snapshots.</li>
+    <li>Capture form values before step changes or confirmation. Validate editable fields; review computed values.</li>
+    <li>Send editable data with <code>expectedVersion</code> and, where needed, <code>expectedCivilVersion</code>. A correction includes its reason.</li>
+    <li>The server locks the relevant employee/records, checks identity and versions, loads pinned references, validates fields and recomputes derived values.</li>
+    <li>Encrypt the payload and reason; write the current record, immutable revision and audit in one transaction.</li>
+    <li>On success refresh the section's register. On conflict reload deliberately; do not silently overwrite someone else's edit. On invalid input retain valid draft values and mark the affected fields.</li>
+  </ol>
+  <p><a href="../server/db/career-records.mjs">saveCareerRecord()</a> is the persistence coordinator. <a href="../src/features/hr/career-record-controller.js">createCareerRecordController()</a> coordinates the UI. No career-dossier delete endpoint is provided. Revision storage remains even though user-facing “Version history” controls were removed.</p>
+  <h3 id="career-history">6.3 Dated archival histories</h3>
+  <p>RH maintains <strong>grade history</strong> (<code>rank</code>), <strong>senior-position history</strong> (<code>senior-position</code>) and <strong>senior-function history</strong> (<code>senior-function</code>). Their workbook field sets contain 7, 7 and 15 event fields. Definitions and rules are in <a href="../src/shared/career-history.js">shared/career-history.js</a>.</p>
+  <p><code>saveCareerHistory()</code> binds every entry to the civil employee, validates kind and expected versions, rejects normalized duplicates, and encrypts current entry plus revision. Corrections require a reason. Queries bind entry ID, employee ID and history kind together. Backdated entries preserve an employee's past; they do not silently replace the initial/current snapshots or update payroll.</p>
+  <h3 id="career-decisions">6.4 Legacy career decisions are a separate projection</h3>
+  <p><code>recordCareerDecision()</code> handles appointment, promotion, grade change, position change and transfer in <code>career_events</code>, updating <code>employees</code> direction/position/grade under locks and audits. Those legacy IDs are not equivalent to every workbook label. Do not synchronize them by guessing IDs from translated names. Read <a href="personnel-authority.md">personnel-authority.md</a> before adding synchronization.</p>
+  <h3 id="career-outputs">6.5 Career exports and print</h3>
+  <p><code>exportCareerRegister()</code> exports the selected filtered register, retaining workbook column order, translated labels and text identifiers. The current maximum is 500 records: oversized exports are refused rather than silently truncated. This is an operational limit for developers, not routine UI explanatory copy.</p>
+  <p><code>printCareerDossier()</code> renders the three saved career sections using local fonts and RTL support. These are internal dossier outputs, distinct from the official ministry-paper models. Export/print require HR role, <code>employees.view</code>, <code>employees.export</code>, CSRF and an output checksum audit before delivery. See <a href="career-exports.md">career exports</a>.</p>
+  <h3 id="career-supplements">6.6 Qualifications, training, special situations and termination</h3>
+  <p>The sidebar separates <strong>Career Management / Gestion des carrières / <span lang="ar" dir="rtl">تسيير المسار المهني</span></strong> (civil, initial and current administrative status) from <strong>Career Progression / Parcours professionnel / <span lang="ar" dir="rtl">المسار المهني</span></strong> (the three existing histories and the additional workbook sections). The latter contains:</p>
+  <ul>
+    <li><strong>Academic qualifications:</strong> education level, certificate, specialty, qualification date and institution/country.</li>
+    <li><strong>Training and retraining:</strong> topic, from/to dates, duration, nature, supervising institution and country.</li>
+    <li><strong>Special situations:</strong> topic, from/to dates, duration, reason, decision and financial-visa references/dates, ending date and notes.</li>
+    <li><strong>End of employment:</strong> reason, decision and financial-visa references/dates, effective date and notes.</li>
+    <li><strong>Reasons for ending employment:</strong> a read-only view of the seven workbook reference values, not a fifth employee-record type.</li>
+  </ul>
+  <p>Each record belongs to the same saved civil employee. The <a href="../src/shared/career-supplements.js">shared field/validation module</a>, <a href="../src/features/hr/career-supplement-controller.js">browser controller</a>, <a href="../server/features/career-supplements.mjs">authorized feature</a> and <a href="../server/db/career-supplements.mjs">transactional store</a> reuse the existing architecture. Creation/correction is confirmed; corrections require a reason and expected civil/entry/reference versions. Payloads and revision reasons are encrypted, exact duplicates rejected, and successful reads/writes audited. No delete API is provided.</p>
+  <p>Migration <a href="../database/migrations/026_employee_career_supplements.sql">026</a> adds records, retained revisions and immutable workbook reference snapshots. Dropdown options are consumed from the database; the shared source array only initializes the reviewed source. Existing active references are never silently replaced. A termination entry records an administrative fact; it does not automatically deactivate an account, change the current status, calculate pension rights or change payroll.</p>
+  <p>The workbook has no duration formula in these four record bodies: duration remains entered text. Certificate dropdowns wrongly attached to date columns are replaced with date controls. See the <a href="career-supplements-workbook.md">exact worksheet inventory and discrepancies</a>. These supplementary records are not yet included in the existing three-section XLSX exports or print dossier.</p>
+</section>
+
+<section id="calculations">
+  <h2>7. Validation and Excel calculations</h2>
+  <p>The workbook is a specification/reference source, not a live database dependency. Extracted formulas and reference seed arrays live in <a href="../src/features/hr/career-workbook-data.js">career-workbook-data.js</a>. The executable translation is <a href="../src/features/hr/career-workbook-logic.js">career-workbook-logic.js</a>; browser orchestration is <a href="../src/features/hr/career-calculations.js">career-calculations.js</a>. Approved operational values come from pinned database reference snapshots.</p>
+  <div class="table-wrap"><table>
+    <caption>Important field controls</caption>
+    <thead><tr><th scope="col">Input</th><th scope="col">Rule and implementation</th></tr></thead><tbody>
+      <tr><td>Arabic/Latin names</td><td>Script-aware checks reject the wrong writing system. Reuse <a href="../src/features/hr/career-field-validation.js">isValidCareerField()</a>; server validation repeats the checks.</td></tr>
+      <tr><td>NIN</td><td>Exactly 18 ASCII decimal digits. No alphabetic characters, numeric coercion or lost zeroes.</td></tr>
+      <tr><td>NSS</td><td>Exactly 14 ASCII decimal digits; begins with the last two digits of the employee's birth year.</td></tr>
+      <tr><td>Phone</td><td>Exactly 10 digits, beginning with 05, 06 or 07.</td></tr>
+      <tr><td>Birth/geography/family</td><td>Dependent wilaya–daïra–commune options come from the reference catalog. Single marital status disables the child-count field using <a href="../src/features/hr/civil-status-rules.js">civil-status-rules.js</a>.</td></tr>
+      <tr><td>Dates</td><td>Validate real calendar dates and applicable bounds. Past personnel/decision fields reject future dates; a planned leave can legitimately start in the future. Do not apply a global “no future dates” rule to every date input.</td></tr>
+      <tr><td>Category/index</td><td>Rank/category/step and allowance lookups use saved references. Senior-function title is free text by the updated requirement; category is a dropdown, and category plus seniority determines the index.</td></tr>
+      <tr><td>Server-derived fields</td><td>Codes, inherited identity, categories and indexes are checked or recomputed server-side. A readonly HTML input is not a security control.</td></tr>
+    </tbody>
+  </table></div>
+  <p><code>validateCareerRecord()</code> accepts only known fields, normalizes appropriate text, validates field/reference dependencies and derives saved calculations. Unknown inputs or unresolved required lookups prevent saving. The response identifies affected fields using generic verification messages without revealing private identifier derivation rules to end users.</p>
+  <p>The calculation layer reports unresolved inputs/references rather than inventing results. Source spelling reconciliation is documented; the original unsorted senior-function title lookup was superseded by explicit category selection. Never restore approximate label matching without approval.</p>
+  <p><a href="career-workbook-formulas.md">Formula inventory and source comparison</a> · <a href="career-history-workbook.md">History workbook inventory</a> · <a href="careers-civil-status.md">Civil field notes</a>. VBA macros have not been fully inspected or reproduced.</p>
+</section>
+
+<section id="references">
+  <h2>8. Reference data and imports</h2>
+  <h3 id="reference-snapshots">8.1 Versioned reference snapshots</h3>
+  <p>Career scales (ranks, categories, steps, senior functions and allowances) are stored under <code>career_reference_*</code>. <code>publishCareerReferenceSnapshot()</code> validates the complete publication, checks its expected version, fingerprints the data, saves its rows and switches the active pointer transactionally with an audit. Only an administrator with <code>career_references.manage</code> can publish.</p>
+  <p>Form options and geography have a separate versioned catalog under <code>form_reference_*</code>. Existing records retain the reference IDs used for their calculations and options. Publication alone does not approve legal validity or implement every effective-date rule; the ministry must confirm official scales and their application.</p>
+  <p>The original JS arrays remain seed/provenance and synthetic-test sources. They should not override an unavailable database reference silently in a persisted form. <a href="career-reference-management.md">Reference management details</a>.</p>
+  <h3 id="personnel-import">8.2 Approved personnel sources</h3>
+  <p><code>parsePersonnelSources()</code> parses two bounded UTF-8 CSVs: directions and employees. It validates headers, identities, duplicate codes, hierarchy and parent references. <code>importPersonnel()</code> defaults to a dry run; applied imports insert compatible records transactionally, record file hashes and source identity, and reject conflicts. It does not overwrite an authoritative register.</p>
+  <p>The direction hierarchy supports general directions, directions and subdirections according to the validated parent rules. Before importing, obtain a ministry-approved source. Keep CSVs and database backups out of Git and public assets. See <a href="personnel-import.md">exact CSV formats and CLI usage</a>.</p>
+</section>
+
+<section id="documents">
+  <h2>9. Document requests and issuance</h2>
+  <h3 id="document-states">9.1 Document state machine</h3>
+  <pre><code>SUBMITTED → IN_REVIEW → APPROVED → ISSUED
+     └──────────┴──────→ REJECTED
+
+take          approve       issue
+RH processes requests; reject requires a reason.</code></pre>
+  <p>Employees select a category and an active catalog type, enter its additional fields, review and confirm. <code>submitDocumentRequest()</code> assigns the session owner, validates catalog-specific details, persists protected fields, workflow and audit, and returns the saved request. Custom admin-created types are supported alongside the ministry models.</p>
+  <p><code>changeDocumentRequest()</code> enforces allowed transitions with row locks. <code>issueDocumentRequest()</code> performs preparation/conversion outside the transaction and then checks fresh authorization, status and source versions before atomically storing the issued document, encrypted PDF, workflow, notification and audit. A failed converter does not mark the request issued.</p>
+  <h3 id="paper-generation">9.2 Supplied Word models → PDF</h3>
+  <ol class="flow">
+    <li><code>paperPrefill()</code> resolves saved civil identity and administrative fields in the template's language. Missing approved translations must be supplied by RH, not guessed.</li>
+    <li><code>readMinistryTemplate()</code> checks the selected model and its mapping metadata. <code>fillMinistryDocx()</code> fills reviewed XML targets while preserving other package content.</li>
+    <li><code>applyMinistryLetterhead()</code> uses the approved letterhead mapping. Reference number and delivery-date blanks remain for handwriting under the latest requirement.</li>
+    <li><code>prepareMinistryDocx()</code> and <code>buildMinistryPaper()</code> enforce mappings and language rules, and record source, mapping and generated-output provenance.</li>
+    <li><code>createWordPdfConverter()</code> uses a bounded queue and isolated temporary jobs with a restricted child environment. Windows PowerShell drives Word; generated PDF bytes are validated and temporary jobs cleaned up.</li>
+    <li><code>saveProtectedPaper()</code> stores encrypted PDF bytes with their checksum. Download verifies the request/document owner and integrity, then audits before delivery.</li>
+  </ol>
+  <p>Runtime templates live in <a href="../server/templates/ministry/fields.json">server/templates/ministry</a>; reviewed annotation-clean derivatives and letterhead replacements retain provenance. Original supervisor files must not be modified as a side effect of issuance. There is no promise of pixel-identical layout for every possible inserted value.</p>
+  <h3 id="editable-templates">9.3 Administrator-created and revised text templates</h3>
+  <ol class="flow">
+    <li>In <strong>Document catalog → Add document type</strong>, enter the Arabic/French/English catalog names, category, document language, printed title and body. Confirm to create the catalog type and first template revision atomically.</li>
+    <li><strong>Edit template</strong> opens an active type's text. For a supplied Word type without text revisions, the editor starts from its mapped source wording. Publishing requires the expected version, a correction reason and confirmation.</li>
+    <li>The editor accepts plain paragraphs and allowlisted <code>{{field}}</code> tokens. It does not accept HTML, executable expressions, arbitrary Word XML or unknown fields. Printed language is selected per template; the three catalog names are separate display labels, not automatic translations of the body.</li>
+    <li>On submission, each request pins its template revision. Later edits apply to new requests; existing pending requests keep their wording. Issued files remain immutable.</li>
+    <li>RH receives the resolved text preview and required complementary fields. The server reads the same employee's civil/initial/current records, validates language and does not allow caller values to override known saved data. Missing identity requires a dossier correction; permitted missing issue fields require RH input.</li>
+    <li><code>buildAdminDocument()</code> escapes text into simple Word paragraphs beneath the fixed, verified ministry letterhead. The existing Word/PDF converter generates the output; checked finalization commits protected PDF, workflow, notification and audit.</li>
+  </ol>
+  <div class="table-wrap"><table>
+    <caption>Editable-template field contract — <a href="../src/shared/admin-management.js">shared validation and token registry</a></caption>
+    <thead><tr><th scope="col">Tokens</th><th scope="col">Value source / restriction</th></tr></thead><tbody>
+      <tr><td><code>employeeName</code>, <code>employeeGivenName</code>, <code>employeeFamilyName</code>, <code>employeeNumber</code>, <code>birthDate</code>, <code>birthPlace</code></td><td>Linked employee/civil identity. Arabic documents require Arabic text; French/English require Latin text. Missing translations are not invented.</td></tr>
+      <tr><td><code>rank</code>, <code>employmentStart</code>, <code>employmentEnd</code>, <code>installationDate</code>, <code>appointmentDecisionNumber</code>, <code>appointmentDecisionDate</code>, <code>appointmentEffectiveDate</code></td><td>Current/initial dossier fields, or explicitly permitted missing complementary fields. The resolver does not infer an employment end from archival termination records.</td></tr>
+      <tr><td><code>outgoingNumber</code>, <code>deliveryDate</code></td><td>Always unfilled dotted spaces for handwriting, irrespective of supplied values.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Revision metadata includes language, title/body, checksum, author, timestamp and correction reason. Database ownership constraints bind revisions to the correct type; update/delete triggers and runtime grants protect revision retention. Original DOCX files are unchanged. Untouched supplied models retain their original layout; edited bodies use the paragraph editor's layout rather than an arbitrary Word layout designer. Template content must contain wording only, never sample personnel records. See <a href="admin-account-and-template-management.md">the complete implementation contract</a>.</p>
+  <h3 id="physical-signature">9.4 No electronic signature</h3>
+  <p>The downloadable PDF is unsigned. The employee prints it and visits RH for handwritten signature and the DRH stamp. RH may confirm physical completion with <code>recordManualSignature()</code>; that adds a separate audit/workflow declaration. It does not cryptographically sign the paper or change its already issued bytes.</p>
+  <p>Four document types and nine leave types map to the thirteen supervisor models. The maternity source has conflicting duration wording and requires review; the unfinished generic exceptional-leave model remains blocked pending an approved replacement. See <a href="ministry-papers.md">paper workflow details</a>, <a href="ministry-template-inventory.md">template inventory</a> and <a href="ministry-template-fields.json">field mappings</a>.</p>
+  <h3 id="submission-retries">9.5 Idempotent submission</h3>
+  <p>A network timeout can occur after a successful commit. <code>createSubmissionKey()</code> retains a key for one actor/flow/payload in memory. <code>lockSubmissionKey()</code> stores its canonical payload hash and locks the key inside the submission transaction. An identical retry returns the original request; reusing the key with different data returns 409. This prevents duplicate submissions, but is not a general automatic retry policy for every write.</p>
+</section>
+
+<section id="leave">
+  <h2>10. Leave requests and balances</h2>
+  <p>Leave follows <code>SUBMITTED → APPROVED</code> or <code>SUBMITTED → REJECTED</code>. Approval and issuance of its paper are separate: the request remains approved while a related document is attached. <code>issueLeavePaper()</code> follows the same outside-transaction conversion and checked finalization pattern as documents.</p>
+  <ul>
+    <li><code>calendarCharges()</code> counts both start and end dates, including weekends, and splits a request across calendar years.</li>
+    <li><code>setLeaveBalance()</code> records an RH allocation with a reason. A catalog default duration does not create an employee entitlement automatically.</li>
+    <li><code>submitLeaveRequest()</code> validates dates, active type, required details and fixed source durations. Submission does not reserve balance.</li>
+    <li><code>decideLeaveRequest()</code> locks the request/employee and relevant balances, blocks overlapping approved leave, debits balances on approval and records charges, workflow and audit.</li>
+    <li>Insufficient balance blocks ordinary approval. An explicit authorized RH exception requires a reason and is audited.</li>
+    <li>Annual leave abroad uses the domestic annual balance group. Historical requests retain their source/type information even if a catalog type is retired.</li>
+    <li>Employee lists, details, balances and PDF downloads are session-scoped. Employee balance queries cannot choose another employee number.</li>
+  </ul>
+  <p>Rules are application behavior confirmed so far, not a complete implementation of Algerian leave law. DRH must approve official entitlements, source models, exceptions and supporting evidence requirements before real deployment.</p>
+</section>
+
+<section id="other-features">
+  <h2>11. Notifications, payroll and activity</h2>
+  <h3 id="notifications">11.1 Private paper-ready inbox</h3>
+  <p><code>notifyPaperReady()</code> inserts a deduplicated notification in the issuance transaction. <code>listPaperNotifications()</code> returns only the employee's minimized notification fields and a full unread count. <code>markPaperNotificationRead()</code> checks ownership and audits the update. The list currently returns the 100 newest notifications, not an unlimited inbox. Email, SMS and browser push are not implemented.</p>
+  <h3 id="payroll">11.2 Payroll is persisted consultation</h3>
+  <p><a href="../server/db/payroll.mjs">Payroll adapters</a> read saved periods, employee records, elements and payslip metadata. Access requires HR role plus <code>payroll.view</code>, and reads are audited. DECIMAL amounts and BIGINT IDs are preserved without unsafe number coercion. Salary calculation, payroll entry, legal entitlement computation and synchronization with career edits are not implemented.</p>
+  <h3 id="activity">11.3 Audit consultation</h3>
+  <p><code>listActivity()</code> returns a minimized paginated feed. Admin users with <code>audit.view</code> can filter actor/reference text, action, outcome and dates. HR users with <code>history.view</code> receive a restricted personnel/workflow feed. Date boundaries use Africa/Algiers; timestamps include seconds in the UI. The endpoint does not expose decrypted dossier payloads or raw database configuration.</p>
+  <p>Dashboard totals must use server-provided totals/summaries, not the number of rows on one page. Request and account endpoints now paginate instead of silently stopping at a fixed visible subset. This is separate from a future comprehensive institutional analytics system.</p>
+  <p>The current administrator dashboard shows three persisted catalog/account indicators: total accounts, active document types and active leave types. Daily unique visitors and a six-card institutional analytics dashboard are not implemented. The notification inbox currently returns the newest 100 items while counting all unread notices; a complete paginated inbox remains follow-up work.</p>
+</section>
+
+<section id="api">
+  <h2>12. HTTP API reference</h2>
+  <p>All <code>/api/</code> paths below are relative to the portal origin. They are documented as code, not clickable mutation links. Protected routes require a valid session. Mutations require the permitted HTTP method, same-origin verification and <code>X-CSRF-Token</code>. Exact JSON validation and permissions are defined by each linked handler.</p>
+  <div class="table-wrap"><table>
+    <caption>Route families and server authority</caption>
+    <thead><tr><th scope="col">Method and path</th><th scope="col">Audience / purpose</th><th scope="col">Handler</th></tr></thead><tbody>
+      <tr><td><code>GET /api/auth/session</code><br><code>POST /api/auth/login</code><br><code>POST /api/auth/logout</code></td><td>Bootstrap CSRF/session, authenticate, revoke session. HTTPS except loopback development.</td><td><a href="../server/features/auth.mjs">auth</a></td></tr>
+      <tr><td><code>GET /api/admin/users</code><br><code>GET /api/admin/users/employees</code><br><code>POST /api/admin/users</code></td><td>Admin users.view for paged accounts; users.manage for eligible personnel and confirmed account provisioning. Only a saved, unlinked civil identity can be selected. No public signup/approval.</td><td><a href="../server/features/access.mjs">access</a>, <a href="../server/db/admin-accounts.mjs">account persistence</a></td></tr>
+      <tr><td><code>GET /api/document-types</code><br><code>POST /api/admin/document-types</code><br><code>DELETE /api/admin/document-types/:id</code></td><td>Authenticated catalog consultation; administrator creation/retirement. DELETE retires, preserving history.</td><td><a href="../server/features/catalog.mjs">catalog</a></td></tr>
+      <tr><td><code>GET /api/admin/document-types/:id/template</code><br><code>PUT /api/admin/document-types/:id/template</code></td><td>Admin + catalog.manage. Read the current/source-derived text or publish a validated, reasoned revision with expectedVersion and fresh transaction authorization.</td><td><a href="../server/features/document-templates.mjs">document templates</a></td></tr>
+      <tr><td><code>GET /api/leave-types</code><br><code>POST /api/admin/leave-types</code><br><code>DELETE /api/admin/leave-types/:id</code></td><td>Authenticated leave catalog consultation; admin maintenance.</td><td><a href="../server/features/leaves.mjs">leaves</a></td></tr>
+      <tr><td><code>GET|POST /api/document-requests</code><br><code>GET /api/document-requests/:id</code><br><code>POST /api/document-requests/:id/{take|approve|reject|issue}</code><br><code>GET /api/document-requests/:id/download</code></td><td>Employee own submission/read/download; HR queue, processing and issuance. Permission varies by action.</td><td><a href="../server/features/documents.mjs">documents</a></td></tr>
+      <tr><td><code>GET|POST /api/leave-requests</code><br><code>GET /api/leave-requests/:id</code><br><code>POST /api/leave-requests/:id/{approve|reject|issue}</code><br><code>GET /api/leave-requests/:id/download</code></td><td>Employee own requests; HR decisions and papers.</td><td><a href="../server/features/leave-requests.mjs">leave requests</a></td></tr>
+      <tr><td><code>GET /api/leave-balances</code><br><code>POST /api/hr/leave-balances</code></td><td>Employee own balance; authorized HR query by employeeNumber and allocation with reason.</td><td><a href="../server/features/leave-requests.mjs">leave balances</a></td></tr>
+      <tr><td><code>POST /api/{document-requests|leave-requests}/:id/manual-signature</code></td><td>HR, documents.issue; body must explicitly confirm physical signing/stamping.</td><td><a href="../server/features/manual-signature.mjs">manual signature</a></td></tr>
+      <tr><td><code>GET /api/notifications</code><br><code>POST /api/notifications/:id/read</code></td><td>Employee-only own inbox/read acknowledgment.</td><td><a href="../server/features/notifications.mjs">notifications</a></td></tr>
+      <tr><td><code>GET /api/employee/profile</code></td><td>Employee's session-linked minimized profile; rejects caller identity parameters.</td><td><a href="../server/features/profile.mjs">profile</a></td></tr>
+      <tr><td><code>GET /api/hr/employees</code><br><code>GET /api/hr/employees/:id</code></td><td>HR, employees.view; filtered directory and detailed dossier.</td><td><a href="../server/features/personnel.mjs">personnel</a></td></tr>
+      <tr><td><code>GET /api/hr/career-records</code><br><code>POST /api/hr/career-records/civil</code><br><code>GET /api/hr/employees/:id/career-records</code><br><code>GET /api/hr/employees/:id/career-records/history</code><br><code>POST /api/hr/employees/:id/career-records/{civil|initial|current}</code></td><td>HR view/manage; historical revision reads additionally require history.view. Civil creation links/creates identity; administrative saves require the civil employee.</td><td><a href="../server/features/career-records.mjs">career records</a></td></tr>
+      <tr><td><code>GET /api/hr/employees/:id/career-history?kind=rank</code><br><code>POST /api/hr/employees/:id/career-history/:kind</code><br><code>POST /api/hr/employees/:id/career-history/:kind/:entryId</code><br><code>GET /api/hr/employees/:id/career-history/:kind/:entryId/revisions</code></td><td>HR archival history and corrections. Kinds: rank, senior-position, senior-function; revisions require history.view.</td><td><a href="../server/features/career-history.mjs">career history</a></td></tr>
+      <tr><td><code>POST /api/hr/career-records/export</code><br><code>POST /api/hr/employees/:id/career-records/print</code></td><td>HR, employees.view + employees.export; CSRF, output audit; returns XLSX or printable HTML.</td><td><a href="../server/features/career-exports.mjs">career exports</a></td></tr>
+      <tr><td><code>GET /api/hr/careers/options</code><br><code>POST /api/hr/employees/:id/career-events</code></td><td>HR legacy direction/grade/position references and controlled current-state decision.</td><td><a href="../server/features/careers.mjs">career decisions</a></td></tr>
+      <tr><td><code>GET /api/hr/career-supplements/references</code><br><code>GET /api/hr/employees/:id/career-supplements?kind=qualification</code><br><code>POST /api/hr/employees/:id/career-supplements/:kind</code><br><code>POST /api/hr/employees/:id/career-supplements/:kind/:entryId</code><br><code>GET /api/hr/employees/:id/career-supplements/:kind/:entryId/revisions</code></td><td>HR employees.view/manage, plus history.view for revisions. Kinds: termination, special-case, training, qualification. Reference reasons have no employee mutation endpoint.</td><td><a href="../server/features/career-supplements.mjs">career supplements</a></td></tr>
+      <tr><td><code>GET|POST /api/admin/career-references</code><br><code>GET /api/admin/career-references/:id</code><br><code>GET /api/hr/form-references</code></td><td>Admin career-reference publication/consultation; HR form-reference consumption requires employees.manage.</td><td><a href="../server/features/career-references.mjs">career references</a>, <a href="../server/features/form-references.mjs">form references</a></td></tr>
+      <tr><td><code>GET /api/hr/payroll/periods</code><br><code>GET /api/hr/payroll/periods/:period/records</code><br><code>GET /api/hr/payroll/records/:id</code></td><td>HR, payroll.view; persisted consultation only. Period format YYYY-MM.</td><td><a href="../server/features/payroll.mjs">payroll</a></td></tr>
+      <tr><td><code>GET /api/activity</code></td><td>Admin audit.view or HR history.view; role-dependent filters and projection.</td><td><a href="../server/features/activity.mjs">activity</a></td></tr>
+      <tr><td><code>GET /health/live</code><br><code>GET /health/ready</code><br><code>GET /api/admin/health</code></td><td>Minimal probes; restricted audited metrics require admin + audit.view.</td><td><a href="../server/features/health.mjs">health</a></td></tr>
+    </tbody>
+  </table></div>
+  <h3 id="api-contracts">12.1 Response and error conventions</h3>
+  <ul>
+    <li><code>200</code> successful read/update or matching idempotent retry; <code>201</code> newly created request/record.</li>
+    <li><code>400</code> invalid fields/query/body; career errors may include a <code>fields</code> list. <code>413</code>/<code>415</code> enforce size/content type.</li>
+    <li><code>401</code> missing/expired authentication; <code>403</code> role/permission/origin/CSRF denial; <code>404</code> absent or nonowned resource.</li>
+    <li><code>409</code> state/version/duplicate/idempotency/balance conflict; <code>429</code> login quota; <code>503</code> temporary overload, timeout or unavailable converter/protection.</li>
+    <li>List shapes vary by feature. Document/leave responses include <code>requests, page, pageSize, total, pageCount, summary</code>; account responses use <code>users</code> and <code>totalAccounts</code>. Do not assume every endpoint uses the same envelope.</li>
+  </ul>
+  <details><summary>Example career correction payload (synthetic structure)</summary><pre><code>{
+  "data": { "fieldName": "editable value" },
+  "expectedVersion": 2,
+  "expectedCivilVersion": 3,
+  "reason": "Correction checked against the approved source"
+}</code></pre><p>The full required data object depends on section fields. This is a contract illustration, not a valid complete form or real employee record.</p></details>
+</section>
+
+<section id="database">
+  <h2>13. Database and migrations</h2>
+  <div class="table-wrap"><table>
+    <caption>Persistence map</caption>
+    <thead><tr><th scope="col">Domain</th><th scope="col">Main tables and relationships</th></tr></thead><tbody>
+      <tr><td>Identity and organization</td><td><code>employees</code>, <code>directions</code>, <code>positions</code>, <code>grades</code>; employee_id is the common dossier key.</td></tr>
+      <tr><td>Accounts and access</td><td><code>users</code>, <code>roles</code>, <code>permissions</code>, <code>user_roles</code>, <code>role_permissions</code>, <code>user_profiles</code>. Historical populated <code>account_applications</code> is retained but unused by signup.</td></tr>
+      <tr><td>Authentication</td><td><code>portal_sessions</code> stores hashed session keys and server deadlines; <code>security_rate_limits</code> persists login quotas.</td></tr>
+      <tr><td>Workbook careers</td><td><code>employee_career_records</code> stores employee + section snapshots; <code>employee_career_record_revisions</code> stores encrypted revisions; <code>employee_internal_code_sequence</code> allocates counter prefixes.</td></tr>
+      <tr><td>Archival history</td><td><code>employee_career_history_entries</code>, <code>employee_career_history_revisions</code>; employee, kind, entry and version are bound together.</td></tr>
+      <tr><td>Additional workbook records</td><td><code>employee_career_supplement_entries</code>, <code>employee_career_supplement_revisions</code>, <code>career_supplement_reference_snapshots</code>, <code>active_career_supplement_reference_snapshot</code>. Employee-linked encrypted records and retained revisions; database-backed reviewed options.</td></tr>
+      <tr><td>References</td><td><code>career_reference_*</code> snapshot/scale tables and active pointer; <code>form_reference_*</code> versions/options/geography with a separate active pointer.</td></tr>
+      <tr><td>Editable document models</td><td><code>document_template_revisions</code> retains immutable text versions; <code>document_catalog_types.active_template_revision_id</code> selects the active wording; <code>document_requests.template_revision_id</code> pins the submitted wording. Composite foreign keys prevent cross-type attachment.</td></tr>
+      <tr><td>Documents</td><td><code>document_catalog_types</code>, <code>document_requests</code>, <code>documents</code>, <code>document_files</code>, <code>attestations</code>. A request links its issued document; bytes are not public static files.</td></tr>
+      <tr><td>Leave</td><td><code>leave_types</code>, <code>leave_type_catalog</code>, <code>leave_requests</code>, <code>leave_balances</code>, <code>leave_request_charges</code>, <code>leave_request_documents</code>.</td></tr>
+      <tr><td>Traceability and retry safety</td><td><code>audit_logs</code>, <code>workflow_actions</code>, <code>audit_export_outbox</code>, <code>request_idempotency</code>, <code>paper_notifications</code>.</td></tr>
+      <tr><td>Other persisted data</td><td><code>career_events</code>, <code>personnel_import_batches</code>, existing payroll periods/records/elements and <code>payslips</code>.</td></tr>
+      <tr><td>Schema evolution</td><td><code>schema_migrations</code>: filename, checksum, STARTED/DONE and timestamps.</td></tr>
+    </tbody>
+  </table></div>
+  <p>The full reference map is <a href="data-persistence.md">data-persistence.md</a>. The original <a href="../database/reference/BDD.sql">BDD.sql</a> is a retained design reference; the migration chain is the deployed schema contract.</p>
+  <h3 id="migration-process">13.1 Migration safety</h3>
+  <p><code>migrate()</code> obtains a database advisory lock, checks historical filenames/checksums, records STARTED, executes parsed SQL and then marks DONE. MySQL DDL is not generally rollback-safe; interrupted migrations intentionally block startup rather than silently replaying partial DDL. <code>assertMigrated()</code> rejects missing, altered or unfinished versions before starting the portal.</p>
+  <p><code>splitSqlStatements()</code> understands strings/comments and their embedded semicolons. It supports the repository's single-statement trigger syntax; it is not a general SQL client supporting DELIMITER scripts or arbitrary stored programs. Equivalent Windows/Unix newline hashes are accepted without rewriting historical checksums.</p>
+  <details><summary>Migration groups 001–027</summary>
+    <ul>
+      <li>001–002: base schema, application identity/persistence; 003–004: document and leave workflows.</li>
+      <li>005–006: personnel imports and career indexes; 007–008: internal code sequence and encrypted career records/revisions.</li>
+      <li>009–011: career reference data, admin reference authority, form/geography catalogs. The numbering intentionally has no 012 file.</li>
+      <li>013–016: durable login quotas, ministry catalogs/request payloads and notifications.</li>
+      <li>017–019: encrypted career histories, submission idempotency and retirement of account approval.</li>
+      <li>020–025: persisted session activity, audit request IDs, counter reservation triggers, audit outbox, export permission and request pagination indexes.</li>
+      <li>026: qualifications/training/special-situation/termination records, retained encrypted revisions and immutable workbook reference snapshots.</li>
+      <li>027: admin-only users.manage permission, document text revisions, catalog/request revision links and revision-retention triggers.</li>
+    </ul>
+  </details>
+  <p>To extend the schema add a new numbered migration; do not modify an applied migration to change business behavior. Review <a href="../database/README.md">database/README.md</a> before execution.</p>
+</section>
+
+<section id="security">
+  <h2>14. Security and traceability</h2>
+  <h3 id="sessions">14.1 Authentication and sessions</h3>
+  <p>Passwords use salted scrypt with bounded hashing concurrency and queue limits. <code>newToken()</code> generates 32 random bytes; only <code>hashSessionToken()</code> output is stored as the lookup key. These are opaque server sessions, not JWTs. Account status and live permissions are checked during session reads.</p>
+  <p><a href="../server/lib/session-policy.mjs">session-policy.mjs</a> defines 15-minute inactivity, four-hour absolute lifetime and a one-minute activity-touch threshold. Absolute age also caps sessions issued before the shorter policy. Notification GET polling does not extend idle time. Logout deletes the session; expiry/revocation clears private browser state when the server returns 401.</p>
+  <p>Authentication cookies are HttpOnly, SameSite=Strict, host-scoped and Secure over TLS. The local loopback HTTP prototype explicitly omits Secure; nonlocal direct cleartext authentication is rejected. Spoofed forwarding headers are not trusted. This does not implement a production HTTPS listener or reverse-proxy trust model.</p>
+  <h3 id="authorization">14.2 Authorization, request checks and SQL</h3>
+  <ul>
+    <li>Use session-derived employee identity on self-service endpoints; never rely on a hidden input or a frontend role check.</li>
+    <li>Staff routes require exact role plus permission. ID combinations are checked when reading employee-linked history or downloading request files.</li>
+    <li>Mutations require same-origin + CSRF token verification and strict payload validation. Body sizes and allowed content types are bounded.</li>
+    <li>User values, including pagination, use prepared placeholders. Dynamic SQL fragments are server-owned; approved CLI identifiers use allowlists/validation. SQL identifiers cannot be bound as ordinary values.</li>
+    <li><a href="../server/static.mjs">createStaticHandler()</a> serves an explicit allowlist and verifies resolved paths. Server source, templates, documentation, .env and private records are not added to that list.</li>
+    <li>Security headers, no-store responses and minimized DTOs limit browser exposure. Do not display SQL errors or decrypted payloads in operational logs.</li>
+  </ul>
+  <h3 id="encryption">14.3 Sensitive persistence</h3>
+  <p><code>createPersonnelProtection()</code> provides authenticated AES-256-GCM encryption and keyed identity blind indexes. Ciphertext is bound to its employee, section, version and purpose; history adds entry/kind context. Copying a payload into another employee context must fail authentication.</p>
+  <p>Career payloads/reasons, new paper details/PDFs and new employee leave reasons are protected. Some core summaries, payroll, legacy records, workflow comments and operational metadata remain database-readable. This is not whole-database encryption. Legacy plaintext files/reasons are not silently rewritten. Disk, backup, key custody and retention controls remain infrastructure responsibilities.</p>
+  <h3 id="transactions">14.4 Transactions, races and load limits</h3>
+  <p><code>inTransaction()</code> commits successful work and rolls back failure; an unsuccessful rollback destroys the connection. Critical writes include their audit/workflow before commit. Expected versions prevent stale edits, row locks serialize balances/counters and issuance revalidates after conversion. Do not blindly retry writes or a possibly committed transaction.</p>
+  <p><code>boundPool()</code> defaults: 3-second acquisition, 10-second statements, 15-second transactions; the pool has 10 connections and a bounded waiting queue. Timed-out leases are destroyed, late acquisitions released. API admission is capped at 128 active requests. Overload yields controlled 503 responses. Migration queries have a larger deadline. These limits are safeguards, not a claim of production capacity.</p>
+  <h3 id="audit-evidence">14.5 Audit versus workflow versus evidence</h3>
+  <ul>
+    <li><code>appendAudit()</code>: actor, action, entity, outcome, time, request correlation and minimized change context.</li>
+    <li><code>appendWorkflow()</code>: business steps shown in request history, such as taken, approved, rejected and issued.</li>
+    <li><code>auditedRead()</code>: sensitive read plus required audit in one transaction; no delivery after an audit failure.</li>
+    <li><code>denyRequest()</code>: minimized denial evidence with bounded/coalesced repeated attempts; this is best-effort logging, not a precise durable count of every attack.</li>
+    <li><code>withRequestContext()</code>: server-generated request ID, not a trusted client identifier.</li>
+    <li>Audit outbox trigger: minimal who/what/when evidence inserted transactionally with the audit. It intentionally excludes full personnel payloads.</li>
+    <li><code>createAuditEvidence()</code>/<code>exportAuditBatch()</code>: hash-chain and HMAC export for an independently managed sink. A separately retained checkpoint is needed to detect tail truncation. The database outbox alone is not immutable against a privileged DBA.</li>
+  </ul>
+  <p><a href="security-remediation.md">Full remediation and operational limits</a> · <a href="reviews/2026-10-20-endpoint-session-security.md">Ownership/cookie/SQL review</a> · <a href="../server/db/runtime-grants.mjs">Restricted runtime grant plan</a></p>
+</section>
+
+<section id="functions">
+  <h2>15. Important function reference</h2>
+  <p>This is a practical map of the functions a maintainer should understand before changing behavior. The linked source is the exact signature/implementation authority. Private helpers are identified where useful; importing an internal helper is not an alternative to its authorized HTTP boundary.</p>
+  <h3 id="functions-platform">15.1 Platform and security functions</h3>
+  <div class="table-wrap"><table><thead><tr><th scope="col">Function / source</th><th scope="col">Inputs, behavior and important contract</th></tr></thead><tbody>
+    <tr><td><a href="../server/server.mjs"><code>createPortalServer(options)</code></a></td><td>Returns a composed Node server. Checks development/loopback, migrations and services; accepts injected database/protection/converter/logger for isolated tests. Caller controls listening.</td></tr>
+    <tr><td><a href="../server/static.mjs"><code>createStaticHandler(root, getSession)</code></a></td><td>Returns the allowlisted static/page handler. Canonicalizes role URLs, verifies role routes and prevents traversal/symlink escape.</td></tr>
+    <tr><td><a href="../server/db/mysql.mjs"><code>databaseConfig()</code>, <code>migrationDatabaseConfig()</code>, <code>openDatabase()</code></a></td><td>Validate configuration and database TLS, separate migration identity and create a bounded promise pool. Secrets remain server-side.</td></tr>
+    <tr><td><a href="../server/db/mysql.mjs"><code>inTransaction(pool, work)</code></a></td><td>Leases one connection for begin/work/commit; rolls back errors and releases or destroys safely. All nested mutation/audit calls must use that same connection.</td></tr>
+    <tr><td><a href="../server/db/bounded-pool.mjs"><code>boundPool(pool, deadlines)</code></a></td><td>Wraps acquisition/query/execute/transaction deadlines and aggregate metrics. Never replays writes after timeouts.</td></tr>
+    <tr><td><a href="../server/db/migrate.mjs"><code>migrate()</code>, <code>assertMigrated()</code></a></td><td>Apply serialized versioned SQL or validate the full migration history. Preserve failed STARTED markers until reviewed.</td></tr>
+    <tr><td><a href="../server/features/auth.mjs"><code>createAuthFeature()</code></a></td><td>Returns handle/getSession/hasPermission and disposal helpers. Handles password verification, CSRF, durable quotas, cookies and session lifecycle; disposal stops cleanup timers.</td></tr>
+    <tr><td><a href="../server/db/sessions.mjs"><code>readSession()</code>, <code>touchSession()</code>, <code>saveSession()</code>, <code>removeSession()</code>, <code>removeExpiredSessions()</code></a></td><td>Operate on token hashes; enforce inactivity, absolute age and account validity. Touch cannot revive an expired/revoked row; save accepts the calculated expiry, not raw browser authority.</td></tr>
+    <tr><td><a href="../server/lib/crypto.mjs"><code>createPasswordHasher()</code>, <code>decodePasswordHash()</code>, <code>encodePasswordHash()</code></a></td><td>Salted versioned scrypt records with bounded concurrent work. Auth compares candidate/record hashes using timingSafeEqual.</td></tr>
+    <tr><td><a href="../server/lib/crypto.mjs"><code>newToken()</code>, <code>hashSessionToken()</code>, <code>safeTokenMatch()</code>, <code>parseCookies()</code>, <code>cookieString()</code></a></td><td>Random opaque credentials, hashed lookups, strict token comparisons and cookie handling. Duplicate cookie names are invalidated rather than ambiguously accepted.</td></tr>
+    <tr><td><a href="../server/lib/http.mjs"><code>readJsonBody()</code>, <code>hasSameOrigin()</code>, <code>requestHasValidHost()</code>, <code>setSecurityHeaders()</code></a></td><td>Bounded typed JSON, origin/host verification and browser protection headers. A forwarded header alone is not TLS evidence.</td></tr>
+    <tr><td><a href="../server/lib/personnel-protection.mjs"><code>createPersonnelProtection(env)</code></a></td><td>Constructs encryption/decryption and blind-index operations from stable configured keys. Missing/wrong keys fail closed; no replacement key is generated.</td></tr>
+    <tr><td><a href="../server/db/audit.mjs"><code>appendAudit()</code>, <code>appendWorkflow()</code></a></td><td>Insert parameterized traceability records on the supplied connection. Business adapters decide which transaction owns them.</td></tr>
+    <tr><td><a href="../server/db/read-audit.mjs"><code>auditedRead(pool, actor, reader)</code></a></td><td>Executes a protected read and appends its minimized read audit before commit/response.</td></tr>
+    <tr><td><a href="../server/lib/security-events.mjs"><code>denyRequest()</code>, <code>serviceError()</code>, <code>sendServiceFailure()</code></a></td><td>Bounded denial evidence, classification of known transient errors, generic client errors and sanitized operational logs.</td></tr>
+    <tr><td><a href="../server/lib/audit-evidence.mjs"><code>createAuditEvidence(key)</code></a>, <a href="../server/db/export-audit.mjs"><code>exportAuditBatch()</code></a></td><td>Canonical signed chain/checkpoint operations and bounded outbox export. Preserve BIGINT identifiers and independent checkpoints.</td></tr>
+  </tbody></table></div>
+  <h3 id="functions-careers">15.2 Career, reference and personnel functions</h3>
+  <div class="table-wrap"><table><thead><tr><th scope="col">Function / source</th><th scope="col">Responsibility and invariant</th></tr></thead><tbody>
+    <tr><td><a href="../server/db/career-records.mjs"><code>listCareerRecords()</code></a></td><td>Paginated section register with explicit workbook projection. Can run an internal export adapter inside the same audited snapshot transaction.</td></tr>
+    <tr><td><a href="../server/db/career-records.mjs"><code>getCareerRecords()</code></a></td><td>Loads one linked employee, saved sections, versions and references; decrypts in their employee/section/version context. Identity follows verified civil data.</td></tr>
+    <tr><td><a href="../server/db/career-records.mjs"><code>saveCareerRecord()</code></a></td><td>Validates input, locks employee/versions, allocates new civil identity where needed, derives values and atomically saves encrypted record/revision/audit. Returns status and minimized result.</td></tr>
+    <tr><td><a href="../server/db/career-records.mjs"><code>nextCounter()</code>, <code>generatedCode()</code>, <code>putRecord()</code> (private)</a></td><td>Reserve six-digit prefix; assemble 12-character identifier; encrypt and write snapshot/revision. Must remain inside the owning save transaction.</td></tr>
+    <tr><td><a href="../server/lib/career-record-validation.mjs"><code>validateCareerRecord()</code></a></td><td>Whitelist/normalize/validate a section against civil and reference context; return validated data or field names. Recompute rather than trust browser-derived values.</td></tr>
+    <tr><td><a href="../src/features/hr/career-workbook-logic.js"><code>calculateCareerFields()</code></a>, <a href="../src/features/hr/career-calculations.js"><code>deriveCareerForm()</code>, <code>refreshCareerComputedControls()</code></a></td><td>Pure lookup/calculation and UI refresh. Use the loaded snapshot context; missing references are errors, not permission to guess a category/index.</td></tr>
+    <tr><td><a href="../server/db/career-history.mjs"><code>getCareerHistory()</code>, <code>getCareerHistoryRevisions()</code>, <code>saveCareerHistory()</code></a></td><td>Read or correct employee/kind-scoped events and revisions, with version checks and audits. Does not activate the employee's current state.</td></tr>
+    <tr><td><a href="../server/db/career-supplements.mjs">Career supplement persistence</a>, <a href="../src/shared/career-supplements.js">shared field/validation definitions</a></td><td>Versioned reference options and termination/special-case/training/qualification entries. Reads and corrections bind employee, kind and entry; encrypted revisions and audit preserve the archival record.</td></tr>
+    <tr><td><a href="../server/db/careers.mjs"><code>careerOptions()</code>, <code>recordCareerDecision()</code></a></td><td>Legacy reference lists and controlled employee projection updates. Keep separate from workbook archival entries.</td></tr>
+    <tr><td><a href="../server/db/career-references.mjs"><code>getActiveCareerReferences()</code>, <code>getCareerReferenceSnapshot()</code>, <code>publishCareerReferenceSnapshot()</code></a></td><td>Load active/historical scales or atomically publish a validated new snapshot. Version pinning preserves old calculations.</td></tr>
+    <tr><td><a href="../server/db/form-references.mjs"><code>ensureInitialFormReferenceCatalog()</code>, <code>getActiveFormReferenceCatalog()</code>, <code>getFormReferenceCatalogById()</code></a></td><td>Seed and retrieve versioned options/geography. Existing records use their saved catalog ID, not an uncontrolled browser list.</td></tr>
+    <tr><td><a href="../server/db/personnel-import.mjs"><code>parsePersonnelSources()</code>, <code>importPersonnel()</code></a></td><td>Parse/validate approved CSV sources, dry-run by default; apply insert-only compatible records, source hashes and audit atomically.</td></tr>
+    <tr><td><a href="../server/db/personnel.mjs"><code>listPersonnel()</code>, <code>getPersonnelDossier()</code></a></td><td>Limited directory projection versus fuller on-demand HR dossier, with prepared filtering/pagination. Feature layer owns role checks and the read-audit transaction.</td></tr>
+    <tr><td><a href="../server/db/career-exports.mjs"><code>exportCareerRegister()</code>, <code>printCareerDossier()</code></a></td><td>Attach output generation and checksum audit to a saved register/dossier read. <a href="../server/lib/career-xlsx.mjs">buildCareerRegisterXlsx()</a> makes XLSX; <a href="../server/lib/career-print.mjs">renderCareerDossierHtml()</a> renders printable HTML.</td></tr>
+  </tbody></table></div>
+  <h3 id="functions-workflows">15.3 Document, leave and notification functions</h3>
+  <div class="table-wrap"><table><thead><tr><th scope="col">Function / source</th><th scope="col">Responsibility and invariant</th></tr></thead><tbody>
+    <tr><td><a href="../server/db/documents.mjs"><code>pageDocumentRequests()</code>, <code>getDocumentRequest()</code></a></td><td>Scoped list/count/summary or detail projection, including workflow history. Employee ownership is a bound SQL condition.</td></tr>
+    <tr><td><a href="../server/db/admin-accounts.mjs"><code>accountCandidates()</code>, <code>createManagedAccount()</code></a></td><td>Read audited, minimized eligible identities; validate and hash initial credentials, recheck authority, lock the employee/civil version and atomically provision account, role, profile and audit.</td></tr>
+    <tr><td><a href="../server/db/document-templates.mjs"><code>getDocumentTemplate()</code>, <code>insertDocumentTemplate()</code>, <code>saveDocumentTemplate()</code></a></td><td>Read source/current wording, append a checksum-bearing text revision and advance the catalog pointer with expected-version checks and audit. insertDocumentTemplate uses the caller's transaction.</td></tr>
+    <tr><td><a href="../src/shared/admin-management.js"><code>accountInputErrors()</code>, <code>templateInputErrors()</code>, <code>templateFields()</code>, <code>fillDocumentText()</code></a></td><td>Shared credential/role and plain-text template validation; extract allowlisted placeholders; identify missing values and substitute safely. Manual-number/date tokens never receive saved values.</td></tr>
+    <tr><td><a href="../server/db/document-template-values.mjs"><code>documentTemplateValues()</code>, <code>missingTemplateIssueFields()</code></a></td><td>Resolve the request employee's protected dossiers and correct script; identify only missing permitted RH completion fields. No arbitrary user-controlled lookup or identity override.</td></tr>
+    <tr><td><a href="../server/lib/admin-document-template.mjs"><code>originalTextTemplate()</code>, <code>templateDigest()</code>, <code>buildAdminDocument()</code></a></td><td>Initialize mapped source text, fingerprint the revision, escape paragraphs into a verified Word shell and convert under the pinned ministry letterhead. Preserve original source packages and previously issued files.</td></tr>
+    <tr><td><a href="../server/db/documents.mjs"><code>submitDocumentRequest()</code>, <code>changeDocumentRequest()</code>, <code>issueDocumentRequest()</code>, <code>downloadDocument()</code></a></td><td>Create an owner-bound request, enforce processing transitions, prepare/finalize an issue, and deliver an integrity-checked file after a read audit. issueDocumentRequest is private and is called through changeDocumentRequest for the issue action.</td></tr>
+    <tr><td><a href="../server/db/request-idempotency.mjs"><code>requestPayloadHash()</code>, <code>lockSubmissionKey()</code>, <code>saveSubmissionResult()</code></a></td><td>Canonical payload fingerprint and actor/scope/key locking. Save entity ID inside the same submission transaction.</td></tr>
+    <tr><td><a href="../server/db/paper-data.mjs"><code>paperPrefill()</code>, <code>validateIssueData()</code>, <code>saveProtectedPaper()</code>, <code>readStoredPaper()</code></a></td><td>Resolve source identity/admin values, validate language/required details, encrypt new PDF bytes and verify/decrypt stored output.</td></tr>
+    <tr><td><a href="../server/lib/ministry-docx.mjs"><code>readMinistryTemplate()</code>, <code>fillTemplateXml()</code>, <code>fillMinistryDocx()</code></a></td><td>Load verified models and fill only reviewed targets. Do not use arbitrary user-controlled template keys or XML replacement rules.</td></tr>
+    <tr><td><a href="../server/lib/ministry-letterhead.mjs"><code>readMinistryLetterhead()</code>, <code>applyMinistryLetterhead()</code></a></td><td>Load validated letterhead assets and apply the controlled header changes while keeping the body untouched except mapped fields.</td></tr>
+    <tr><td><a href="../server/lib/ministry-paper.mjs"><code>prepareMinistryDocx()</code>, <code>buildMinistryPaper()</code></a></td><td>Combine field/context checks, filled model, template provenance and converter output. No signing or official number allocation is implied.</td></tr>
+    <tr><td><a href="../server/lib/word-pdf.mjs"><code>createWordPdfConverter()</code>, <code>convertWordToPdf</code></a></td><td>Bounded converter factory and default instance. Isolate temporary jobs; time out, validate output and clean up without leaking unrelated environment secrets.</td></tr>
+    <tr><td><a href="../server/db/leave-requests.mjs"><code>calendarCharges()</code>, <code>submitLeaveRequest()</code>, <code>decideLeaveRequest()</code>, <code>setLeaveBalance()</code></a></td><td>Inclusive yearly day accounting, request submission, locked decision/debit and reasoned allocation. Approved overlap and insufficient-balance rules are enforced on the server.</td></tr>
+    <tr><td><a href="../server/db/leave-papers.mjs"><code>issueLeavePaper()</code>, <code>downloadLeavePaper()</code></a></td><td>Issue a paper only for an eligible approved leave, verify source state, and audit owner-authorized download. Issuance does not debit the balance a second time.</td></tr>
+    <tr><td><a href="../server/db/paper-notifications.mjs"><code>notifyPaperReady()</code>, <code>listPaperNotifications()</code>, <code>markPaperNotificationRead()</code></a></td><td>Transactional deduplicated ready notice, private minimized inbox and owned read acknowledgment.</td></tr>
+    <tr><td><a href="../server/db/manual-signature.mjs"><code>recordManualSignature()</code></a></td><td>Record authorized confirmation of physical signing/stamping as separate workflow/audit metadata; retain issued bytes.</td></tr>
+    <tr><td><a href="../server/db/catalog.mjs"><code>createDocumentType()</code>, <code>retireDocumentType()</code>, <code>createLeaveType()</code>, <code>retireLeaveType()</code></a></td><td>Persist validated catalog changes; retire instead of deleting historical meanings. Admin feature authorization is mandatory.</td></tr>
+  </tbody></table></div>
+  <h3 id="functions-browser">15.4 Browser coordination and reusable UI</h3>
+  <div class="table-wrap"><table><thead><tr><th scope="col">Function / source</th><th scope="col">Responsibility and invariant</th></tr></thead><tbody>
+    <tr><td><a href="../src/api/request.js"><code>apiRequest()</code>, <code>requestListPath()</code>, <code>requestPageMetadata()</code>, <code>updateRequestPageSummary()</code></a></td><td>HTTP defaults/expiry signal, encoded list filters, validated pagination metadata and global status-count adjustments. A page length is not a total.</td></tr>
+    <tr><td><a href="../src/api/submission-key.js"><code>createSubmissionKey()</code></a></td><td>Returns a function retaining one actor/flow/payload retry key. It lives in memory, not localStorage.</td></tr>
+    <tr><td><a href="../src/features/auth/controller.js"><code>createAuthController()</code></a></td><td>Bootstrap/login/logout and cleanup; server-returned role selects the workspace. Clear sensitive lists/drafts and invalidate pending responses on logout/expiry.</td></tr>
+    <tr><td><a href="../src/features/admin/management-controller.js"><code>createAdminManagement()</code></a>, <a href="../src/features/admin/management-views.js">shared admin dialogs</a></td><td>Coordinate candidate search, account creation and text-template editing, preview/confirmation/discard, stale-response guards and secret-draft cleanup. The server remains the authority.</td></tr>
+    <tr><td><a href="../src/features/hr/career-record-controller.js"><code>createCareerRecordController()</code></a></td><td>Load/search/select/save workbook sections; capture editable baseline and restore proper list context; reject stale or mismatched responses.</td></tr>
+    <tr><td><a href="../src/features/hr/career-form-controller.js"><code>createCareerFormController()</code></a></td><td>Reusable multi-step draft, validation, review and step behavior, configured by civil/administrative fields and steps.</td></tr>
+    <tr><td><a href="../src/features/hr/administrative-status-controller.js"><code>createAdministrativeStatusController()</code></a>, <a href="../src/features/hr/civil-status-controller.js"><code>createCivilStatusController()</code></a></td><td>Configure section-specific forms and shared progression. Keep values when moving back/next; server save is a distinct confirmed action.</td></tr>
+    <tr><td><a href="../src/features/hr/career-history-controller.js"><code>createCareerHistoryController()</code></a>, <a href="../src/features/hr/career-dossier-navigation.js"><code>createCareerDossierNavigation()</code>, <code>careerListDestination()</code></a></td><td>Employee-linked event selection and form flow, with correct return target and context binding across all career tabs.</td></tr>
+    <tr><td><a href="../src/ui/action-confirmation.js"><code>createActionConfirmation()</code>, <code>actionConfirmationView()</code></a></td><td>Capture context/action/payload, render localized dialog, dispatch once after confirmation and ignore stale confirmations.</td></tr>
+    <tr><td><a href="../src/features/hr/career-action-confirmation.js"><code>createCareerActionConfirmation()</code>, <code>careerFormHasUnsavedChanges()</code></a></td><td>Career-specific save/edit/leave confirmation and dirty-state comparison without losing the draft on cancel.</td></tr>
+    <tr><td><a href="../src/ui/navigation.js"><code>navigation()</code>, <code>createMenuController()</code>, <code>createWorkspaceScrolling()</code>, <code>focusFormStep()</code></a></td><td>Shared sidebar/menu behavior, header/sidebar measurements and focusing the visible form step rather than scrolling above it.</td></tr>
+    <tr><td><a href="../src/ui/components.js"><code>h()</code>, <code>button()</code>, <code>recordCard()</code>, <code>recordList()</code>, <code>formStepper()</code>, <code>requestPagination()</code></a></td><td>Escaping and consistent UI primitives. Maintain accessible labels, semantic action colors and stable pagination behavior.</td></tr>
+  </tbody></table></div>
+</section>
+
+<section id="testing">
+  <h2>16. Tests and capacity evidence</h2>
+  <p>On 21 October 2026, after retiring the standalone presentation launch, the registered <code>npm.cmd test</code> suite passed <strong>603 tests with zero failures and zero skips</strong>, plus its smoke flows, using synthetic records on a separate local MySQL instance. Career-history, supplement, admin-management and request-pagination browser checks and Word/PDF integration were enabled. Separate scrolling and print checks passed in Arabic, French and English. The disposable database was stopped afterward; no configured personnel database was used. The HTML structure and local link targets were checked separately. This is dated verification of the registered suite, not completion of the broader ongoing security audit or a guarantee after later changes.</p>
+  <div class="table-wrap"><table><thead><tr><th scope="col">Command</th><th scope="col">Coverage / prerequisites</th></tr></thead><tbody>
+    <tr><td><code>npm.cmd test</code></td><td>Full chained security, server, career, ministry and UI suite. Requires isolated TEST_DB configuration and browser prerequisites for smoke flows.</td></tr>
+    <tr><td><code>npm.cmd run test:security</code></td><td>Cookie transport, session/key protection, deadlines, audit evidence and runtime/grant checks. Real database cases require TEST_DB credentials.</td></tr>
+    <tr><td><code>npm.cmd run test:career</code><br><code>npm.cmd run test:career-history</code></td><td>Dossier/historical identity binding, validation, races, rollback, encryption and reference persistence.</td></tr>
+    <tr><td><code>npm.cmd run test:ministry</code></td><td>Catalogs, template mappings, prefill/language checks, issuance, notifications, failures and download authorization.</td></tr>
+    <tr><td><code>npm.cmd run test:ui</code></td><td>Browser-module tests and existing interaction smoke commands. Does not substitute for actual MySQL tests.</td></tr>
+    <tr><td><code>npm.cmd run test:scroll</code><br><code>npm.cmd run test:print</code></td><td>Optional headless Chrome layout/scroll and print checks. Synthetic test fixtures; no personnel database. Their temporary fixture server exists only during the check.</td></tr>
+    <tr><td><code>npm.cmd run test:admin-management</code></td><td>Account and text-template validation, provisioning, revision integrity and synthetic MySQL issuance. Optional ADMIN_MANAGEMENT_BROWSER=1 and WORD_PDF_INTEGRATION=1 enable actual browser/conversion gates.</td></tr>
+    <tr><td><code>node --test tests/retired-presentation.test.mjs</code></td><td>Checks removal of the standalone launch/page and verifies that the normal portal cannot serve the no-login entry point while retaining authenticated routes.</td></tr>
+    <tr><td><code>npm.cmd run test:load</code></td><td>Bounded synthetic load, concurrent writes, idempotency, overload/recovery, ownership and audit consistency. Follow the script's separate-test-instance guards.</td></tr>
+  </tbody></table></div>
+  <p>Database tests create random disposable schemas and drop them afterward. Configure <code>TEST_DB_HOST</code>, <code>TEST_DB_PORT</code>, <code>TEST_DB_USER</code>, <code>TEST_DB_PASSWORD</code> separately; some reference tests use <code>CAREER_REFERENCE_TEST_DB_*</code>. Do not point these at the personnel database. Enable <code>WORD_PDF_INTEGRATION=1</code>, <code>REQUEST_PAGINATION_BROWSER=1</code>, <code>CAREER_HISTORY_BROWSER=1</code> and <code>CAREER_SUPPLEMENTS_BROWSER=1</code> for their optional integration cases. <code>CHROME_PATH</code> selects a nondefault browser binary.</p>
+  <p>Recorded local load evidence: 1,200 successful authenticated reads across concurrency levels 10/50/100, 100 successful concurrent submissions and 24 successful logins. A forced burst of 180 requests returned 100 successes and 80 controlled 503s, followed by recovery. These figures come from <a href="reviews/2026-10-20-security-load-results.json">the synthetic report</a>; they are not production capacity, long-duration or multi-instance certification.</p>
+  <p>Useful tests to read first: <a href="../tests/server.test.mjs">HTTP journeys</a>, <a href="../tests/security-boundaries.test.mjs">role/ownership boundaries</a>, <a href="../tests/security-hardening.integration.test.mjs">real MySQL security</a>, <a href="../tests/career-record-integration.test.mjs">career persistence</a>, <a href="../tests/ministry-workflow.integration.test.mjs">ministry paper workflow</a>.</p>
+</section>
+
+<section id="extension">
+  <h2>17. How to extend the project</h2>
+  <h3 id="add-field">17.1 Add a career field</h3>
+  <ol>
+    <li>Agree its definition, requiredness, source, language, sensitivity, applicable dates and historical behavior.</li>
+    <li>Add the field to the correct shared definition and all three UI translations; place it in a step and review group.</li>
+    <li>Add shared pure validation/calculation logic and ensure server validation uses it. Never trust a computed value because it is readonly.</li>
+    <li>Adjust reference catalogs or add a migration if relational storage is needed. Encrypted JSON fields may not require a new column, but their contract still needs version/backward-read review.</li>
+    <li>Update register projections, Excel columns, print output and template prefill only where the field belongs; do not leak it into every DTO.</li>
+    <li>Test create/edit/reopen, invalid fields, concurrency conflicts, encrypted revision context and old-record compatibility. Update this guide and focused notes.</li>
+  </ol>
+  <h3 id="add-workflow">17.2 Add a workflow or endpoint</h3>
+  <ol>
+    <li>Define allowed states, actors, permissions, ownership, required reasons and which events must be audited.</li>
+    <li>Add a migration for persistence; implement parameterized repository functions and one transaction for business state plus required evidence.</li>
+    <li>Add a feature handler with method/session/exact-role/permission/origin/CSRF/payload checks; register it in server composition before the generic API 404.</li>
+    <li>Add a controller/API adapter/view using existing components, translations, confirmation and stale-response guards. The menu entry alone is not authorization.</li>
+    <li>Add the exact browser module path to the static allowlist if a new public module is introduced. Never expose server/templates/docs or a whole directory.</li>
+    <li>Test missing authentication, wrong role, cross-owner IDs, invalid bodies, audit rollback, duplicate retries and restart persistence.</li>
+  </ol>
+  <h3 id="add-template">17.3 Replace a ministry model safely</h3>
+  <p>Obtain an approved source, keep provenance, review its mapped blank locations and preserve all nonmapped body content. Update mapping/checksum metadata and any controlled letterhead rules, then test language-specific identity, Unicode text, long fields, blank handwritten numbers/dates, Word conversion and failure rollback. Existing issued PDFs must remain unchanged. Re-run output comparison; changing a model must not rewrite historical documents.</p>
+  <h3 id="maintenance">17.4 Keep documentation current</h3>
+  <p><a href="../AGENTS.md">AGENTS.md</a> defines the repository engineering and safety workflow. <a href="superpowers-setup.md">Superpowers setup</a> records the pinned development skills and their investigation, regression-test and verification process. These are developer tools outside the website runtime; they do not add an application service or authorize sending personnel data to an external system.</p>
+  <p>When a feature changes, update its section, API row, function contract and limitations here, then its focused Markdown reference. Add migration/test links as relevant. Record dated evidence instead of overwriting old reviews to imply they covered new code. Keep this HTML self-contained, keyboard-readable and free of real employee data or credentials.</p>
+</section>
+
+<section id="troubleshooting">
+  <h2>18. Troubleshooting</h2>
+  <div class="table-wrap"><table><thead><tr><th scope="col">Symptom</th><th scope="col">Safe diagnosis</th></tr></thead><tbody>
+    <tr><td>Missing database settings</td><td>Check the project's local .env, not .env.example; run npm from the repository root. Do not paste secrets into chat/logs.</td></tr>
+    <tr><td>Access denied to MySQL</td><td>Verify the configured account, host and selected schema with the DBA. Do not grant global administrator rights to the application account.</td></tr>
+    <tr><td>Trigger creation error 1419</td><td>Binary logging may require additional migration-principal privileges. Use an approved separate administrator/migration identity; do not weaken global settings or grant SUPER to the runtime account.</td></tr>
+    <tr><td>Migration changed or interrupted</td><td>Stop, back up, compare checksum and inspect actual tables/triggers/STARTED marker. MySQL may have committed some DDL. Do not mark DONE or delete the marker blindly; replay is only safe after an explicit review.</td></tr>
+    <tr><td>EADDRINUSE / port 3000 busy</td><td>Stop the known portal process in its terminal. Identify the listener before stopping a background process; never kill every Node process. The retired presentation launch is no longer supported.</td></tr>
+    <tr><td>Protected dossiers unavailable</td><td>Check the stable key configuration and matching historical key IDs. Restore the correct protected keys; generating a replacement cannot decrypt saved data.</td></tr>
+    <tr><td>Save returns 409</td><td>Check current versions, state and duplicate/overlap rules. Reload/review the conflicting record rather than overwriting automatically.</td></tr>
+    <tr><td>Index/category stays unresolved</td><td>Check pinned reference version, selected category/step/seniority and approved aliases. See the formula inventory; do not patch the screen with a guessed value.</td></tr>
+    <tr><td>PDF preparation is unavailable</td><td>Check Word installation, converter queue/timeouts and approved template metadata. The request should remain unissued. Never manually set ISSUED to hide a conversion failure.</td></tr>
+    <tr><td>403 on local login</td><td>Check same-origin host, CSRF/session cookies and local transport; forwarded headers do not supply trusted HTTPS. Do not disable the checks.</td></tr>
+    <tr><td>503 during load</td><td>Inspect restricted health metrics and sanitized request IDs; identify database/converter saturation and retry only where safe. Do not make all queues unbounded.</td></tr>
+    <tr><td>Refresh opens the parent register</td><td>This is intentional for unsaved forms/detail state. Only safe section routing and chosen language persist in the browser.</td></tr>
+  </tbody></table></div>
+</section>
+
+<section id="limitations">
+  <h2>19. Limits and decisions pending</h2>
+  <p><a href="final-todo.md">final-todo.md</a> is the continuing work list. Major unresolved items include:</p>
+  <ul>
+    <li>Ministry identity provider/SSO, user–employee association, individual credentials, MFA policy, approved HTTPS and deployment architecture.</li>
+    <li>Admin-created accounts exist, but password reset, forced first-login change and an approved identity-proofing process remain pending.</li>
+    <li>Official reference approval, effective-date rules, broader conflicting rank catalog and controlled adoption of newer scales by existing dossiers.</li>
+    <li>Full workbook VBA/button inspection; the website does not execute Excel macros or reproduce every source workbook operation.</li>
+    <li>Personnel source reconciliation between legacy employee projections, encrypted workbook snapshots and historical career events.</li>
+    <li>Corrected maternity/exceptional-leave models, approved decree/category values, multilingual grade labels and final signature/stamp/numbering rules.</li>
+    <li>Payroll calculation/entry, institutional notifications outside the private inbox and any unimplemented broader modules.</li>
+    <li>Independent immutable audit retention, protected backups/key custody, historical plaintext conversion and infrastructure restore exercises.</li>
+    <li>Supported production conversion service; current desktop Word automation is a local prototype adapter.</li>
+    <li>Approved organizational data scopes, export/print handling, retention and production load targets with sustained realistic mixed traffic.</li>
+  </ul>
+  <p>Removing a UI feature does not justify deleting its historical records or migration files. Preserve personnel, issued documents, revisions, audits and populated historical application tables unless an authorized retention process explicitly decides otherwise.</p>
+  <p>The broader security audit started on 20 October remains in progress; do not mistake its unregistered draft tests or optional authorization hooks for completed coverage. In particular, consistent fresh transaction authorization across all mutation routes, delayed-response session handling and missing custom-template completion fields require completion and verification. The dated full-suite results above cover the registered project suite; they do not include those unfinished draft regressions.</p>
+</section>
+
+<section id="glossary">
+  <h2>20. Glossary and further reading</h2>
+  <dl>
+    <dt><strong>RH / HR / DRH</strong></dt><dd>Human Resources / Direction des ressources humaines. HR is the internal role key; RH is the common French UI label.</dd>
+    <dt><strong>NIN / NSS</strong></dt><dd>National identification number / social-security number. String identifiers with strict validation; never infer numeric storage from their digits.</dd>
+    <dt><strong>Snapshot / pinned reference</strong></dt><dd>A saved version used to reproduce a dossier's calculations instead of silently applying whatever scale is active today.</dd>
+    <dt><strong>Revision / expectedVersion</strong></dt><dd>A historical saved state / the version a client believes it is editing. A mismatch prevents lost updates.</dd>
+    <dt><strong>DTO / projection</strong></dt><dd>The explicitly selected fields returned to a caller, rather than all columns or the entire decrypted dossier.</dd>
+    <dt><strong>CSRF</strong></dt><dd>Cross-site request forgery. Same-origin verification and a session-bound request token protect mutations; SameSite cookies provide an additional boundary.</dd>
+    <dt><strong>Opaque session</strong></dt><dd>A random credential whose authority is resolved in the server database. It does not encode claims like a JWT.</dd>
+    <dt><strong>AAD / blind index</strong></dt><dd>Authenticated context bound to encrypted data / keyed deterministic lookup token for identity uniqueness without storing the raw identifier in that index.</dd>
+    <dt><strong>Idempotency</strong></dt><dd>Returning the same committed result for a matching submission retry instead of creating another business request.</dd>
+    <dt><strong>Transaction / row lock</strong></dt><dd>A unit that commits together / serialization of conflicting updates. Used with version checks, not as a replacement for authorization.</dd>
+    <dt><strong>Outbox / checkpoint</strong></dt><dd>Transactionally saved export evidence / independently retained signed chain position needed for verification, including truncation detection.</dd>
+    <dt><strong>Template provenance</strong></dt><dd>Checksums and mapping/version context identifying the source model and generated bytes. It is not an electronic signature.</dd>
+  </dl>
+  <h3>Repository reading order</h3>
+  <ol>
+    <li><a href="../README.md">README</a>, <a href="architecture.md">architecture</a>, <a href="data-persistence.md">persistence map</a>.</li>
+    <li><a href="personnel-authority.md">Personnel authority</a>, <a href="career-record-persistence.md">career persistence</a>, <a href="career-history.md">career history</a>, <a href="career-workbook-formulas.md">Excel formulas</a>.</li>
+    <li><a href="ministry-papers.md">Ministry papers</a>, <a href="career-exports.md">exports/print</a>, <a href="career-reference-management.md">reference management</a>.</li>
+    <li><a href="security-remediation.md">Security remediation</a>, <a href="reviews/2026-10-20-endpoint-session-security.md">endpoint/session verification</a>, <a href="final-todo.md">remaining work</a>.</li>
+  </ol>
+  <h3>External technical references</h3>
+  <p><a href="https://nodejs.org/api/http.html">Node HTTP server</a> · <a href="https://sidorares.github.io/node-mysql2/docs/documentation/prepared-statements">mysql2 prepared statements</a> · <a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html">OWASP session management</a>. These are technical references, not sources of ministry business/legal rules.</p>
+  <p class="back"><a href="#top">Back to top</a></p>
+</section>
+</main>
+</div>
+<footer>Developer documentation · Ministry HR portal · Keep this guide and the linked source contracts current as features evolve.</footer>
+</body>
+</html>

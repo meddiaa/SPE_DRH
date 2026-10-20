@@ -122,7 +122,7 @@ test("listPersonnel binds every registry filter and maps internalCode separately
   assert.notEqual(result.employees[0].internalCode, result.employees[0].employeeNumber);
   assert.equal(calls.length, 2);
   for (const { sql, params } of calls) {
-    assert.deepEqual(params, [injectedQuery, "Nadia Benali", "00123", "ACTIVE"]);
+    assert.deepEqual(params.slice(0, 4), [injectedQuery, "Nadia Benali", "00123", "ACTIVE"]);
     assert.doesNotMatch(sql, /x' OR 1=1/u);
     assert.match(sql, /e\.internal_code/u);
     assert.match(sql, /e\.employee_number/u);
@@ -130,7 +130,8 @@ test("listPersonnel binds every registry filter and maps internalCode separately
   }
   assert.match(calls[0].sql, /INSTR\(LOWER\(CONCAT_WS\(' ', e\.first_name, e\.last_name\)\), LOWER\(\?\)\)/u);
   assert.match(calls[0].sql, /INSTR\(LOWER\(COALESCE\(e\.internal_code, ''\)\), LOWER\(\?\)\)/u);
-  assert.match(calls[1].sql, /LIMIT 10 OFFSET 20/u);
+  assert.match(calls[1].sql, /LIMIT \? OFFSET \?/u);
+  assert.deepEqual(calls[1].params.slice(-2), [10, 20]);
 });
 
 test("personnel list rejects malformed filter values before opening a transaction", async t => {

@@ -60,7 +60,7 @@ export async function listPayrollRecords(pool, { period, query = "", page = 1 },
       e.employee_number AS employeeNumber, e.first_name AS firstName, e.last_name AS lastName, pr.status
       FROM payroll_records pr JOIN payroll_periods pp ON pp.payroll_period_id = pr.payroll_period_id
       JOIN employees e ON e.employee_id = pr.employee_id WHERE ${where}
-      ORDER BY e.last_name, e.first_name, pr.payroll_record_id LIMIT ${pageSize} OFFSET ${offset}`, args);
+      ORDER BY e.last_name, e.first_name, pr.payroll_record_id LIMIT ? OFFSET ?`, [...args, pageSize, offset]);
     const records = rows.map(row => ({ id: String(row.id), employeeNumber: row.employeeNumber,
       name: [row.firstName, row.lastName].filter(Boolean).join(" "), status: row.status }));
     await appendAudit(db, { userId: actor.userId, action: "READ", entityType: "PAYROLL_RECORDS",

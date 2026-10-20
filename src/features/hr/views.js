@@ -101,7 +101,7 @@ export function hrDashboard(s) {
   const count = (...statuses) => s.documentRequestsLoading || s.documentRequestsError ? "—" : s.documentRequestPage ?
     statuses.reduce((sum, status) => sum + (s.documentRequestPage.summary[status] || 0), 0) : s.requests.filter(r => statuses.includes(r.status)).length;
   if (!hasPermission(s, "requests.view")) return pageHeading(t(s.lang, "dashboard"), t(s.lang, "requestQueueIntro"));
-  return pageHeading(t(s.lang, "dashboard"), t(s.lang, "requestQueueIntro")) +
+  return pageHeading(t(s.lang, "hrWorkspaceTitle"), t(s.lang, "requestQueueIntro")) +
     `<div class="stat-grid">${stat(count("submitted"), t(s.lang, "newCount"), "institutional", "queue-submitted")}${stat(count("in_progress"), t(s.lang, "inProgressCount"), "blue", "queue-in_progress")}${stat(count("approved"), t(s.lang, "toIssue"), "green", "queue-approved")}${stat(count("issued", "rejected"), t(s.lang, "completed"), "neutral", "requests")}</div>` +
     card(`<div class="card-heading"><h2>${t(s.lang, "queue")}</h2><button class="card-link" data-action="requests">${t(s.lang, "viewAll")}</button></div>${documentRequestFeedback(s) || documentRequestList(s, s.requests.filter(r => ["submitted", "in_progress", "approved"].includes(r.status)).sort((a, b) => b.id - a.id), false)}`, "card--list");
 }

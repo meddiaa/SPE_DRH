@@ -3,9 +3,10 @@ import { appendAudit, appendWorkflow } from "./audit.mjs";
 
 // This records RH's declaration of a physical signature and stamp. It never
 // applies a digital signature or alters the immutable prepared PDF.
-export async function recordManualSignature(pool, { entityType, id, userId, ip }) {
+export async function recordManualSignature(pool, { entityType, id, userId, ip, authorize }) {
   const leave = entityType === "LEAVE_REQUEST";
   return inTransaction(pool, async db => {
+    if (authorize && !await authorize(db)) return { status: 403, error: "Forbidden" };
     const [rows] = await db.execute(leave ? `SELECT d.document_id, d.manual_signed_at
       FROM leave_requests r JOIN leave_request_documents ld ON ld.leave_request_id = r.leave_request_id
       JOIN documents d ON d.document_id = ld.document_id

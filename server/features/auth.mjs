@@ -6,9 +6,10 @@ import { appendAudit } from "../db/audit.mjs";
 import { inTransaction } from "../db/mysql.mjs";
 import { consumeRateLimit, clearRateLimit, removeExpiredRateLimits } from "../db/rate-limits.mjs";
 import { auditedRead } from "../db/read-audit.mjs";
-import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
+import { hasSameOrigin, isLoopbackAddress, readJsonBody, sendJson } from "../lib/http.mjs";
+import { SESSION_ABSOLUTE_SECONDS } from "../lib/session-policy.mjs";
 
-const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const SESSION_TTL_MS = SESSION_ABSOLUTE_SECONDS * 1000;
 const CSRF_TTL_SECONDS = 15 * 60;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_FAILURE_LIMIT = 8;
@@ -34,13 +35,20 @@ export async function createAuthFeature({ logger, db }) {
     }
     return current;
   };
-  const cookie = (request, name, value, options = {}) => cookieString(name, value, { ...options, secure: request.socket.encrypted === true });
+  const localHttp = request => request.socket?.encrypted !== true && isLoopbackAddress(request.socket?.remoteAddress || "");
+  const cookie = (request, name, value, options = {}) => cookieString(name, value, { ...options, secure: !localHttp(request) });
   const sessionResponse = (request, response, user, csrfToken) => {
     appendCookies(response, [cookie(request, csrfCookieName, csrfToken)]);
     sendJson(response, 200, { user, csrfToken });
   };
 
   async function handle(request, response, pathname) {
+    // The HTTP exception is only for the existing local development server.
+    // A proxy header cannot turn a remote cleartext connection into trusted TLS.
+    if (["/api/auth/session", "/api/auth/login", "/api/auth/logout"].includes(pathname) &&
+        request.socket?.encrypted !== true && !localHttp(request)) {
+      sendJson(response, 403, { error: "HTTPS required" }); return true;
+    }
     if (pathname === "/api/auth/session") {
       if (request.method !== "GET") { sendJson(response, 405, { error: "Method not allowed" }, { Allow: "GET" }); return true; }
       const current = await getSession(request);

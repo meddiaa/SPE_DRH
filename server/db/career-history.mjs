@@ -69,7 +69,7 @@ export async function getCareerHistory(pool, { employeeId, kind, page = 1, userI
     const pageSize = 50;
     const [rows] = await db.execute(`SELECT id, version, encrypted_payload, reference_version_id, civil_version,
       created_at, updated_at, updated_by_user_id FROM employee_career_history_entries
-      WHERE employee_id = ? AND kind = ? ORDER BY event_date ASC, id ASC LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`, [employeeId, kind]);
+      WHERE employee_id = ? AND kind = ? ORDER BY event_date ASC, id ASC LIMIT ? OFFSET ?`, [employeeId, kind, pageSize, (page - 1) * pageSize]);
     const references = await referenceBundle(db, rows);
     if (!references) return { status: 503, error: "Career references unavailable" };
     const entries = rows.map(row => publicEntry(row, protection, employeeId, kind));
@@ -88,7 +88,7 @@ export async function getCareerHistoryRevisions(pool, { employeeId, kind, entryI
     const pageSize = 50;
     const [rows] = await db.execute(`SELECT entry_id, version, encrypted_payload, encrypted_reason, reference_version_id,
       civil_version, actor_user_id, created_at FROM employee_career_history_revisions
-      WHERE entry_id = ? AND employee_id = ? AND kind = ? ORDER BY version DESC LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`, [entryId, employeeId, kind]);
+      WHERE entry_id = ? AND employee_id = ? AND kind = ? ORDER BY version DESC LIMIT ? OFFSET ?`, [entryId, employeeId, kind, pageSize, (page - 1) * pageSize]);
     const revisions = rows.map(row => ({ ...publicEntry(row, protection, employeeId, kind),
       reason: row.encrypted_reason ? protection.decrypt(row.encrypted_reason, contextFor(employeeId, kind, entryId, row.version, "reason")).reason : null }));
     await appendAudit(db, { userId, ip, action: "READ", entityType: "CAREER_HISTORY_REVISIONS", entityId: employeeId,

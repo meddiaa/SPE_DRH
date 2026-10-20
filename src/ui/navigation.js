@@ -25,7 +25,7 @@ const groups = {
   hr: [
     { items: [["dashboard", "dashboard", "home"]] },
     { label: "processRequests", items: [["requests", "requests", "document"], ["leave", "leave", "calendar"]] },
-    { label: "managePersonnel", items: [["employees", "employees", "users"], ["careers", "careers", "career"], ["payroll", "payroll", "payroll"]] },
+    { label: "managePersonnel", items: [["employees", "employees", "users"], ["careers", "careers", "career"], ["careerProgressionMenu", "careerProgressionMenu", "career"], ["payroll", "payroll", "payroll"]] },
     { items: [["history", "history", "history"], ["help", "help", "help"]] }
   ],
   admin: [
@@ -36,27 +36,40 @@ const groups = {
   ]
 };
 
-const careerSectionsLabel = Object.freeze({
-  fr: "Navigation RH",
-  en: "HR navigation",
-  ar: "قائمة الموارد البشرية"
-});
-
 function currentPage(s) {
   if (s.page === "detail") return s.role === "employee" ? "myRequests" : "requests";
   if (s.page === "leaveDetail") return s.role === "employee" ? "myLeaves" : "leave";
   return s.page;
 }
 
-const careerPages = ["careers", "careerCivilStatus", "careerInitialSituation", "careerCurrentSituation", "careerRankHistory", "careerSeniorPositionHistory", "careerSeniorFunctionHistory"];
-const careerItems = [
+const careerManagementPages = ["careers", "careerCivilStatus", "careerInitialSituation", "careerCurrentSituation"];
+const careerProgressionPages = ["careerRankHistory", "careerSeniorPositionHistory", "careerSeniorFunctionHistory", "careerTermination", "careerSpecialCases", "careerTraining", "careerQualification", "careerTerminationReasons"];
+const careerPages = [...careerManagementPages, ...careerProgressionPages];
+const careerManagementItems = [
   ["careerCivilStatus", "careerCivilStatus"],
   ["careerInitialSituation", "careerInitialSituation"],
-  ["careerCurrentSituation", "careerCurrentSituation"],
-  ["careerRankHistory", "careerRankHistory"],
-  ["careerSeniorPositionHistory", "careerSeniorPositionHistory"],
-  ["careerSeniorFunctionHistory", "careerSeniorFunctionHistory"]
+  ["careerCurrentSituation", "careerCurrentSituation"]
 ];
+const careerProgressionGroups = [
+  { label: "careerHistoryGroup", items: [
+    ["careerRankHistory", "careerRankHistory"],
+    ["careerSeniorPositionHistory", "careerSeniorPositionHistory"],
+    ["careerSeniorFunctionHistory", "careerSeniorFunctionHistory"]
+  ] },
+  { label: "careerSupplementGroup", items: [
+    ["careerTermination", "careerTermination"],
+    ["careerSpecialCases", "careerSpecialCases"],
+    ["careerTraining", "careerTraining"],
+    ["careerQualification", "careerQualification"],
+    ["careerTerminationReasons", "careerTerminationReasons"]
+  ] }
+];
+
+function careerMenuKind(s) {
+  if (s.careerProgressionMenuOpen) return "progression";
+  if (s.careerMenuOpen) return "management";
+  return "";
+}
 
 function employeeNavigationCounts(s) {
   if (s.role !== "employee") return {};
@@ -79,10 +92,12 @@ export function navigation(s) {
   const active = currentPage(s);
   const visible = (groups[s.role] || []).map(group => ({ ...group, items: group.items.filter(([page]) => canPage(s, page)) }))
     .filter(group => group.items.length);
-  const focusedCareerMenu = s.role === "hr" && s.careerMenuOpen && canPage(s, "careers");
+  const menuKind = s.role === "hr" ? careerMenuKind(s) : "";
+  const focusedCareerMenu = !!menuKind && canPage(s, "careers");
   const displayed = focusedCareerMenu ? visible.map(group => ({ ...group,
-    items: group.items.filter(([page]) => page === "careers") })).filter(group => group.items.length) : visible;
-  const sectionLabel = visible.flatMap(group => group.items).find(([page]) => page === active)?.[1] || "profile";
+    label: undefined,
+    items: group.items.filter(([page]) => page === (menuKind === "progression" ? "careerProgressionMenu" : "careers")) })).filter(group => group.items.length) : visible;
+  const sectionLabel = careerPages.includes(active) ? active : visible.flatMap(group => group.items).find(([page]) => page === active)?.[1] || "profile";
   const mobileSectionLabel = careerPages.includes(active) ?
     (active === "careers" ? "careers" : active) : sectionLabel;
   const title = t(s.lang, s.role === "employee" ? "personalWorkspace" : s.role === "hr" ? "hrWorkspace" : "adminWorkspace");
@@ -94,12 +109,21 @@ export function navigation(s) {
   return `<div class="mobile-menu-bar"><button type="button" id="workspace-menu-toggle" class="nav-toggle" data-action="menu" aria-controls="workspace-sidebar" aria-expanded="${s.menuOpen}">${icon("menu")}<span>${t(s.lang, "menu")}</span><span class="nav-toggle__current">${t(s.lang, mobileSectionLabel)}</span></button></div>
     <aside id="workspace-sidebar" class="sidebar${s.menuOpen ? " is-open" : ""}">
       <div class="sidebar__identity"><span class="sidebar__eyebrow">${title}</span><strong><bdi>${h(s.user?.displayName || s.user?.username)}</bdi></strong></div>
-      <nav class="sidebar__links" aria-label="${t(s.lang, "menu")}">${focusedCareerMenu ? `<button type="button" class="nav-back" data-action="toggle-career-menu">${icon("back")}<span>${h(careerSectionsLabel[s.lang] || careerSectionsLabel.fr)}</span></button>` : ""}${displayed.map((group, index) => `<div class="nav-group"${group.label ? ` role="group" aria-labelledby="nav-group-${index}"` : ""}>
+      <nav class="sidebar__links" aria-label="${t(s.lang, "menu")}">${focusedCareerMenu ? `<button type="button" class="nav-back" data-action="${menuKind === "progression" ? "toggle-career-progression-menu" : "toggle-career-menu"}">${icon("back")}<span>${h(t(s.lang, "careerNavigation"))}</span></button>` : ""}${displayed.map((group, index) => `<div class="nav-group"${group.label ? ` role="group" aria-labelledby="nav-group-${index}"` : ""}>
         ${group.label ? `<h2 id="nav-group-${index}" class="nav-group__title">${t(s.lang, group.label)}</h2>` : ""}
-        ${group.items.map(([page, label, pictogram]) => page === "careers" ? (() => {
-          const open = !!s.careerMenuOpen;
-          const inCareerSection = careerPages.includes(active);
-          return `<button type="button" class="nav-link${inCareerSection ? " is-section-active" : ""}" data-action="toggle-career-menu" data-page="careers"${active === "careers" ? ' aria-current="page"' : ""} aria-controls="career-submenu" aria-expanded="${open}">${icon(pictogram)}<span>${t(s.lang, label)}</span><span class="nav-link__chevron">${icon("chevronDown")}</span></button><div id="career-submenu" class="nav-submenu"${open ? "" : " hidden"}>${careerItems.filter(([childPage]) => canPage(s, childPage)).map(([childPage, childLabel]) => `<button type="button" class="nav-link nav-link--subitem" data-action="navigate" data-page="${childPage}" ${active === childPage ? 'aria-current="page"' : ""}><span>${t(s.lang, childLabel)}</span></button>`).join("")}</div>`;
+        ${group.items.map(([page, label, pictogram]) => ["careers", "careerProgressionMenu"].includes(page) ? (() => {
+          const progression = page === "careerProgressionMenu";
+          const open = focusedCareerMenu && menuKind === (progression ? "progression" : "management");
+          const inCareerSection = careerPages.includes(active) && (careerProgressionPages.includes(active) === progression);
+          const submenuId = progression ? "career-progression-submenu" : "career-submenu";
+          const groupsToRender = progression ? careerProgressionGroups : [{ label: "careerManagementGroup", items: careerManagementItems }];
+          const submenu = groupsToRender.map((childGroup, groupIndex) => {
+            const items = childGroup.items.filter(([childPage]) => canPage(s, childPage));
+            if (!items.length) return "";
+            return `<section class="nav-submenu__group" aria-labelledby="${submenuId}-group-${groupIndex}"><h3 id="${submenuId}-group-${groupIndex}" class="nav-group__title">${h(t(s.lang, childGroup.label))}</h3>${items.map(([childPage, childLabel]) => `<button type="button" class="nav-link nav-link--subitem" data-action="navigate" data-page="${childPage}" ${active === childPage ? 'aria-current="page"' : ""}><span>${h(t(s.lang, childLabel))}</span></button>`).join("")}</section>`;
+          }).join("");
+          const toggleAction = progression ? "toggle-career-progression-menu" : "toggle-career-menu";
+          return `<button type="button" class="nav-link${inCareerSection ? " is-section-active" : ""}" data-action="${toggleAction}" data-page="${page}"${active === page ? ' aria-current="page"' : ""} aria-controls="${submenuId}" aria-expanded="${open}">${icon(pictogram)}<span>${h(t(s.lang, label))}</span><span class="nav-link__chevron">${icon("chevronDown")}</span></button><div id="${submenuId}" class="nav-submenu"${open ? "" : " hidden"}>${submenu}</div>`;
         })() : `<button type="button" class="nav-link" data-action="navigate" data-page="${page}" ${active === page ? 'aria-current="page"' : ""}>${icon(pictogram)}<span>${t(s.lang, label)}</span>${badge(page)}</button>`).join("")}
       </div>`).join("")}</nav>
     </aside>`;
@@ -117,10 +141,11 @@ export function createMenuController({ state, root }) {
   return { toggle: () => setOpen(!state.menuOpen), close: () => setOpen(false, true) };
 }
 
-export function focusCareerMenu(root) {
+export function focusCareerMenu(root, section = "management") {
   const nav = root.querySelector(".sidebar__links");
   if (nav) nav.scrollTop = 0;
-  const target = root.querySelector('[data-action="toggle-career-menu"]');
+  const action = section === "progression" ? "toggle-career-progression-menu" : "toggle-career-menu";
+  const target = root.querySelector(`.nav-link[data-action="${action}"]`);
   target?.focus({ preventScroll: true });
   const navRect = nav?.getBoundingClientRect?.();
   const targetRect = target?.getBoundingClientRect?.();

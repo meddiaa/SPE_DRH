@@ -6,7 +6,7 @@ import { requestId } from "./request-context.mjs";
 const denialLimits = new WeakMap();
 const resources = new Set(["admin", "hr", "employee", "employees", "users", "auth", "document-requests", "leave-requests",
   "documents", "notifications", "catalog", "leave-types", "activity", "career-records", "career-history", "career-references",
-  "personnel", "payroll", "profile", "form-references"]);
+  "personnel", "payroll", "profile", "form-references", "career-supplements"]);
 
 function admitDenial(db, key) {
   const now = Date.now();

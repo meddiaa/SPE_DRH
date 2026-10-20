@@ -112,7 +112,7 @@ test("career history adds backdated rows without changing employee or dossier, p
   assert.ok(!f.queries.some(({ sql }) => /^(?:UPDATE|INSERT INTO) (?:employees|employee_career_records)\b/u.test(sql)));
   assert.ok(!JSON.stringify(f.state.audits).includes(rank));
   assert.ok(!JSON.stringify(f.state.entries).includes(rank));
-  assert.ok(f.queries.some(({ sql }) => /ORDER BY event_date ASC, id ASC LIMIT 50 OFFSET 0/u.test(sql)));
+  assert.ok(f.queries.some(({ sql, params }) => /ORDER BY event_date ASC, id ASC LIMIT \? OFFSET \?/u.test(sql) && params.at(-2) === 50 && params.at(-1) === 0));
 });
 
 test("history corrections pin original reference snapshot and reject stale civil, entry or reference versions", async () => {

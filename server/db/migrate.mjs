@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { migrationDatabaseConfig, openDatabase } from "./mysql.mjs";
 import { ensureInitialCareerReferenceSnapshot } from "./career-references.mjs";
 import { ensureInitialFormReferenceCatalog } from "./form-references.mjs";
+import { ensureInitialCareerSupplementReferences } from "./career-supplements.mjs";
 import { splitSqlStatements } from "./sql-statements.mjs";
 
 const migrationDir = fileURLToPath(new URL("../../database/migrations/", import.meta.url));
@@ -59,6 +60,7 @@ export async function migrate(pool, directory = migrationDir) {
   if (directory === migrationDir) {
     await ensureInitialCareerReferenceSnapshot(pool);
     await ensureInitialFormReferenceCatalog(pool);
+    await ensureInitialCareerSupplementReferences(pool);
   }
 }
 

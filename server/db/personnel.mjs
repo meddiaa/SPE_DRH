@@ -46,7 +46,7 @@ export async function listPersonnel(db, { query = "", name = "", internalCode = 
   const where = clauses.length ? ` WHERE ${clauses.join(" AND ")}` : "";
   const [countRows] = await db.execute(`SELECT COUNT(*) AS total ${employeeJoins}${where}`, args);
   const [rows] = await db.execute(`SELECT ${employeeColumns} ${employeeJoins}${where}
-    ORDER BY e.last_name, e.first_name, e.employee_id LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`, args);
+    ORDER BY e.last_name, e.first_name, e.employee_id LIMIT ? OFFSET ?`, [...args, pageSize, (page - 1) * pageSize]);
   return { employees: rows.map(summary), page, pageSize, total: countRows[0].total };
 }
 

@@ -11,7 +11,8 @@ function fixture({ count = 30, auditFails = false } = {}) {
       calls.push(sql);
       if (sql.startsWith("SELECT COUNT")) return [[{ total: count }], []];
       if (sql.startsWith("SELECT e.employee_id")) {
-        assert.match(sql, /LIMIT 501 OFFSET 0/u);
+        assert.match(sql, /LIMIT \? OFFSET \?/u);
+        assert.deepEqual(params.slice(-2), [501, 0]);
         assert.ok(params.includes("0001"), "User filters are parameterized");
         return [Array.from({ length: count }, (_, i) => ({ employee_id: i + 1, first_name: "Synthetic", last_name: "Employee",
           version: 2, encrypted_payload: JSON.stringify({ nin: "000000000000000001", socialSecurityNumber: "75000000000001" }) })), []];

@@ -73,7 +73,7 @@ export async function verifyHistoryBrowser({ base, employeeId }) {
     await waitFor('!!document.querySelector("#login-form")', "login");
     await evaluate('document.querySelector("#username").value="rh@example.com";document.querySelector("#password").value="rhrh";document.querySelector("#login-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}))');
     await waitFor('!!document.querySelector("[data-action=toggle-career-menu]")', "RH dashboard");
-    await click('[data-action="toggle-career-menu"]');
+    await click('[data-action="toggle-career-progression-menu"]');
     for (const [page, count, code] of [["careerRankHistory", 7, "BROWSER-R"], ["careerSeniorPositionHistory", 7, "BROWSER-P"], ["careerSeniorFunctionHistory", 15, "BROWSER-F"]]) {
       await click(`[data-page="${page}"]`);
       await waitFor(`!!document.querySelector('[data-action="career-history-choose"][data-employee-id="${employeeId}"]')`, "saved employee selector");
@@ -85,7 +85,7 @@ export async function verifyHistoryBrowser({ base, employeeId }) {
       await click(`[data-action="career-history-choose"][data-employee-id="${employeeId}"]`);
       await waitFor('!!document.querySelector("[data-action=career-history-new]")', "selected employee history");
       assert.equal(await evaluate(`document.querySelector('[data-action="page-return"]').dataset.page === ${JSON.stringify(page)}`), true);
-      assert.equal(await evaluate(`document.querySelectorAll('[data-action="career-record-link"][data-employee-id="${employeeId}"]').length`), 6);
+      assert.equal(await evaluate(`document.querySelectorAll('[data-action="career-record-link"][data-employee-id="${employeeId}"]').length`), 10);
       await click('[data-action="page-return"]');
       await waitFor('!!document.querySelector("#career-history-search")', "return to employee list");
       assert.equal(await evaluate('document.querySelector("#career-history-search-input").value'), selectedNumber);
@@ -136,7 +136,7 @@ export async function verifyHistoryBrowser({ base, employeeId }) {
     }
     for (const page of ["careerCivilStatus", "careerInitialSituation", "careerCurrentSituation", "careerRankHistory", "careerSeniorPositionHistory", "careerSeniorFunctionHistory"]) {
       await click(`[data-action="career-record-link"][data-page="${page}"]`);
-      await waitFor(`document.querySelectorAll('[data-action="career-record-link"][data-employee-id="${employeeId}"]').length === 6 && !!document.querySelector('[data-action="career-record-link"][data-page="${page}"][aria-current="page"]') && !!document.querySelector('[data-action="career-record-link"]:not(:disabled)')`, "linked section for same employee");
+      await waitFor(`document.querySelectorAll('[data-action="career-record-link"][data-employee-id="${employeeId}"]').length === 10 && !!document.querySelector('[data-action="career-record-link"][data-page="${page}"][aria-current="page"]') && !!document.querySelector('[data-action="career-record-link"]:not(:disabled)')`, "linked section for same employee");
       assert.equal(await evaluate('!!document.querySelector(".career-employee-summary")'), true);
       assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
     }

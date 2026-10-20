@@ -2,7 +2,7 @@
 
 ## RH workflow
 
-Under **Gestion des carrières**, three additional destinations are available in
+Under **Parcours professionnel / Career Progression**, the three history destinations are available in
 Arabic, French and English:
 
 - **المسار المهني في الرتب** — Historique des grades / Grade history.

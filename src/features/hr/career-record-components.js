@@ -62,7 +62,9 @@ export function careerCivilEmployeeChoices(state) {
 
 const linkedSections = [
   ["civil", "careerCivilStatus"], ["initial", "careerInitialSituation"], ["current", "careerCurrentSituation"],
-  ["rank", "careerRankHistory"], ["senior-position", "careerSeniorPositionHistory"], ["senior-function", "careerSeniorFunctionHistory"]
+  ["rank", "careerRankHistory"], ["senior-position", "careerSeniorPositionHistory"], ["senior-function", "careerSeniorFunctionHistory"],
+  ["termination", "careerTermination"], ["special-case", "careerSpecialCases"],
+  ["training", "careerTraining"], ["qualification", "careerQualification"]
 ];
 
 export function careerEmployeeIdentity(state, employee) {
@@ -95,7 +97,7 @@ export function careerRecordLinks(state, { employeeId = state.careerSelectedEmpl
     const saved = Number(record?.version) > 0;
     const status = records && Object.hasOwn(records, section) ? saved ? labels.saved : labels.empty : "";
     const active = state.page === page;
-    return `<button type="button" class="career-record-link" data-action="career-record-link" data-page="${h(page)}" data-employee-id="${h(employeeId)}"${active ? ' aria-current="page"' : ""}${active || state.careerRecordBusy || state.careerHistory?.loading || state.careerHistory?.busy ? " disabled" : ""}><span class="career-record-link__title">${h(t(language(state), page))}</span>${status || active ? `<span class="career-record-link__meta">${status ? `<span class="career-record-link__status career-record-link__status--${saved ? "saved" : "empty"}">${h(status)}</span>` : ""}${active ? `<span class="career-record-link__current">${h(labels.current)}</span>` : ""}</span>` : ""}</button>`;
+    return `<button type="button" class="career-record-link" data-action="career-record-link" data-page="${h(page)}" data-employee-id="${h(employeeId)}"${active ? ' aria-current="page"' : ""}${active || state.careerRecordBusy || state.careerHistory?.loading || state.careerHistory?.busy || state.careerSupplements?.loading || state.careerSupplements?.busy ? " disabled" : ""}><span class="career-record-link__title">${h(t(language(state), page))}</span>${status || active ? `<span class="career-record-link__meta">${status ? `<span class="career-record-link__status career-record-link__status--${saved ? "saved" : "empty"}">${h(status)}</span>` : ""}${active ? `<span class="career-record-link__current">${h(labels.current)}</span>` : ""}</span>` : ""}</button>`;
   }).join("");
   const title = state.lang === "ar" ? "السجلات المرتبطة" : state.lang === "en" ? "Linked records" : "Enregistrements liés";
   return `${careerEmployeeIdentity(state, identity)}<section class="civil-status-group career-record-panel" aria-labelledby="career-record-links-title"><h2 class="section-title" id="career-record-links-title">${h(title)}</h2><nav class="career-record-links" aria-label="${h(title)}">${links}</nav>${careerExportErrorView(state)}</section>`;

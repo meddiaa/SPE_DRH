@@ -6,6 +6,7 @@ const hrEntityTypes = Object.freeze([
   "EMPLOYEE", "EMPLOYEE_LIST", "EMPLOYEE_PROFILE",
   "CAREER_EVENT", "EMPLOYEE_CAREER", "CAREER_OPTIONS", "CAREER_RECORD", "CAREER_RECORD_LIST",
   "CAREER_RECORDS", "CAREER_RECORD_HISTORY", "CAREER_REFERENCE_SNAPSHOTS", "CAREER_REFERENCE_SNAPSHOT", "CAREER_REGISTER_EXPORT", "CAREER_DOSSIER_PRINT",
+  "CAREER_SUPPLEMENT", "CAREER_SUPPLEMENT_LIST", "CAREER_SUPPLEMENT_REVISIONS", "CAREER_SUPPLEMENT_REFERENCES",
   "DOCUMENT", "DOCUMENT_REQUEST", "DOCUMENT_REQUEST_LIST", "LEAVE_REQUEST", "LEAVE_REQUEST_LIST", "LEAVE_BALANCE"
 ]);
 
@@ -51,7 +52,7 @@ export async function listActivity(db, { role, userId, ip, page, filters = {} })
       ${role === "admin" ? "u.username AS actor_username" : "NULL AS actor_username"}
     FROM audit_logs a LEFT JOIN user_profiles p ON p.user_id = a.user_id ${userJoin}
     WHERE ${where.sql}
-    ORDER BY a.action_timestamp DESC, a.audit_id DESC LIMIT ${PAGE_SIZE} OFFSET ?`, [...where.params, offset]);
+    ORDER BY a.action_timestamp DESC, a.audit_id DESC LIMIT ? OFFSET ?`, [...where.params, PAGE_SIZE, offset]);
   const total = Number(countRows[0]?.total) || 0;
   const activity = rows.map(row => ({
     action: row.action_type,

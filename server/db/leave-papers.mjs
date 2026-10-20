@@ -42,6 +42,7 @@ function leaveIssueFingerprint(snapshot) {
 
 export async function issueLeavePaper(pool, { id, paperData = {}, templateReviewConfirmed, userId, ip, viewer, authorize }, protection, paperConverter) {
   const captured = await inTransaction(pool, async db => {
+    if (authorize && !await authorize(db)) return { status: 403, error: "Forbidden" };
     const snapshot = await leaveIssueSnapshot(db, id);
     if (snapshot.status) return snapshot;
     const { row } = snapshot;

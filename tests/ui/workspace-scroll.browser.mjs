@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { createPresentationServer } from "../../server/presentation.mjs";
+import { createPresentationServer } from "../support/presentation-server.mjs";
 
 const profile = await mkdtemp(join(tmpdir(), "drh-scroll-browser-"));
 let server, chrome, socket;
@@ -101,6 +101,9 @@ try {
       assert.ok(ready, `presentation opens ${role}/${lang}`);
       await click(`[data-lang="${lang}"]`); await evaluate("document.fonts.ready"); await settle();
       await verifyHeaderSides(lang);
+      await evaluate("document.querySelector('.brand__logo').decode()");
+      assert.ok(await evaluate("document.querySelector('.brand__logo').src.endsWith('/assets/logo_Minist%C3%A8re%20des%20Hydrocarbures_fond%20blanc.png') && document.querySelector('.brand__logo').naturalWidth === 2098"), "updated ministry PNG loads");
+      assert.ok(await evaluate("document.querySelector('.identity-band').getBoundingClientRect().height >= 136 && document.querySelector('.identity-band').getBoundingClientRect().height < 160"), "identity band is more compact without clipping its contents");
       const expectedFont = lang === "ar" ? "Noto Sans Arabic" : "Arial";
       assert.ok((await evaluate("getComputedStyle(document.body).fontFamily")).includes(expectedFont), "website uses readable language-appropriate typography");
       if (lang === "ar") assert.ok(await evaluate(`Array.from(document.fonts).some(font => font.family.replaceAll('"','') === ${JSON.stringify(expectedFont)} && font.status === 'loaded')`), "local Arabic font actually loads");
@@ -157,11 +160,27 @@ try {
           return {links:document.querySelectorAll('#career-submenu button').length,overflow:nav.scrollHeight-nav.clientHeight,
             back:!!document.querySelector('.nav-back'),unrelated:!!nav.querySelector('[data-page="payroll"]'),scroll:scrollY};
         })()`);
-        assert.equal(menu.links, 6); assert.ok(menu.back); assert.equal(menu.unrelated, false);
+        assert.equal(menu.links, 3); assert.ok(menu.back); assert.equal(menu.unrelated, false);
         assert.ok(menu.overflow <= 1, `${lang}: focused career menu fits without scrolling (${menu.overflow}px overflow)`);
         assert.ok(menu.scroll > 0, "expanding career menu does not reveal the dismissed toolbar");
         await click('.nav-back');
         assert.ok(await evaluate("!!document.querySelector('.sidebar [data-page=payroll]')"), "main menu remains one click away");
+        await click('.nav-link[data-action="toggle-career-progression-menu"]');
+        const progression = await evaluate(`(() => {
+          const nav=document.querySelector('.sidebar__links');
+          const before=scrollY;
+          nav.scrollTop=nav.scrollHeight;
+          const last=document.querySelector('#career-progression-submenu button:last-child').getBoundingClientRect();
+          return {links:document.querySelectorAll('#career-progression-submenu button').length,
+            lastBottom:last.bottom,navBottom:nav.getBoundingClientRect().bottom,
+            samePageScroll:scrollY===before,scroll:scrollY,
+            overflow:document.documentElement.scrollWidth>innerWidth};
+        })()`);
+        assert.equal(progression.links, 8);
+        assert.ok(progression.lastBottom <= progression.navBottom + 1, "last progression option remains reachable");
+        assert.ok(progression.samePageScroll && progression.scroll > 0, "progression navigation scroll does not move page or reveal toolbar");
+        assert.equal(progression.overflow, false);
+        await click('.nav-back');
         await click('.nav-link[data-action="toggle-career-menu"]');
         await click('#career-submenu [data-page="careerCivilStatus"]');
         await click('[data-action="career-new-record"]');

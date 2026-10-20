@@ -25,7 +25,9 @@ export function createLeaveRequestFeature(auth, db, protection, paperConverter) 
     const current = await auth.getSession(request);
     if (!current) { await denyRequest(db, request, response, 401, { error: "Authentication required" }, current); return true; }
     const viewer = { role: current.session.user.role, employeeId: current.session.employeeId };
-    if (!["employee", "hr"].includes(viewer.role) || ((allocation || (action && action !== "download")) && viewer.role !== "hr")) {
+    if (!["employee", "hr"].includes(viewer.role) ||
+        (viewer.role === "employee" && (!Number.isSafeInteger(viewer.employeeId) || viewer.employeeId < 1)) ||
+        ((allocation || (action && action !== "download")) && viewer.role !== "hr")) {
       await denyRequest(db, request, response, 403, { error: "Forbidden" }, current); return true;
     }
     const permission = allocation ? "employees.manage" : action === "download" ?
@@ -47,9 +49,14 @@ export function createLeaveRequestFeature(auth, db, protection, paperConverter) 
       sendJson(response, 200, result); return true;
     }
     if (balance) {
+      const params = new URL(request.url, "http://localhost").searchParams;
+      if ([...params.keys()].some(key => viewer.role !== "hr" || key !== "employeeNumber") ||
+          params.getAll("employeeNumber").length > 1) {
+        sendJson(response, 400, { error: "Invalid balance query" }); return true;
+      }
       let employeeId = viewer.employeeId;
       if (viewer.role === "hr") {
-        const employeeNumber = new URL(request.url, "http://localhost").searchParams.get("employeeNumber");
+        const employeeNumber = params.get("employeeNumber");
         if (!employeeNumber || employeeNumber.length > 50) { sendJson(response, 400, { error: "Employee number required" }); return true; }
         const [rows] = await db.execute("SELECT employee_id FROM employees WHERE employee_number = ?", [employeeNumber]);
         if (!rows.length) { sendJson(response, 404, { error: "Employee not found" }); return true; }

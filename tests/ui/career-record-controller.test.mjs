@@ -30,7 +30,7 @@ test("linked career sections remain available without version-history controls o
       careerRecords: { civil: { version: 3 }, initial: { version: 2 }, current: null },
       careerRecordHistoryOpen: true, careerRecordHistoryLoading: false,
       careerRecordHistory: [{ section: "civil", version: 1, updatedBy: "PRIVATE_ACTOR", reason: "PRIVATE_REASON" }] }));
-    assert.equal([...html.matchAll(/data-action="career-record-link"/gu)].length, 6);
+    assert.equal([...html.matchAll(/data-action="career-record-link"/gu)].length, 10);
     assert.match(html, /<section class="civil-status-group career-record-panel" aria-labelledby="career-record-links-title">/u);
     const linkedTitle = html.match(/<h2 class="section-title" id="career-record-links-title">([^<]+)<\/h2>/u)?.[1];
     assert.ok(linkedTitle);
@@ -51,8 +51,8 @@ test("linked-section buttons use full localized titles and clearly identify the 
       careerRecords: { civil: { version: 3 }, initial: { version: 2 }, current: null } });
     const html = careerRecordLinks(state);
     const buttons = [...html.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/gu)].map(match => match[0]);
-    assert.equal(buttons.length, 6);
-    for (const [index, button] of buttons.entries()) {
+    assert.equal(buttons.length, 10);
+    for (const [index, button] of buttons.slice(0, 6).entries()) {
       assert.ok(button.includes(`<span class="career-record-link__title">${titles[lang][index]}</span>`));
       assert.ok(button.includes(`data-page="${pages[index]}"`));
       assert.ok(button.includes('data-employee-id="12"'));
@@ -61,7 +61,7 @@ test("linked-section buttons use full localized titles and clearly identify the 
       if (index < 3) assert.ok(button.includes(`career-record-link__status--${index < 2 ? "saved" : "empty"}`));
     }
     const busy = careerRecordLinks({ ...state, careerRecordBusy: true });
-    assert.equal([...busy.matchAll(/ disabled/gu)].length, 6, "Navigation remains disabled during a save");
+    assert.equal([...busy.matchAll(/ disabled/gu)].length, 10, "Navigation remains disabled during a save");
   }
 });
 const deferred = () => {

@@ -130,10 +130,11 @@ export async function getLeaveRequest(db, id, viewer, protection) {
   return (await publicRequests(db, rows, viewer, protection, true))[0] || null;
 }
 
-export async function submitLeaveRequest(pool, { typeId, startDate, endDate, reason, details = {}, idempotencyKey, userId, employeeId, ip, viewer }, protection) {
+export async function submitLeaveRequest(pool, { typeId, startDate, endDate, reason, details = {}, idempotencyKey, userId, employeeId, ip, viewer, authorize }, protection) {
   const duration = calendarCharges(startDate, endDate);
   if (!duration) return { status: 400, error: "Invalid dates" };
   return inTransaction(pool, async db => {
+    if (authorize && !await authorize(db)) return { status: 403, error: "Forbidden" };
     const safeReason = reason || "";
     if (idempotencyKey) {
       const idem = await lockSubmissionKey(db, { userId, scope: "leave-submission", key: idempotencyKey,
@@ -184,8 +185,9 @@ export async function listLeaveBalances(db, employeeId) {
     availableDays: decimal(row.allocated_days) - decimal(row.used_days) }));
 }
 
-export async function setLeaveBalance(pool, { employeeNumber, typeId, year, allocatedDays, reason, userId, ip }) {
+export async function setLeaveBalance(pool, { employeeNumber, typeId, year, allocatedDays, reason, userId, ip, authorize }) {
   return inTransaction(pool, async db => {
+    if (authorize && !await authorize(db)) return { status: 403, error: "Forbidden" };
     const [employees] = await db.execute("SELECT employee_id FROM employees WHERE employee_number = ? FOR UPDATE", [employeeNumber]);
     const [types] = await db.execute("SELECT COALESCE(balance_type_id, leave_type_id) AS leave_type_id FROM leave_type_catalog WHERE type_id = ?", [typeId]);
     if (!employees.length || !types.length) return { status: 404, error: "Employee or leave type not found" };
@@ -207,8 +209,9 @@ export async function setLeaveBalance(pool, { employeeNumber, typeId, year, allo
   });
 }
 
-export async function decideLeaveRequest(pool, { id, decision, reason, overrideBalance, userId, ip, viewer }, protection) {
+export async function decideLeaveRequest(pool, { id, decision, reason, overrideBalance, userId, ip, viewer, authorize }, protection) {
   return inTransaction(pool, async db => {
+    if (authorize && !await authorize(db)) return { status: 403, error: "Forbidden" };
     const [rows] = await db.execute(`${requestQuery} WHERE r.leave_request_id = ? FOR UPDATE`, [id]);
     const request = rows[0];
     if (!request) return { status: 404 };

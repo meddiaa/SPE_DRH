@@ -4,6 +4,7 @@ import { render } from "../views.js";
 import { t, readLanguagePreference, saveLanguagePreference } from "../shared/i18n.js";
 import { createCivilStatusController, careerSectionPages } from "../features/hr/civil-status-controller.js";
 import { careerHistoryPages } from "../features/hr/career-history-api.js";
+import { careerSupplementPages } from "../features/hr/career-supplement-api.js";
 import { createAdministrativeStatusController } from "../features/hr/administrative-status-controller.js";
 import { presentationRoles, presentationState } from "./state.js";
 import { loadPresentationPersonnel } from "./career-registry.js";
@@ -21,7 +22,8 @@ const workspaceScrolling = createWorkspaceScrolling({ root: app });
 const initialRole = location.hash.slice(1).split("/")[0];
 let state = presentationState(presentationRoles.includes(initialRole) ? initialRole : "employee", readLanguagePreference());
 state.page = restorePageLocation(state, location.hash, true);
-state.careerMenuOpen = careerSectionPages.has(state.page) || !!careerHistoryPages[state.page] || state.page === "careers";
+state.careerMenuOpen = careerSectionPages.has(state.page) || state.page === "careers";
+state.careerProgressionMenuOpen = !!careerHistoryPages[state.page] || !!careerSupplementPages[state.page] || state.page === "careerTerminationReasons";
 if (isCareerList(state)) loadPresentationPersonnel(state);
 let civilStatus = createCivilStatusController({ state, draw });
 let administrativeStatus = createAdministrativeStatusController({ state, draw });
@@ -71,7 +73,8 @@ function go(page) {
     state.employeeLeaveError = "";
   }
   careerSections.reset();
-  state.careerMenuOpen = careerSectionPages.has(page) || !!careerHistoryPages[page] || page === "careers";
+  state.careerMenuOpen = careerSectionPages.has(page) || page === "careers";
+  state.careerProgressionMenuOpen = !!careerHistoryPages[page] || !!careerSupplementPages[page] || page === "careerTerminationReasons";
   if (!state.careerMenuOpen) state.careerWorkbookContext = {};
   state.page = page;
   if (isCareerList(state)) loadPresentationPersonnel(state);
@@ -249,7 +252,7 @@ app.addEventListener("click", event => {
   if (!target) return;
   const { action } = target.dataset;
   if (state.careerActionConfirmation && !["career-action-cancel", "career-action-confirm"].includes(action)) return;
-  if (["language", "menu", "toggle-career-menu"].includes(action)) {
+  if (["language", "menu", "toggle-career-menu", "toggle-career-progression-menu"].includes(action)) {
     careerSections.capture(app.querySelector("#civil-status-form, #administrative-status-form"));
   }
   if (action === "career-action-cancel") {
@@ -265,11 +268,13 @@ app.addEventListener("click", event => {
   } else if (action === "menu") {
     state.menuOpen = !state.menuOpen;
     draw();
-  } else if (action === "toggle-career-menu") {
+  } else if (["toggle-career-menu", "toggle-career-progression-menu"].includes(action)) {
     if (state.role !== "hr" || !canPage(state, "careers")) return;
-    state.careerMenuOpen = !state.careerMenuOpen;
+    const progression = action === "toggle-career-progression-menu";
+    if (progression) { state.careerProgressionMenuOpen = !state.careerProgressionMenuOpen; state.careerMenuOpen = false; }
+    else { state.careerMenuOpen = !state.careerMenuOpen; state.careerProgressionMenuOpen = false; }
     draw();
-    focusCareerMenu(app);
+    focusCareerMenu(app, progression ? "progression" : "management");
   } else if (action === "career-new-record") {
     careerSections.begin(target.dataset.section);
   } else if (action === "civil-status-edit") {

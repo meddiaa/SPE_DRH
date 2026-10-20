@@ -97,7 +97,7 @@ export async function listCareerRecords(pool, { section, q = "", name = "", inte
       e.employment_status, r.version, r.encrypted_payload, r.code_counter, r.updated_by_user_id, r.updated_at,
       r.reference_version_id, r.form_reference_version_id${civilSelect}
       FROM employees e JOIN employee_career_records r ON ${where} ${civilJoin}
-      ORDER BY e.last_name, e.first_name, e.employee_id LIMIT ${rowLimit} OFFSET ${offset}`, args);
+      ORDER BY e.last_name, e.first_name, e.employee_id LIMIT ? OFFSET ?`, [...args, rowLimit, offset]);
     if (output && rows.length > 500) return { status: 409, error: "EXPORT_TOO_LARGE", limit: 500 };
     const employees = rows.map(row => {
       const data = protection.decrypt(row.encrypted_payload, contextFor(row.employee_id, section, row.version));
@@ -325,7 +325,7 @@ export async function getCareerRecordHistory(pool, { employeeId, userId, ip, pag
     const offset = (page - 1) * pageSize;
     const [rows] = await db.execute(`SELECT section, version, encrypted_payload, encrypted_reason, actor_user_id, created_at
       FROM employee_career_record_revisions WHERE employee_id = ? ORDER BY created_at DESC, section, version DESC
-      LIMIT ${pageSize} OFFSET ${offset}`, [employeeId]);
+      LIMIT ? OFFSET ?`, [employeeId, pageSize, offset]);
     const history = rows.map(row => {
       const context = contextFor(employeeId, row.section, row.version);
       const reason = row.encrypted_reason ? protection.decrypt(row.encrypted_reason, { ...context, purpose: "reason" })?.reason || null : null;

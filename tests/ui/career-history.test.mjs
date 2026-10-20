@@ -25,7 +25,7 @@ function setup(overrides = {}) {
 
 test("three translated history sections remain HR only and refresh into the employee chooser", () => {
   const { state } = setup();
-  state.careerMenuOpen = true;
+  state.careerProgressionMenuOpen = true;
   const pages = ["careerRankHistory", "careerSeniorPositionHistory", "careerSeniorFunctionHistory"];
   for (const lang of ["fr", "en", "ar"]) {
     state.lang = lang;
@@ -201,8 +201,8 @@ test("employee selection cards and all dossier links show escaped identity in ev
   await controller.loadEmployee(employee.id);
   const html = careerHistory(state);
   assert.match(html, /career-employee-summary/u);
-  assert.equal([...html.matchAll(/data-action="career-record-link"/gu)].length, 6);
-  assert.equal([...html.matchAll(/data-employee-id="12"/gu)].length, 6);
+  assert.equal([...html.matchAll(/data-action="career-record-link"/gu)].length, 10);
+  assert.equal([...html.matchAll(/data-employee-id="12"/gu)].length, 10);
   state.careerHistory.employee.firstName = '<script>bad</script>';
   state.lang = "en";
   assert.doesNotMatch(careerHistory(state), /<script>bad/u);

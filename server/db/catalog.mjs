@@ -50,8 +50,9 @@ export async function createDocumentType(pool, { id, kind, names, template, acto
   });
 }
 
-export async function retireDocumentType(pool, { id, actorId, ip }) {
+export async function retireDocumentType(pool, { id, actorId, ip, authorize }) {
   return inTransaction(pool, async db => {
+    if (authorize && !await authorize(db)) return { status: 403 };
     const [rows] = await db.execute("SELECT * FROM document_catalog_types WHERE type_id = ? FOR UPDATE", [id]);
     if (!rows.length) return { status: 404 };
     if (!rows[0].active) return { status: 409 };
@@ -71,8 +72,9 @@ export async function listLeaveTypes(db) {
   return rows.map(leaveFrom);
 }
 
-export async function createLeaveType(pool, { id, names, defaultDays, requiresBalance = true, actorId, ip }) {
+export async function createLeaveType(pool, { id, names, defaultDays, requiresBalance = true, actorId, ip, authorize }) {
   return inTransaction(pool, async db => {
+    if (authorize && !await authorize(db)) return { status: 403 };
     const [sameName] = await db.execute("SELECT leave_type_id FROM leave_types WHERE LOWER(name) = LOWER(?) LIMIT 1 FOR UPDATE", [names.fr]);
     if (sameName.length) return { status: 409 };
     const [count] = await db.query("SELECT COUNT(*) AS total FROM leave_type_catalog");
@@ -90,8 +92,9 @@ export async function createLeaveType(pool, { id, names, defaultDays, requiresBa
   });
 }
 
-export async function retireLeaveType(pool, { id, actorId, ip }) {
+export async function retireLeaveType(pool, { id, actorId, ip, authorize }) {
   return inTransaction(pool, async db => {
+    if (authorize && !await authorize(db)) return { status: 403 };
     const [rows] = await db.execute(`SELECT c.*, l.name, l.default_days, bc.type_id AS balance_type_key
       FROM leave_type_catalog c JOIN leave_types l ON l.leave_type_id = c.leave_type_id
       LEFT JOIN leave_type_catalog bc ON bc.leave_type_id = c.balance_type_id

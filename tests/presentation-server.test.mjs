@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { request as httpRequest } from "node:http";
 import test from "node:test";
-import { createPresentationServer } from "../server/presentation.mjs";
+import { createPresentationServer } from "./support/presentation-server.mjs";
 
 test("presentation serves the dashboard client without database or authentication APIs", async () => {
   await assert.rejects(createPresentationServer({ host: "0.0.0.0" }), /loopback/u);

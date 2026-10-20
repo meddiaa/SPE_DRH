@@ -4,12 +4,20 @@ This list tracks agreed remaining work. Add other tasks as they are confirmed.
 
 ## Persistence and security
 
+- [x] Split RH navigation into Career Management (civil/initial/current) and Career Progression (three histories and additional workbook records).
+- [x] Add employee-linked qualifications, training/retraining, special situations and end-of-employment records, with database references, encrypted corrections, retained revisions and transactional audits.
+- [x] Add a read-only employment-termination reasons list from the supplied workbook. Preserve its distinction from senior-function termination reasons.
+- [ ] Obtain DRH approval of the extracted education/certificate/training/special-situation/termination options and translated labels, required fields and date safeguards. Keep the source dropdown/date anomalies documented in [workbook supplements](career-supplements-workbook.md).
+- [ ] Agree how a termination or special situation activates official employee/account/payroll status. Current entries record archival facts without automatic status changes.
+- [ ] Extend internal dossier print/XLSX outputs to the additional workbook records if DRH approves their layout and exported-data scope. Current exports cover the original three status sections.
+
 - [x] Add acquisition/query/transaction budgets, server lock/read limits, persisted inactivity expiry, bounded denial logging, request correlation and restricted operational metrics.
 - [x] Add encrypted key IDs/legacy recovery support, encrypt all new PDF outputs and employee leave reasons, and remove password hashes from non-login reads.
 - [x] Add transactionally generated audit-export evidence, signed export batches, explicit export permission and tested least-privilege runtime grant tooling.
 - [x] Add server paging/search/counts for requests/accounts and transactional identifier high-water marks; verify older-than-500 access, stale UI responses and cross-employee isolation.
 - [x] Add a failing-on-regression load command covering authenticated reads, concurrent writes, overload recovery, idempotency, audit evidence and login bursts. See [security remediation and remaining deployment requirements](security-remediation.md).
-- [ ] Approve and configure the 30-minute inactivity policy. Notification polling no longer renews sessions; managed workstation locking and institutional session policy still need confirmation.
+- [x] Review server ownership checks, authentication-cookie attributes, browser token storage and SQL parameters. Tighten session expiry and bind pagination values; see [endpoint/session verification](reviews/2026-10-20-endpoint-session-security.md).
+- [ ] Approve the 15-minute inactivity and four-hour absolute session policy. Notification polling does not renew sessions; managed workstation locking and institutional session policy still need confirmation.
 - [ ] Configure independent durable audit retention/checkpoints and an exporter identity/key outside the portal process. The outbox/signed exporter is implemented; an approved external immutable sink is not configured.
 - [ ] Establish protected keyring custody/backup and an audited historical re-encryption procedure. Preserve the original blind-index key and all keys needed by existing ciphertext; test a full infrastructure restore.
 - [ ] Approve the personnel current-state reconciliation policy before synchronizing legacy directory/decisions and encrypted workbook snapshots. See [personnel sources](personnel-authority.md).
@@ -100,3 +108,9 @@ See [ministry paper workflows and security boundaries](ministry-papers.md).
 - [x] Versioned document text editing, approved field tokens, original Word preservation, pinned request revisions and encrypted audited issuance.
 - [ ] Add an approved password reset/rotation and first-login password-change policy before broader deployment.
 - [ ] Obtain ministry approval of new/edited text and bilingual personnel/rank values; never guess missing official translations.
+
+## Application cleanup and developer handover
+
+- [x] Retire the standalone no-login presentation server and its launch command. Keep synthetic fixtures under the automated test lifecycle; preserve authenticated portal access and saved database records.
+- [x] Update [the HTML developer guide](project-documentation.html) with current role workflows, administrator account creation, editable document revisions, career supplements, API/storage/function maps and explicit remaining limitations. Remove retired presentation launch instructions.
+- [ ] Finish and verify the broader security audit already in progress; draft regressions and optional authorization hooks are not a completed remediation.

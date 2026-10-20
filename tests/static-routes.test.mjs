@@ -47,6 +47,10 @@ test("refreshed role URLs canonicalize safely and retain role checks", async () 
     assert.equal(logo.status, 200);
     assert.equal(logo.headers.get("content-type"), "image/jpeg");
     assert.deepEqual(Array.from(new Uint8Array(await logo.arrayBuffer()).slice(0, 3)), [255, 216, 255], "Serve the supplied logo as a JPEG image");
+    const currentLogo = await fetch(`${base}/assets/logo_Minist%C3%A8re%20des%20Hydrocarbures_fond%20blanc.png`);
+    assert.equal(currentLogo.status, 200);
+    assert.equal(currentLogo.headers.get("content-type"), "image/png");
+    assert.deepEqual(Array.from(new Uint8Array(await currentLogo.arrayBuffer()).slice(0, 8)), [137, 80, 78, 71, 13, 10, 26, 10]);
     for (const file of ["NotoSansArabic-Regular.ttf", "NotoSansArabic-Bold.ttf", "DIWANI%20BENT.TTF"]) {
       const font = await fetch(`${base}/assets/fonts/${file}`);
       assert.equal(font.status, 200, "Arabic fonts must be available from the portal itself");

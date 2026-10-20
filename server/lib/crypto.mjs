@@ -97,7 +97,7 @@ export function sessionCookieValue(cookies, name) {
   return isToken(token) ? token : null;
 }
 
-export function cookieString(name, value, { secure, httpOnly = true, maxAge } = {}) {
+export function cookieString(name, value, { secure = true, httpOnly = true, maxAge } = {}) {
   return [
     `${name}=${value}`,
     "Path=/",

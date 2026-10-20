@@ -1,7 +1,8 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
+import { careerSupplementKinds } from "../../src/shared/career-supplements.js";
 
 const algorithm = "aes-256-gcm";
-const sections = new Set(["civil", "initial", "current", "document-request", "leave-request", "issued-document", "career-history"]);
+const sections = new Set(["civil", "initial", "current", "document-request", "leave-request", "issued-document", "career-history", "career-supplement"]);
 
 function deriveKey(masterKey, purpose) {
   return Buffer.from(hkdfSync("sha256", masterKey, Buffer.from("spe-drh-personnel-v1"), Buffer.from(purpose), 32));
@@ -26,9 +27,10 @@ function contextBytes(context) {
     throw new TypeError("Personnel encryption context is invalid");
   }
   const values = [Number(context.employeeId), context.section, Number(context.version), purpose];
-  if (context.section === "career-history") {
+  if (["career-history", "career-supplement"].includes(context.section)) {
+    const kinds = context.section === "career-history" ? ["rank", "senior-position", "senior-function"] : careerSupplementKinds;
     if (!Number.isSafeInteger(Number(context.recordId)) || Number(context.recordId) < 1 ||
-        !["rank", "senior-position", "senior-function"].includes(context.kind)) {
+        !kinds.includes(context.kind)) {
       throw new TypeError("Personnel encryption context is invalid");
     }
     values.push(Number(context.recordId), context.kind);
@@ -118,7 +120,7 @@ export function createPersonnelProtection(env = process.env) {
     },
     blindIndex(value, purpose) {
       if (typeof value !== "string" || value.length === 0 || value.length > 256 ||
-          !["nin", "socialSecurityNumber", "career-history"].includes(purpose)) {
+          !["nin", "socialSecurityNumber", "career-history", "career-supplement"].includes(purpose)) {
         throw new TypeError("Personnel blind index input is invalid");
       }
       const canonical = value.normalize("NFC").trim();

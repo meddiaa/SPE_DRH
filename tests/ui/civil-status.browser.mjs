@@ -7,7 +7,7 @@ import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { createPresentationServer } from "../../server/presentation.mjs";
+import { createPresentationServer } from "../support/presentation-server.mjs";
 
 const chromePath = process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const profile = await mkdtemp(join(tmpdir(), "drh-civil-browser-"));
@@ -86,11 +86,11 @@ try {
       await click(`[data-action="language"][data-lang="${lang}"]`);
       await evaluate('document.fonts.ready.then(() => true)');
       assert.equal(await evaluate('parseFloat(getComputedStyle(document.querySelector(".brand__title")).fontSize)'), 36);
-      assert.equal(await evaluate('document.querySelector(".identity-band").getBoundingClientRect().height >= 160'), true);
+      assert.equal(await evaluate('document.querySelector(".identity-band").getBoundingClientRect().height >= 136 && document.querySelector(".identity-band").getBoundingClientRect().height < 160'), true);
       assert.equal(await evaluate('document.querySelector(".brand__flag").getBoundingClientRect().width'), 108);
       await evaluate('document.querySelector(".brand__logo").decode()');
       assert.equal(await evaluate('document.querySelector(".brand__logo").naturalWidth > 0'), true, "The supplied ministry logo loads");
-      assert.equal(await evaluate('document.querySelector(".brand__logo").getBoundingClientRect().width'), 120);
+      assert.equal(await evaluate('document.querySelector(".brand__logo").getBoundingClientRect().width'), 108);
       assert.equal(await evaluate('(() => { const flag=document.querySelector(".brand__flag").getBoundingClientRect(); const logo=document.querySelector(".brand__logo").getBoundingClientRect(); return document.documentElement.dir === "rtl" ? logo.right < flag.left : flag.right < logo.left; })()'), true, "Logo and flag occupy opposite sides in each language");
       assert.equal(await evaluate('Math.abs((document.querySelector(".brand__copy").getBoundingClientRect().left + document.querySelector(".brand__copy").getBoundingClientRect().right) / 2 - document.documentElement.clientWidth / 2) < 2'), true,
         "The ministry title stays centered independently of language/account controls");

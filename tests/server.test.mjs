@@ -313,6 +313,8 @@ test("demo accounts authenticate into server assigned roles and role routes enfo
     assert.ok(csrfCookie);
     assert.ok(response.headers.getSetCookie().some(value => value.includes("HttpOnly") && value.startsWith("portal_session=")));
     assert.ok(response.headers.getSetCookie().some(value => value.includes("SameSite=Strict") && value.startsWith("portal_session=")));
+    assert.ok(response.headers.getSetCookie().some(value => value.includes("Max-Age=14400") && value.startsWith("portal_session=")));
+    assert.equal(Object.hasOwn(body, "sessionToken"), false, "The authentication token is never returned as browser-readable JSON");
 
     const sessionResponse = await fetch(`${baseUrl}/api/auth/session`, {
       headers: { Cookie: cookieHeader(`portal_session=${sessionCookie}`, `portal_csrf=${csrfCookie}`) }
@@ -588,6 +590,11 @@ test("leave submission, RH approval, balances, history and ownership survive res
   const otherLogin = await createFixtureEmployeeAccount("TEST-OTHER-002", "other-leave@example.test");
   const otherCookie = `portal_session=${cookieValue(otherLogin.response, "portal_session")}`;
   assert.equal((await fetch(`${baseUrl}/api/leave-requests/${created.id}`, { headers: { Cookie: otherCookie } })).status, 404);
+  assert.equal((await fetch(`${baseUrl}/api/leave-requests/${created.id}/download`, { headers: { Cookie: otherCookie } })).status, 404);
+  assert.equal((await fetch(`${baseUrl}/api/leave-balances?employeeNumber=EMP-00128`, { headers: { Cookie: otherCookie } })).status, 400);
+  const otherBalances = await fetch(`${baseUrl}/api/leave-balances`, { headers: { Cookie: otherCookie } });
+  assert.equal(otherBalances.status, 200);
+  assert.deepEqual((await otherBalances.json()).balances, []);
   assert.deepEqual((await (await fetch(`${baseUrl}/api/leave-requests`, { headers: { Cookie: otherCookie } })).json()).requests, []);
 
   await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

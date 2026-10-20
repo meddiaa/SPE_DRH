@@ -34,6 +34,31 @@ for (const [name, factory, url, method, role] of [
   });
 }
 
+test("an employee session without a valid personnel link cannot read lists, details, files or balances", async () => {
+  const auditOnlyDb = { async execute(sql) {
+    assert.match(sql, /^INSERT INTO audit_logs/u, "denial may be audited but no employee data may be read");
+    return [{ affectedRows: 1 }];
+  } };
+  for (const employeeId of [null, 0, -1, "1"]) {
+    const auth = { ...authFor("employee"), getSession: async () => ({ session: {
+      user: { role: "employee" }, userId: 1, employeeId
+    } }) };
+    for (const [factory, url] of [
+      [createDocumentFeature, "/api/document-requests"],
+      [createDocumentFeature, "/api/document-requests/1"],
+      [createDocumentFeature, "/api/document-requests/1/download"],
+      [createLeaveRequestFeature, "/api/leave-requests"],
+      [createLeaveRequestFeature, "/api/leave-requests/1"],
+      [createLeaveRequestFeature, "/api/leave-requests/1/download"],
+      [createLeaveRequestFeature, "/api/leave-balances"]
+    ]) {
+      const result = response();
+      await factory(auth, auditOnlyDb).handle({ method: "GET", url, headers: {}, socket: { remoteAddress: "127.0.0.1" } }, result, url);
+      assert.equal(result.status, 403);
+    }
+  }
+});
+
 test("a sensitive read is not delivered if its audit insert fails", async () => {
   const operations = [];
   const connection = {

@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { createPresentationServer } from "../../server/presentation.mjs";
+import { createPresentationServer } from "../support/presentation-server.mjs";
 
 const profile = await mkdtemp(join(tmpdir(), "drh-sidebar-browser-"));
 let server, chrome, socket;

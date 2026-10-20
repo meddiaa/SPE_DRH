@@ -104,8 +104,9 @@ export async function getDocumentRequest(db, id, viewer, protection) {
   return (await publicRequests(db, rows, viewer, protection, true))[0] || null;
 }
 
-export async function submitDocumentRequest(pool, { typeId, details = {}, idempotencyKey, userId, employeeId, ip, viewer }, protection) {
+export async function submitDocumentRequest(pool, { typeId, details = {}, idempotencyKey, userId, employeeId, ip, viewer, authorize }, protection) {
   return inTransaction(pool, async db => {
+    if (authorize && !await authorize(db)) return { status: 403, error: "Forbidden" };
     if (idempotencyKey) {
       const idem = await lockSubmissionKey(db, { userId, scope: "document-submission", key: idempotencyKey,
         payload: { typeId, details } });
@@ -177,6 +178,7 @@ function documentIssueFingerprint(snapshot) {
 
 async function issueDocumentRequest(pool, { id, paperData = {}, templateReviewConfirmed, userId, ip, viewer, authorize }, protection, paperConverter) {
   const captured = await inTransaction(pool, async db => {
+    if (authorize && !await authorize(db)) return { status: 403, error: "Forbidden" };
     const snapshot = await documentIssueSnapshot(db, id);
     if (snapshot.status) return snapshot;
     const { row, versions, employee } = snapshot;
@@ -257,6 +259,7 @@ export async function changeDocumentRequest(pool, { id, action, reason, paperDat
   if (!transition[action]) return { status: 400 };
   if (action === "issue") return issueDocumentRequest(pool, { id, paperData, templateReviewConfirmed, userId, ip, viewer, authorize }, protection, paperConverter);
   return inTransaction(pool, async db => {
+    if (authorize && !await authorize(db)) return { status: 403, error: "Forbidden" };
     const [rows] = await db.execute(`${baseQuery} WHERE r.document_request_id = ? FOR UPDATE`, [id]);
     const row = rows[0];
     if (!row) return { status: 404 };

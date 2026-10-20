@@ -125,5 +125,6 @@ test("payroll search stays parameterized and escapes LIKE metacharacters", async
   assert.deepEqual(result.records, [{ id: "7", employeeNumber: "EMP-7", name: "Saved Person", status: "PAID" }]);
   assert.ok(statements.every(sql => !sql.includes("x%_")), "search text never becomes SQL syntax");
   assert.deepEqual(argsSeen[0].slice(2), ["%x!%!_\\' OR 1=1 --%", "%x!%!_\\' OR 1=1 --%", "%x!%!_\\' OR 1=1 --%"]);
-  assert.match(statements[1], /LIMIT 25 OFFSET 0/u);
+  assert.match(statements[1], /LIMIT \? OFFSET \?/u);
+  assert.deepEqual(argsSeen[1].slice(-2), [25, 0]);
 });

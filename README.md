@@ -1,19 +1,22 @@
 # Portail RH — prototype Node.js et MySQL
 
-This repository is a local prototype for the ministry HR portal. The browser uses plain JavaScript. The Node.js server uses MySQL 8 or compatible MariaDB for accounts, employee links, sessions, catalogs, document requests, workflow history, audit records, and issued demo PDFs.
+This repository is a local prototype for the ministry HR portal. The browser uses plain JavaScript. The Node.js server uses MySQL 8 or compatible MariaDB for accounts, employee links, sessions, catalogs, document requests, workflow history, audit records, and issued unsigned PDFs.
+
+Start with the [HTML developer guide](docs/project-documentation.html): architecture, setup, workflows, API routes, database, security, important functions and extension instructions. Open the file directly in a browser from your local checkout.
 
 Agreed remaining work is tracked in the [final project TODO list](docs/final-todo.md).
 
-See the [database persistence map](docs/data-persistence.md) and [security review](docs/security-review.md) for storage, verified controls and deployment requirements. Use the current Node 24 LTS patch; the inspected Node 24.12.0 host still needs a security update.
+See the [database persistence map](docs/data-persistence.md) and [security review](docs/security-review.md) for storage, verified controls and deployment requirements. Use a patched Node 24 LTS runtime and run `npm.cmd run security:runtime`; the checker enforces the reviewed minimum, not the newest upstream patch.
 
 ## Local setup
 
 Use a patched Node.js 24 LTS release (at least 24.21.0) and a **disposable development database**. Create an empty MySQL database and a dedicated migration user with rights to create/alter tables and create triggers in that database. Do not point the migration command at an existing DRH database: it refuses schemas that already contain tables without its migration history.
 
-The [security remediation report](docs/security-remediation.md) records verified fixes, load-test evidence and remaining deployment controls. New migrations 020–025 must run before updated code starts. Separate runtime grants and migration credentials are supported; the tooling never changes the configured account's grants automatically. Run `npm.cmd run security:runtime` to check the installed Node baseline.
+The [security remediation report](docs/security-remediation.md) records verified fixes, load-test evidence and remaining deployment controls. Run the complete migration chain, including 026 (career supplements) and 027 (admin provisioning and text templates), before updated code starts. Separate runtime grants and migration credentials are supported; the tooling never changes the configured account's grants automatically. Run `npm.cmd run security:runtime` to check the installed Node baseline.
 
 ```powershell
 npm.cmd ci
+# First setup only; preserve an existing .env:
 Copy-Item .env.example .env
 # Edit .env locally: DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD
 npm.cmd run db:migrate
@@ -22,7 +25,7 @@ npm.cmd start
 
 Open `http://127.0.0.1:3000/`. The server binds only to loopback. `.env` is ignored by Git. `DB_SEED_DEMO=1` inserts fictional staff and the three requested example accounts into the chosen database; remove it when you no longer need those accounts. Seeded data and later changes survive a restart.
 
-The URL retains the selected section, for example `/hr#careerCivilStatus`. Refresh restores that section after the server verifies the session and the browser checks its permissions. Presentation URLs use `#hr/careerCivilStatus`. Only section names are retained: unsaved forms are cleared, career forms reopen their register, and individual request details reopen their parent list. Personal data and tokens are never stored in the URL or browser storage for restoration.
+The URL retains the selected section, for example `/hr#careerCivilStatus`. Refresh restores that section after the server verifies the session and the browser checks its permissions. Only section names are retained: unsaved forms are cleared, career forms reopen their register, and individual request details reopen their parent list. Personal data and tokens are never stored in the URL or browser storage for restoration.
 
 | Workspace | Username | Password |
 | --- | --- | --- |
@@ -32,17 +35,17 @@ The URL retains the selected section, for example `/hr#careerCivilStatus`. Refre
 
 These credentials are for a **local demonstration only**. The server refuses production mode until a real identity provider and deployment security are designed.
 
-## Presentation mode (no login)
+## Application server and automated fixtures
 
-For a meeting, run `npm.cmd run present` and open `http://127.0.0.1:3000/`. This separate, loopback-only server opens the employee home screen directly. Use **Voir l'espace** in the header to switch between employee, RH and administration. The language switch still supports French, English and Arabic. Refreshing a selected role keeps it selected.
-
-Presentation mode uses fictional data, has no database connection, and is read-only: request submission, decisions, downloads and account changes are unavailable. Stop it with `Ctrl+C` before using `npm.cmd start` on the same port. The normal server keeps its existing authentication and authorization checks.
+Use `npm.cmd start` for the authenticated, database-backed portal. The standalone no-login presentation server and `present` command have been removed. Automated browser tests retain a synthetic fixture under `tests/support`; it opens only a temporary loopback port for the check and closes afterward. It is not an application launch mode and cannot write personnel data.
 
 ## Document journey
 
 An employee selects an active document type and submits a request. RH takes it, approves or rejects it with a reason, and issues an approved request. Preparation fills the original Word model and stores the exported unsigned PDF. The owner can download it from **Mes documents délivrés**; another employee cannot read the request or download the PDF. Every successful state change inserts a workflow action and an audit event in the same database transaction. A download verifies the stored file checksum and inserts a read audit event before delivery.
 
 New PDFs preserve the supplied Word model and fill its mapped blanks; no demonstration banner, instruction or signature box is added. The downloaded paper is unsigned: the employee prints it and brings it to RH for handwritten signature and DRH stamp. Existing historical demonstration PDFs remain immutable.
+
+Administrators can create Employee, HR or Administrator accounts from **Users ? Create account**, selecting an existing civil employee and confirming a unique username/strong password. Document catalog types can include editable, versioned text models with server-filled placeholders. See [account and template management](docs/admin-account-and-template-management.md) and the [HTML guide](docs/project-documentation.html#admin-provisioning).
 
 Self-registration and administrator account approval have been retired. Existing linked accounts remain usable; the ministry will confirm the future identification/SSO method. The normal portal keeps authentication, role checks and employee ownership controls. Historical application records are retained when populated.
 
@@ -58,7 +61,7 @@ Catalog changes, sessions, document and leave requests, career decisions, workfl
 
 **Gestion des carrières** expands/collapses three translated sections inside the RH sidebar. Each section opens its own workbook-shaped personnel list with full-name, internal-code and employment-status filters. Choose **Nouveau dossier** to open its form. **État civil** offers five steps (identity, birth, parents, family, contact). Initial recruitment has three steps; current administrative status has five. All use the same progress, validation, Back/Next and complete-review components. Closing returns to the same list. Workbook classifications and indices are read-only calculations; ambiguous workbook lookups show an unresolved reference message. See [docs/career-workbook-formulas.md](docs/career-workbook-formulas.md) for the copied formulas and limitations.
 
-The normal authenticated portal saves all three workbook forms to MySQL through versioned, encrypted employee records. RH can create and modify, with a correction reason and audited revision history; deletion is unavailable. Each section register lists its saved records, and administrative forms select the same saved civil employee. Matricules/internal codes are generated transactionally using the confirmed 12-digit rule. The isolated presentation remains unsaved. Editing from review and leaving an unsaved form require confirmation; cancelling keeps the draft. Configure `PERSONNEL_ENCRYPTION_KEY` locally, then run `npm.cmd run db:migrate`. See [linked career persistence and security boundaries](docs/career-record-persistence.md).
+The normal authenticated portal saves all three workbook forms to MySQL through versioned, encrypted employee records. RH can create and modify, with a correction reason and audited revision history; deletion is unavailable. Each section register lists its saved records, and administrative forms select the same saved civil employee. Matricules/internal codes are generated transactionally using the confirmed 12-digit rule. Editing from review and leaving an unsaved form require confirmation; cancelling keeps the draft. Configure `PERSONNEL_ENCRYPTION_KEY` locally, then run `npm.cmd run db:migrate`. See [linked career persistence and security boundaries](docs/career-record-persistence.md).
 
 RH can review an employee's current direction, position, grade, and decision history, then record an appointment, promotion, grade change, position change, or transfer. A new decision requires its reference and dates and a change relevant to its type. The server verifies the selected references, rejects a stale dossier or duplicate decision number, and saves the event, current employee state, and audit entries in one transaction. Existing decisions are retained. See [docs/career-decisions.md](docs/career-decisions.md) for the workflow and limits. This prototype does not decide legal eligibility for promotion or transfer.
 
@@ -66,7 +69,9 @@ Career reference tables are managed from the administrator's **Référentiels de
 
 ## Employee career history
 
-RH can also maintain **grade history, senior-position history and senior-function history** under Career Management. Select an existing civil-status employee, add dated archival entries and make confirmed corrections with a reason. The three workbook tables retain their 7/7/15 event fields; entries and immutable revisions are encrypted, linked to that employee, and audited transactionally. Backdated entries do not replace initial/current administrative records. Run `npm.cmd run db:migrate` for migration 017 before restarting. See [career history usage and security](docs/career-history.md) and [the new workbook inventory](docs/career-history-workbook.md). The broader rank catalog remains pending approval; current database references are preserved.
+RH navigation now separates **Career Management** (civil, initial and current administrative status) from **Career Progression** (grade/senior-position/senior-function histories, plus qualifications, training/retraining, special situations and end-of-employment records). The latter also includes a read-only list of the workbook's employment-termination reasons. All four new record types select the same civil employee and persist encrypted payloads/revisions with audited, version-checked creation/correction; deletion is unavailable. Run `npm.cmd run db:migrate` for migration **026** before restarting. These archival entries do not automatically change accounts, current status or payroll. See [the exact workbook inventory and discrepancies](docs/career-supplements-workbook.md) and [the HTML developer guide](docs/project-documentation.html#career-supplements).
+
+RH can also maintain **grade history, senior-position history and senior-function history** under Career Progression. Select an existing civil-status employee, add dated archival entries and make confirmed corrections with a reason. The three workbook tables retain their 7/7/15 event fields; entries and immutable revisions are encrypted, linked to that employee, and audited transactionally. Backdated entries do not replace initial/current administrative records. Run `npm.cmd run db:migrate` for migration 017 before restarting. See [career history usage and security](docs/career-history.md) and [the new workbook inventory](docs/career-history-workbook.md). The broader rank catalog remains pending approval; current database references are preserved.
 
 ## Personnel import and RH dossier
 
@@ -78,9 +83,9 @@ RH can search and open employee dossiers. The list shows limited fields; persona
 
 For frontend checks without MySQL, run `npm.cmd run test:ui`. This runs the existing interaction smoke flows and unit tests for grouped navigation, permission filtering, employee-only previews, loading/error states, and document submission guards. It does not replace the database integration suite below.
 
-Optional Chrome check: `node tests/ui/civil-status.browser.mjs`. It starts its own temporary presentation server and isolated headless browser, tests form review/edit, required fields, language switching, RTL/mobile layout and draft cleanup, and verifies that no API receives draft data. Set `CHROME_PATH` if Chrome is installed outside the default Windows location. It uses synthetic values and never connects to MySQL.
+Optional Chrome check: `node tests/ui/civil-status.browser.mjs`. It starts its own temporary synthetic fixture server and isolated headless browser, tests form review/edit, required fields, language switching, RTL/mobile layout and draft cleanup, and verifies that no API receives draft data. Set `CHROME_PATH` if Chrome is installed outside the default Windows location. It uses synthetic values and never connects to MySQL.
 
-Sidebar scrolling check: `npm.cmd run test:scroll`. It verifies that the ministry identity remains fixed while the language/account controls scroll away and desktop navigation stays pinned through page end for all roles and languages, with reachable short-screen navigation and the normal mobile menu. It uses its own presentation server and requires Chrome, without accessing personnel data or MySQL.
+Sidebar scrolling check: `npm.cmd run test:scroll`. It verifies that the ministry identity remains fixed while the language/account controls scroll away and desktop navigation stays pinned through page end for all roles and languages, with reachable short-screen navigation and the normal mobile menu. It uses its own test-only fixture server and requires Chrome, without accessing personnel data or MySQL.
 
 The HTTP integration suite creates temporary databases named `spe_drh_test_<random>`, runs all migrations, and removes those databases afterward. Set `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, and `TEST_DB_PASSWORD` to a **separate local test MySQL user** with database creation rights. Never set these to a production server.
 

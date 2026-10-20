@@ -1,11 +1,12 @@
+// Test-only synthetic UI fixture. No command-line launcher and no database access.
 import { createServer } from "node:http";
 import { readFile, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createStaticHandler } from "./static.mjs";
-import { isLoopbackAddress, requestHasValidHost, sendText, setSecurityHeaders } from "./lib/http.mjs";
+import { createStaticHandler } from "../../server/static.mjs";
+import { isLoopbackAddress, requestHasValidHost, sendText, setSecurityHeaders } from "../../server/lib/http.mjs";
 
-const PROJECT_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const PROJECT_ROOT = resolve(fileURLToPath(new URL("../../", import.meta.url)));
 
 export async function createPresentationServer({ host = "127.0.0.1", rootDir = PROJECT_ROOT } = {}) {
   if (!isLoopbackAddress(host)) throw new Error("Presentation mode is restricted to a loopback address");
@@ -24,9 +25,15 @@ export async function createPresentationServer({ host = "127.0.0.1", rootDir = P
           sendText(response, 405, "Method not allowed", { Allow: "GET, HEAD" });
           return;
         }
-        const html = await readFile(resolve(root, "presentation.html"));
+        const html = await readFile(new URL("./presentation.html", import.meta.url));
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Length": html.length });
         response.end(request.method === "HEAD" ? undefined : html);
+        return;
+      }
+      if (pathname === "/src/presentation/main.js" && ["GET", "HEAD"].includes(request.method)) {
+        const script = await readFile(resolve(root, "src/presentation/main.js"));
+        response.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Content-Length": script.length });
+        response.end(request.method === "HEAD" ? undefined : script);
         return;
       }
       await serveStatic(request, response, pathname);
@@ -36,13 +43,4 @@ export async function createPresentationServer({ host = "127.0.0.1", rootDir = P
     });
   });
   return server;
-}
-
-const invokedDirectly = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (invokedDirectly) {
-  const host = process.env.HOST || "127.0.0.1";
-  const port = Number(process.env.PORT || 3000);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("PORT must be an integer between 0 and 65535");
-  const server = await createPresentationServer({ host });
-  server.listen(port, host, () => console.log(`Presentation mode at http://${host}:${server.address().port}`));
 }
