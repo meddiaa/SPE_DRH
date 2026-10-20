@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createAuthFeature } from "./features/auth.mjs";
 import { createAccessHandler } from "./features/access.mjs";
 import { createCatalogFeature } from "./features/catalog.mjs";
+import { createDocumentTemplatesFeature } from "./features/document-templates.mjs";
 import { createLeaveFeature } from "./features/leaves.mjs";
 import { createDocumentFeature } from "./features/documents.mjs";
 import { createLeaveRequestFeature } from "./features/leave-requests.mjs";
@@ -60,6 +61,7 @@ export async function createPortalServer({
   }
   const auth = await createAuthFeature({ logger, db });
   const catalog = createCatalogFeature(auth, db);
+  const documentTemplates = createDocumentTemplatesFeature(auth, db);
   const leaves = createLeaveFeature(auth, db);
   const personnel = createPersonnelFeature(auth, db);
   const careers = createCareerFeature(auth, db);
@@ -119,6 +121,7 @@ export async function createPortalServer({
       if (await health.handle(request, response, url.pathname)) return;
       if (await auth.handle(request, response, url.pathname)) return;
       if (await catalog.handle(request, response, url.pathname)) return;
+      if (await documentTemplates.handle(request, response, url.pathname)) return;
       if (await leaves.handle(request, response, url.pathname)) return;
       if (await notifications.handle(request, response, url.pathname)) return;
       if (await manualSignature.handle(request, response, url.pathname)) return;

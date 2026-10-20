@@ -1,6 +1,7 @@
 import { createSubmissionKey } from "../../api/submission-key.js";
 import { requestRef, allowedTransitions } from "../../demo/data.js";
 import { hasPermission } from "../../app/access.js";
+import { templateInputErrors } from "../../shared/admin-management.js";
 import { apiRequest, requestListPath, requestPageMetadata, updateRequestPageSummary } from "../../api/request.js";
 import { paperFieldValues, updatePaperDetail, validatePaperDetails } from "./paper-fields.js";
 import { validatePaperValues } from "../../shared/ministry-papers.js";
@@ -129,11 +130,15 @@ export function createDocumentController({ state, flash, draw }) {
       kind: form.elements.kind.value,
       nameFr: form.elements.nameFr.value.trim(),
       nameEn: form.elements.nameEn.value.trim(),
-      nameAr: form.elements.nameAr.value.trim()
+      nameAr: form.elements.nameAr.value.trim(),
+      templateLanguage: form.elements.templateLanguage?.value || state.lang,
+      templateTitle: form.elements.templateTitle?.value.trim() || "",
+      templateBody: form.elements.templateBody?.value || ""
     };
     state.catalogDraft = draft;
     if (!["attestation", "certificat", "autre"].includes(draft.kind) ||
-        !draft.nameFr || !draft.nameEn || !draft.nameAr) {
+        !draft.nameFr || !draft.nameEn || !draft.nameAr || templateInputErrors({
+          language: draft.templateLanguage, title: draft.templateTitle, body: draft.templateBody }).length) {
       state.catalogError = "catalogRequired";
       draw();
       return;
@@ -176,7 +181,8 @@ export function createDocumentController({ state, flash, draw }) {
       const result = await apiRequest(action === "create" ? "/api/admin/document-types" :
         `/api/admin/document-types/${encodeURIComponent(retireId)}`, action === "create" ? {
         method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken },
-        body: JSON.stringify({ kind: draft.kind, names: { fr: draft.nameFr, en: draft.nameEn, ar: draft.nameAr } })
+        body: JSON.stringify({ kind: draft.kind, names: { fr: draft.nameFr, en: draft.nameEn, ar: draft.nameAr },
+          template: { language: draft.templateLanguage, title: draft.templateTitle, body: draft.templateBody } })
       } : { method: "DELETE", headers: { "X-CSRF-Token": state.csrfToken } });
       if (state.authEpoch !== epoch) return;
       if (!result.ok || !result.body?.type) {
@@ -213,7 +219,7 @@ export function createDocumentController({ state, flash, draw }) {
     const request = state.requests.find(r => r.id === state.selectedId);
     if (!state.signedIn || !request || state.role !== "hr" || !allowedTransitions[request.status].includes(status) ||
         state.documentSubmitBusy || !hasPermission(state, status === "issued" ? "documents.issue" : "requests.process")) return;
-    if (status === "issued" && request.templateKey && request.paperDataLoaded !== true) {
+    if (status === "issued" && (request.templateKey || request.customTemplate) && request.paperDataLoaded !== true) {
       state.documentSubmitError = "documentRequestsUnavailable";
       draw(); return;
     }

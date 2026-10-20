@@ -14,8 +14,9 @@ test("runtime grant plan omits DDL and protects audits, revisions and migration 
   assert.throws(() => runtimeGrants({ database: "fixture", user: "root", tables: [] }));
   assert.throws(() => runtimeGrants({ database: "fixture", user: "a'; DROP USER x", tables: [] }));
   const policy = runtimeGrants({ database: "fixture", user: "runtime_fixture", tables: ["users", "user_roles", "career_reference_snapshots", "document_files", "payroll_records"] });
-  assert.match(policy[0], /SELECT, UPDATE \(last_login\)/u);
-  assert.match(policy[1], /^GRANT SELECT ON/u);
+  assert.match(policy[0], /SELECT, INSERT, UPDATE \(last_login\)/u);
+  assert.match(policy[1], /^GRANT SELECT, INSERT ON/u);
+  assert.doesNotMatch(policy[1], /UPDATE|DELETE/u);
   assert.doesNotMatch(policy[2], /UPDATE|DELETE/u); assert.doesNotMatch(policy[3], /UPDATE|DELETE/u);
   assert.match(policy[4], /^GRANT SELECT ON/u);
 });

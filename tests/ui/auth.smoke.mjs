@@ -330,7 +330,8 @@ await listeners.submit({ preventDefault() {}, target: {
     kind: { value: "certificat" },
     nameFr: { value: "Certificat de stage" },
     nameEn: { value: "Internship certificate" },
-    nameAr: { value: "شهادة تربص" }
+    nameAr: { value: "شهادة تربص" }, templateLanguage: { value: "fr" },
+    templateTitle: { value: "Certificat de stage" }, templateBody: { value: "Employé : {{employeeName}}" }
   }
 } });
 contains("Confirmer l’ajout");
@@ -342,7 +343,8 @@ assert.ok(app.innerHTML.includes('id="catalog-form"'));
 await listeners.submit({ preventDefault() {}, target: {
   id: "catalog-form", elements: {
     kind: { value: "certificat" }, nameFr: { value: "Certificat de stage" },
-    nameEn: { value: "Internship certificate" }, nameAr: { value: "شهادة تربص" }
+    nameEn: { value: "Internship certificate" }, nameAr: { value: "شهادة تربص" },
+    templateLanguage: { value: "fr" }, templateTitle: { value: "Certificat de stage" }, templateBody: { value: "Employé : {{employeeName}}" }
   }
 } });
 click("confirm-catalog-action");

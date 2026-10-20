@@ -128,10 +128,12 @@ test("real MySQL deadlines, rollback, idle expiry and notification polling", {
         await appendAudit(runtime, { action: "READ", entityType: "SYNTHETIC" });
         await runtime.execute("INSERT INTO employees (employee_number, first_name, last_name) VALUES ('runtime-fixture', 'Synthetic', 'Runtime')");
         await runtime.execute("UPDATE users SET last_login = UTC_TIMESTAMP() WHERE username = 'admin'");
+        await runtime.query("INSERT INTO user_roles (user_id, role_id) SELECT user_id, role_id FROM user_roles WHERE 1 = 0");
         for (const sql of ["UPDATE audit_logs SET description = NULL WHERE 1 = 0", "DELETE FROM audit_logs WHERE 1 = 0",
           "UPDATE employee_career_record_revisions SET version = version WHERE 1 = 0", "DELETE FROM schema_migrations WHERE 1 = 0",
           "DELETE FROM audit_export_outbox WHERE 1 = 0", "UPDATE users SET account_status = account_status WHERE 1 = 0",
-          "INSERT INTO user_roles (user_id, role_id) SELECT user_id, role_id FROM user_roles WHERE 1 = 0",
+          "UPDATE user_roles SET role_id = role_id WHERE 1 = 0", "DELETE FROM user_roles WHERE 1 = 0",
+          "UPDATE users SET password_hash = password_hash WHERE 1 = 0", "UPDATE user_profiles SET display_name = display_name WHERE 1 = 0",
           "CREATE TABLE runtime_forbidden (id INT)"]) {
           await assert.rejects(runtime.query(sql), error => ["ER_TABLEACCESS_DENIED_ERROR", "ER_COLUMNACCESS_DENIED_ERROR", "ER_DBACCESS_DENIED_ERROR"].includes(error.code));
         }

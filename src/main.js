@@ -22,6 +22,7 @@ import { canPage, hasPermission } from "./app/access.js";
 import { createAuthController } from "./features/auth/controller.js";
 import { createDocumentController } from "./features/documents/controller.js";
 import { createAccessController } from "./features/access/controller.js";
+import { createAdminManagement } from "./features/admin/management-controller.js";
 import { createLeaveController } from "./features/leaves/controller.js";
 import { createEmployeeLeaveController } from "./features/leaves/employee-request-controller.js";
 import { createLeaveJourneyController } from "./features/leaves/journey-controller.js";
@@ -47,7 +48,7 @@ const auth = createAuthController({ state, draw, go, flash, onAdminSession: () =
   void access.loadUsers();
   void leaves.loadTypes();
 }, onSession: () => { void documents.loadCatalog(); void documents.loadRequests(); void leaveJourney.loadRequests(); void profile.load(); void notifications.load(); startNotificationPolling(); },
-  onClearSession: () => { actionConfirmation.invalidate(); stopNotificationPolling(); notifications.reset(); careerExports.reset(); careerReferences.reset(); careerHistory.reset(); careerRecords.reset(); payroll.clear(); profile.reset(); activity.reset(); } });
+  onClearSession: () => { adminManagement.reset(); actionConfirmation.invalidate(); stopNotificationPolling(); notifications.reset(); careerExports.reset(); careerReferences.reset(); careerHistory.reset(); careerRecords.reset(); payroll.clear(); profile.reset(); activity.reset(); } });
 window.addEventListener?.("portal:session-expired", () => {
   if (!state.signedIn) return;
   auth.clearSession();
@@ -57,6 +58,7 @@ window.addEventListener?.("portal:session-expired", () => {
 });
 const documents = createDocumentController({ state, flash, draw });
 const access = createAccessController({ state, draw });
+const adminManagement = createAdminManagement({ state, draw, reloadUsers: () => access.loadUsers(), reloadCatalog: () => documents.loadCatalog() });
 const leaves = createLeaveController({ state, flash, draw });
 const employeeLeaves = createEmployeeLeaveController({ state, draw });
 const leaveJourney = createLeaveJourneyController({ state, draw });
@@ -98,9 +100,10 @@ const actionConfirmation = createActionConfirmation({ state, draw,
 });
 
 function captureDialogDrafts() {
+  adminManagement.capture(app.querySelector("#management-form"));
   careerSections.capture(app.querySelector("#civil-status-form, #administrative-status-form"));
   const catalogForm = app.querySelector("#catalog-form");
-  if (state.catalogFormOpen && catalogForm) for (const key of ["kind", "nameFr", "nameEn", "nameAr"]) {
+  if (state.catalogFormOpen && catalogForm) for (const key of ["kind", "nameFr", "nameEn", "nameAr", "templateLanguage", "templateTitle", "templateBody"]) {
     state.catalogDraft[key] = catalogForm.elements[key]?.value ?? state.catalogDraft[key];
   }
   const leaveForm = app.querySelector("#leave-form");
@@ -111,11 +114,12 @@ function captureDialogDrafts() {
 }
 
 function hasUnsavedEntry() {
+  if (adminManagement.dirty()) return true;
   if (careerFormHasUnsavedChanges(state)) return true;
   if (state.page === "newRequest" && state.step < 3 && state.formType) return true;
   if (state.page === "leaveRequest" && state.employeeLeaveStep < 3 &&
       Object.values(state.employeeLeaveDraft || {}).some(value => typeof value === "string" && value)) return true;
-  if (state.catalogFormOpen && ["nameFr", "nameEn", "nameAr"].some(key => state.catalogDraft[key]?.trim())) return true;
+  if (state.catalogFormOpen && ["nameFr", "nameEn", "nameAr", "templateTitle", "templateBody"].some(key => state.catalogDraft[key]?.trim())) return true;
   if (state.leaveFormOpen && ["nameFr", "nameEn", "nameAr", "defaultDays"].some(key => String(state.leaveDraft[key] || "").trim())) return true;
   if (state.careerFormOpen && state.careerDraft) return true;
   return !!(state.careerReferenceOpen && state.careerReferenceDraft &&
@@ -202,6 +206,8 @@ function draw(focusHeading = false) {
   if (sidebar) sidebar.scrollTop = sidebarScroll;
   if (state.actionConfirmation) {
     app.querySelector('[data-action="action-cancel"]')?.focus({ preventScroll: true });
+  } else if (state.adminManagement?.mode) {
+    app.querySelector('.admin-management-dialog [aria-invalid="true"], .admin-management-dialog button:not(:disabled), .admin-management-dialog input:not(:disabled)')?.focus({ preventScroll: true });
   } else if (state.careerHistory?.actionConfirmation) {
     app.querySelector('[data-action="career-history-action-confirm"]')?.focus({ preventScroll: true });
   } else if (state.careerHistory?.modal) {
@@ -243,6 +249,7 @@ function draw(focusHeading = false) {
 }
 
 function go(page) {
+  adminManagement.reset();
   const previousPage = state.page;
   clearTimeout(requestSearchTimer); clearTimeout(leaveSearchTimer); clearTimeout(userSearchTimer);
   actionConfirmation.invalidate();
@@ -423,6 +430,9 @@ function handleActionClick(event, confirmed = false) {
   if (action === "action-confirm") { void actionConfirmation.confirm(); return; }
   if (action === "action-cancel") { actionConfirmation.cancel(); return; }
   if (state.actionConfirmation) return;
+  if (adminManagement.handle(action, target, app.querySelector("#management-form"))) return;
+  if (action === "template-insert-field") { adminManagement.insertToken(target.dataset.key, target.closest("form")); return; }
+  if (state.adminManagement?.mode && action !== "language") return;
   if (careerHistory.handleAction(action, target, app.querySelector("#career-history-form"))) return;
   if (state.careerHistory?.modal && !["language"].includes(action)) return;
   if (state.manualSignatureTarget && !["manual-signature-confirm", "manual-signature-cancel"].includes(action)) return;
@@ -609,6 +619,7 @@ function handleActionClick(event, confirmed = false) {
     app.querySelector("#catalog-kind")?.focus();
   } else if (action === "cancel-catalog-form") {
     state.catalogFormOpen = false;
+    state.catalogDraft = { kind: "attestation", nameFr: "", nameEn: "", nameAr: "" };
     state.catalogError = "";
     draw();
   } else if (action === "delete-catalog-type") {
@@ -761,6 +772,12 @@ function handleActionClick(event, confirmed = false) {
 app.addEventListener("click", event => handleActionClick(event));
 
 app.addEventListener("change", event => {
+  if (event.target.closest?.("#management-form")) {
+    adminManagement.capture(event.target.form);
+    if (event.target.name === "templateLanguage") draw();
+    return;
+  }
+  if (event.target.closest?.("#catalog-form") && event.target.name === "templateLanguage") { captureDialogDrafts(); draw(); return; }
   if (state.actionConfirmation) return;
   if (event.target.closest?.("#career-history-form")) {
     careerHistory.capture(event.target.form);
@@ -856,6 +873,11 @@ app.addEventListener("change", event => {
 });
 
 app.addEventListener("submit", async event => {
+  if (event.target.id === "management-employee-search") {
+    event.preventDefault(); adminManagement.capture(app.querySelector("#management-form"));
+    void adminManagement.loadEmployees(1, event.target.elements.q.value); return;
+  }
+  if (event.target.id === "management-form") { event.preventDefault(); adminManagement.review(event.target); return; }
   if (state.actionConfirmation) { event.preventDefault(); return; }
   if (event.target.id === "activity-search-form" && state.signedIn && state.role === "admin" && canPage(state, "history")) {
     event.preventDefault();
@@ -962,6 +984,7 @@ function updatePaperInput(control) {
 }
 
 app.addEventListener("input", event => {
+  if (event.target.closest?.("#management-form")) { adminManagement.capture(event.target.form); return; }
   if (state.actionConfirmation) return;
   if (event.target.closest?.("#career-history-form")) { careerHistory.capture(event.target.form); return; }
   if (updatePaperInput(event.target)) return;
@@ -1032,7 +1055,7 @@ app.addEventListener("input", event => {
 });
 
 app.addEventListener("keydown", event => {
-  const dialogOpen = state.actionConfirmation || state.catalogConfirmAction || state.catalogFormOpen ||
+  const dialogOpen = state.adminManagement?.mode || state.actionConfirmation || state.catalogConfirmAction || state.catalogFormOpen ||
     state.leaveConfirmAction || state.leaveFormOpen || state.leaveDecision || state.confirmAction || state.careerRecordConfirm ||
     state.careerActionConfirmation || state.careerExportAction || state.careerFormOpen || state.careerReferenceOpen || state.manualSignatureTarget || state.careerHistory?.modal;
   if (event.key === "Escape" && state.notificationsOpen && !dialogOpen) {
@@ -1050,6 +1073,7 @@ app.addEventListener("keydown", event => {
   if (event.key === "Escape") {
     event.preventDefault();
     if (state.actionConfirmation) actionConfirmation.cancel();
+    else if (state.adminManagement?.mode) { adminManagement.capture(app.querySelector("#management-form")); adminManagement.close(); }
     else if (state.careerHistory?.modal) { careerHistory.capture(app.querySelector("#career-history-form")); careerHistory.close(); }
     else if (state.manualSignatureTarget) manualSignature.close();
     else if (state.careerExportAction) careerExports.cancel();
@@ -1080,6 +1104,7 @@ app.addEventListener("keydown", event => {
 
 draw();
 window.addEventListener?.("pagehide", () => {
+  adminManagement.reset();
   actionConfirmation.invalidate();
   careerHistory.reset();
   stopNotificationPolling();

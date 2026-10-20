@@ -1,6 +1,8 @@
 import { t, matchesSearch } from "../../shared/i18n.js";
 import { workspaceRoles } from "../../app/access.js";
 import { h, button, card, pageHeading, requestPagination } from "../../ui/components.js";
+import { hasPermission } from "../../app/access.js";
+import { managementLabel } from "../admin/management-labels.js";
 
 export function userResults(state) {
   if (!state.accessUsers.length) return `<div class="empty-state" role="status">${t(state.lang, "noUsers")}</div>`;
@@ -12,7 +14,8 @@ export function userResults(state) {
 }
 
 export function usersPage(state) {
-  const heading = pageHeading(t(state.lang, "users"), t(state.lang, "usersIntro"), button(t(state.lang, "reload"), "reload-users", "secondary"));
+  const actions = `${!state.presentationMode && hasPermission(state, "users.manage") ? button(managementLabel(state.lang, "createAccount"), "create-user-account", "success") : ""}${button(t(state.lang, "reload"), "reload-users", "secondary")}`;
+  const heading = pageHeading(t(state.lang, "users"), t(state.lang, "usersIntro"), `<div class="button-row">${actions}</div>`);
   const feedback = state.accessLoading ? `<p role="status">${t(state.lang, "checkingSession")}</p>` :
     state.accessError ? `<p class="form-error" role="alert">${t(state.lang, state.accessError)}</p>` : userResults(state);
   const content = `<div class="filters"><div class="field field--search"><label for="user-search">${t(state.lang, "search")}</label><input class="filter-input" id="user-search" type="search" value="${h(state.userSearch)}" placeholder="${t(state.lang, "userSearchHint")}"></div><div class="field"><label for="user-role">${t(state.lang, "role")}</label><select id="user-role" class="filter-input">${["all", ...workspaceRoles].map(role => `<option value="${role}" ${state.userRole === role ? "selected" : ""}>${t(state.lang, role === "all" ? "allRoles" : role)}</option>`).join("")}</select></div></div><div id="user-results">${feedback}${requestPagination(state, "user")}</div>`;

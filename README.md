@@ -113,3 +113,7 @@ Replace demo credentials with individual accounts and MFA, approve the official 
 Run `npm.cmd run db:migrate` before starting this version. Migration 018 adds actor-scoped submission operation keys; matching retries return the original request. Migration 019 retires the account-review permission. Fixed-duration source templates are checked before leave submission and RH approval. PDF conversion runs outside business transactions; finalization checks record versions and the live RH session before committing the file, workflow, notification and audit.
 
 Admin **Historique** provides action, result, local-date and actor/reference search filters, user identifiers and timestamps including seconds. Critical actions and leaving unsaved forms use confirmation dialogs. Unimplemented HR document previews, registration screens and internal implementation remarks were removed. See [the change and cleanup record](docs/presentation-cleanup.md).
+
+## Administrator provisioning and editable document text
+
+Administrators can create employee-linked Employee, HR and Admin accounts, and create/edit versioned document text with automatic dossier fields. All saves require confirmation and server authorization/audit. Original Word templates and existing issued PDFs are preserved. Run migration **027** using the separate migration identity and review the updated runtime grants before restarting. See [administrator account and template management](docs/admin-account-and-template-management.md).

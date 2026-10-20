@@ -1,6 +1,8 @@
 import { t, matchesSearch } from "../../shared/i18n.js";
 import { h, button, dialogCloseButton, pageHeading, card, stat } from "../../ui/components.js";
 import { hasPermission } from "../../app/access.js";
+import { templateEditorFields } from "./management-views.js";
+import { managementLabel } from "./management-labels.js";
 
 const statValue = (s, permission, loading, error, count) =>
   !hasPermission(s, permission) || error ? "—" : loading ? "…" : count;
@@ -31,7 +33,7 @@ export function catalogResults(s) {
       <td data-label="${t(s.lang, "documentType")}">${h(type.names[s.lang] || type.names.fr)}</td>
       <td data-label="${t(s.lang, "catalogKind")}">${t(s.lang, type.kind)}</td>
       <td data-label="${t(s.lang, "status")}"><span class="status-pill ${type.active === false ? "status--cancelled" : "status--approved"}">${t(s.lang, type.active === false ? "catalogRetiredStatus" : "catalogActive")}</span></td>
-      <td data-label="${t(s.lang, "action")}">${type.active === false ? "—" : `<button type="button" class="text-button text-button--danger" data-action="delete-catalog-type" data-id="${h(type.id)}">${t(s.lang, "deleteDocumentType")}</button>`}</td>
+      <td data-label="${t(s.lang, "action")}">${type.active === false ? "—" : `<div class="button-row">${!s.presentationMode ? button(managementLabel(s.lang, "template"), "edit-document-template", "primary", `data-id="${h(type.id)}"`) : ""}<button type="button" class="text-button text-button--danger" data-action="delete-catalog-type" data-id="${h(type.id)}">${t(s.lang, "deleteDocumentType")}</button></div>`}</td>
     </tr>`).join("")}</tbody></table></div>`;
 }
 
@@ -48,6 +50,7 @@ export function documentCatalog(s) {
     <form id="catalog-form">
       <div class="field"><label for="catalog-kind">${t(s.lang, "catalogKind")}</label><select id="catalog-kind" name="kind" required>${["attestation", "certificat", "autre"].map(kind => `<option value="${kind}" ${draft.kind === kind ? "selected" : ""}>${t(s.lang, kind)}</option>`).join("")}</select></div>
       <div class="form-grid">${[["nameFr", "catalogNameFr"], ["nameEn", "catalogNameEn"], ["nameAr", "catalogNameAr"]].map(([name, label]) => `<div class="field"><label for="catalog-${name}">${t(s.lang, label)}</label><input id="catalog-${name}" name="${name}" value="${h(draft[name])}" minlength="3" maxlength="120" required></div>`).join("")}</div>
+      ${templateEditorFields(s, { language: draft.templateLanguage || s.lang, title: draft.templateTitle || "", body: draft.templateBody || "" })}
       ${s.catalogError ? `<p class="form-error" role="alert">${t(s.lang, s.catalogError)}</p>` : ""}
       <div class="button-row"><button class="button button--primary" type="submit" ${s.catalogBusy ? "disabled" : ""}>${t(s.lang, "addDocumentType")}</button>${button(t(s.lang, "cancel"), "cancel-catalog-form", "secondary")}</div>
     </form></section></div>` : "";
@@ -57,6 +60,7 @@ export function documentCatalog(s) {
     ${dialogCloseButton(s, "cancel-catalog-confirm", s.catalogBusy)}
     <h2 id="catalog-confirm-title">${t(s.lang, s.catalogConfirmAction === "create" ? "confirmCatalogCreate" : "confirmCatalogDelete")}</h2>
     <p id="catalog-confirm-description">${t(s.lang, s.catalogConfirmAction === "create" ? "confirmCatalogCreateText" : "confirmCatalogDeleteText").replace("{name}", h(name))}</p>
+    ${s.catalogConfirmAction === "create" && draft.templateBody ? `<h3>${h(draft.templateTitle)}</h3><div class="document-text-preview" dir="${draft.templateLanguage === "ar" ? "rtl" : "ltr"}">${h(draft.templateBody)}</div>` : ""}
     <div class="button-row button-row--end">${button(t(s.lang, "cancel"), "cancel-catalog-confirm", "secondary", s.catalogBusy ? "disabled" : "")}${button(t(s.lang, s.catalogConfirmAction === "create" ? "confirmCatalogCreate" : "confirmCatalogDelete"), "confirm-catalog-action", s.catalogConfirmAction === "create" ? "primary" : "danger", s.catalogBusy ? "disabled" : "")}</div>
   </section></div>` : "";
   return heading + `<div class="layout-stack">${s.catalogError === "catalogUnavailable" ? `<p class="form-error" role="alert">${t(s.lang, "catalogUnavailable")}</p>` : ""}${list}</div>${form}${confirmation}`;

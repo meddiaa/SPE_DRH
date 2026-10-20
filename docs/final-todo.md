@@ -93,3 +93,10 @@ See [career export documentation](career-exports.md) for usage, security boundar
 - [ ] Plan an audited conversion of any legacy plaintext document files and leave reasons; the new protection does not retroactively rewrite historical content.
 
 See [ministry paper workflows and security boundaries](ministry-papers.md).
+
+## Administrator provisioning and document text
+
+- [x] Administrator-created, uniquely employee-linked Employee/HR/Admin accounts with strong salted password hashing and transactional audits.
+- [x] Versioned document text editing, approved field tokens, original Word preservation, pinned request revisions and encrypted audited issuance.
+- [ ] Add an approved password reset/rotation and first-login password-change policy before broader deployment.
+- [ ] Obtain ministry approval of new/edited text and bilingual personnel/rank values; never guess missing official translations.

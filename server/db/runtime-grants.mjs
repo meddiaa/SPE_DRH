@@ -5,15 +5,15 @@ export function runtimeGrants({ database, user, host = "localhost", tables }) {
   if (!/^[A-Za-z0-9_]{1,64}$/u.test(database) || !/^[A-Za-z0-9_-]{1,32}$/u.test(user) || user.toLowerCase() === "root" ||
       !["localhost", "127.0.0.1"].includes(host) || !Array.isArray(tables)) throw new Error("Invalid runtime principal");
   const principal = `'${user}'@'${host}'`;
-  const readOnly = new Set(["schema_migrations", "roles", "permissions", "user_roles", "role_permissions", "user_profiles",
+  const readOnly = new Set(["schema_migrations", "roles", "permissions", "role_permissions",
     "positions", "grades", "directions", "payroll_periods", "payroll_records", "payroll_elements", "payslips",
     "active_form_reference_version", "account_applications"]);
-  const appendOnly = new Set(["audit_logs", "document_files", "career_events", "personnel_import_batches", "leave_request_charges"]);
+  const appendOnly = new Set(["audit_logs", "document_files", "career_events", "personnel_import_batches", "leave_request_charges", "user_roles", "user_profiles"]);
   return tables.map(table => {
     if (!/^[A-Za-z0-9_]{1,64}$/u.test(table)) throw new Error("Invalid table identifier");
     if (table === "audit_export_outbox") return null;
     const privileges = readOnly.has(table) || table.startsWith("form_reference_") ? "SELECT" :
-      table === "users" ? "SELECT, UPDATE (last_login)" :
+      table === "users" ? "SELECT, INSERT, UPDATE (last_login)" :
       appendOnly.has(table) || table.endsWith("_revisions") || table.startsWith("career_reference_") ? "SELECT, INSERT" :
       ["portal_sessions", "security_rate_limits"].includes(table) ? "SELECT, INSERT, UPDATE, DELETE" : "SELECT, INSERT, UPDATE";
     return `GRANT ${privileges} ON \`${database}\`.\`${table}\` TO ${principal};`;

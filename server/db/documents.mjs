@@ -3,6 +3,10 @@ import PDFDocument from "pdfkit";
 import { inTransaction } from "./mysql.mjs";
 import { appendAudit, appendWorkflow } from "./audit.mjs";
 import { buildMinistryPaper } from "../lib/ministry-paper.mjs";
+import { buildAdminDocument } from "../lib/admin-document-template.mjs";
+import { documentTemplateFrom } from "./document-templates.mjs";
+import { documentTemplateValues, missingTemplateIssueFields } from "./document-template-values.mjs";
+import { fillDocumentText } from "../../src/shared/admin-management.js";
 import { notifyPaperReady } from "./paper-notifications.mjs";
 import { paperIssueFields, validatePaperValues } from "../../src/shared/ministry-papers.js";
 import { lockSubmissionKey, saveSubmissionResult } from "./request-idempotency.mjs";
@@ -18,11 +22,14 @@ const actionLabel = { SUBMITTED: "createdAction", IN_REVIEW: "takenAction", APPR
 const asIso = value => value instanceof Date ? value.toISOString() : value;
 const baseQuery = `SELECT r.*, e.employee_number, e.first_name, e.last_name,
   d.name_fr AS type_name, d.kind, d.template_key, d.template_review_required, d.request_fields,
+  tv.version AS template_version, tv.language AS template_language, tv.title AS template_title,
+  tv.body AS template_body, tv.content_sha256 AS template_sha256,
   hp.display_name AS handler_name,
   rp.display_name AS requester_name, hd.uploaded_at AS issued_at, hd.manual_signed_at
   FROM document_requests r
   JOIN employees e ON e.employee_id = r.employee_id
   JOIN document_catalog_types d ON d.type_id = r.document_type
+  LEFT JOIN document_template_revisions tv ON tv.template_revision_id = r.template_revision_id AND tv.type_id = r.document_type
   LEFT JOIN user_profiles hp ON hp.user_id = r.handled_by_user_id
   LEFT JOIN user_profiles rp ON rp.user_id = r.requested_by_user_id
   LEFT JOIN documents hd ON hd.document_id = r.issued_document_id`;
@@ -46,19 +53,28 @@ async function historyFor(db, ids) {
 
 async function publicRequests(db, rows, viewer, protection, prefill = false) {
   const history = await historyFor(db, rows.map(row => row.document_request_id));
-  return Promise.all(rows.map(async row => ({ id: row.document_request_id,
+  return Promise.all(rows.map(async row => {
+    const customTemplate = documentTemplateFrom(row);
+    const customValues = customTemplate && viewer.role === "hr" && prefill && row.status !== "ISSUED" ?
+      await documentTemplateValues(db, row, customTemplate, protection) : null;
+    const preview = customValues ? fillDocumentText(customTemplate, customValues) : null;
+    const issueFields = customTemplate ? customValues ? missingTemplateIssueFields(row, customTemplate, customValues) : [] : paperIssueFields(row.template_key);
+    return { id: row.document_request_id,
     employee: viewer.role === "employee" ? "self" : `employee-${row.employee_id}`,
     person: { name: `${row.first_name} ${row.last_name}`, number: row.employee_number, direction: "—" },
     type: row.document_type, status: row.status.toLowerCase() === "in_review" ? "in_progress" : row.status.toLowerCase(),
     created: asIso(row.requested_at), handler: row.handler_name || null,
     issuedAt: row.issued_at ? asIso(row.issued_at) : null,
     manualSignedAt: row.manual_signed_at ? asIso(row.manual_signed_at) : null,
-    templateKey: row.template_key || null, templateReviewRequired: !!row.template_review_required,
+    templateKey: row.template_key || null, templateReviewRequired: !customTemplate && !!row.template_review_required,
     requestFields: requestFields(row), details: readPaperDetails(row, "document-request", row.document_request_id, protection),
-    ...(viewer.role === "hr" ? { issueFields: paperIssueFields(row.template_key),
-      ...(prefill ? { paperData: { ...await paperPrefill(db, row.employee_id, row.template_key, protection),
+    ...(customTemplate ? { customTemplate: true, templateRevisionId: customTemplate.id } : {}),
+    ...(preview ? { templatePreview: { ...preview, language: customTemplate.language, title: customTemplate.title } } : {}),
+    ...(viewer.role === "hr" ? { issueFields,
+      ...(prefill ? { paperData: customTemplate ? {} : { ...await paperPrefill(db, row.employee_id, row.template_key, protection),
         ...readPaperPayload(row, "document-request", row.document_request_id, protection).paperData } } : {}) } : {}),
-    history: history.get(row.document_request_id) || [] })));
+    history: history.get(row.document_request_id) || [] };
+  }));
 }
 
 export async function pageDocumentRequests(db, viewer, protection, { page, pageSize, q, status }) {
@@ -103,6 +119,9 @@ export async function submitDocumentRequest(pool, { typeId, details = {}, idempo
     const [created] = await db.execute(`INSERT INTO document_requests
       (employee_id, requested_by_user_id, document_type) VALUES (?, ?, ?)`, [employeeId, userId, typeId]);
     const id = created.insertId;
+    if (catalog[0].active_template_revision_id) await db.execute(
+      "UPDATE document_requests SET template_revision_id = ? WHERE document_request_id = ?",
+      [catalog[0].active_template_revision_id, id]);
     if (idempotencyKey) await saveSubmissionResult(db, { userId, scope: "document-submission", key: idempotencyKey, entityId: id });
     if (Object.keys(details).length) await db.execute("UPDATE document_requests SET protected_details = ? WHERE document_request_id = ?",
       [protection.encrypt({ details }, paperContext(employeeId, "document-request", id)), id]);
@@ -150,6 +169,7 @@ function documentIssueFingerprint(snapshot) {
   return JSON.stringify({ requestId: row.document_request_id, status: row.status, employeeId: row.employee_id,
     documentType: row.document_type, protectedDetails: row.protected_details, issuedDocumentId: row.issued_document_id,
     templateKey: row.template_key, templateReviewRequired: row.template_review_required, requestFields: row.request_fields,
+    templateRevisionId: row.template_revision_id, templateSha256: row.template_sha256,
     typeName: row.type_name, kind: row.kind, employeeNumber: row.employee_number, firstName: row.first_name,
     lastName: row.last_name, recruitmentDate: employee.recruitment_date, gradeName: employee.grade_name,
     careerVersions: versions.map(item => [item.section, Number(item.version)]) });
@@ -161,27 +181,38 @@ async function issueDocumentRequest(pool, { id, paperData = {}, templateReviewCo
     if (snapshot.status) return snapshot;
     const { row, versions, employee } = snapshot;
     if (!protection) return { status: 503, error: "Personnel protection unavailable" };
-    if (row.template_key) paperData = { ...await paperPrefill(db, row.employee_id, row.template_key, protection), ...paperData };
-    if (row.template_key && (!validateIssueData(row.template_key, paperData) ||
+    const customTemplate = documentTemplateFrom(row);
+    let customValues = customTemplate ? await documentTemplateValues(db, row, customTemplate, protection) : null;
+    if (customTemplate) {
+      if (!validatePaperValues(paperData, missingTemplateIssueFields(row, customTemplate, customValues)) || templateReviewConfirmed !== undefined) return { status: 400, error: "Verify paper fields" };
+      customValues = { ...customValues, ...Object.fromEntries(Object.entries(paperData).map(([key, value]) => [key,
+        /^\d{4}-\d{2}-\d{2}$/u.test(value) ? value.split("-").reverse().join("/") : value])) };
+    }
+    if (row.template_key && !customTemplate) paperData = { ...await paperPrefill(db, row.employee_id, row.template_key, protection), ...paperData };
+    if (row.template_key && !customTemplate && (!validateIssueData(row.template_key, paperData) ||
         (row.template_review_required && templateReviewConfirmed !== true))) {
       return { status: 400, error: "Verify paper fields and template review" };
     }
-    if (!row.template_key && (Object.keys(paperData).length || templateReviewConfirmed !== undefined)) return { status: 400 };
+    if (!row.template_key && !customTemplate && (Object.keys(paperData).length || templateReviewConfirmed !== undefined)) return { status: 400 };
     const details = readPaperDetails(row, "document-request", id, protection);
-    const identity = row.template_key ? await paperEmployeeIdentity(db, row, row.template_key, protection) : null;
-    return { row, versions, employee, fingerprint: documentIssueFingerprint(snapshot), paperData, details, identity };
+    const identity = row.template_key && !customTemplate ? await paperEmployeeIdentity(db, row, row.template_key, protection) : null;
+    if (customTemplate && fillDocumentText(customTemplate, customValues).missing) {
+      return { status: 400, error: "Required personnel fields unavailable" };
+    }
+    return { row, versions, employee, fingerprint: documentIssueFingerprint(snapshot), paperData, details, identity, customTemplate, customValues };
   });
   if (captured.status) return captured;
   const { row, paperData: finalPaperData, details, identity, fingerprint } = captured;
   const reference = `DEM-${String(id).padStart(6, "0")}`;
   let pdf;
-  try { pdf = row.template_key ? await buildMinistryPaper({ ...finalPaperData, grade: finalPaperData.rank,
+  try { pdf = captured.customTemplate ? await buildAdminDocument(captured.customTemplate, captured.customValues, { convert: paperConverter }) :
+    row.template_key ? await buildMinistryPaper({ ...finalPaperData, grade: finalPaperData.rank,
     templateKey: row.template_key, reference, ...identity, employeeNumber: row.employee_number,
     issuedAt: new Date().toISOString(), details }, { convert: paperConverter }) :
     await demoPdf({ reference, employeeName: `${row.first_name} ${row.last_name}`,
       employeeNumber: row.employee_number, typeName: row.type_name }); }
   catch (error) {
-    if (["ERR_MINISTRY_TEMPLATE_FIELDS", "ERR_MINISTRY_TEMPLATE_PROVISIONAL"].includes(error.code)) return { status: 400, error: "Verify source template fields and duration" };
+    if (["ERR_MINISTRY_TEMPLATE_FIELDS", "ERR_MINISTRY_TEMPLATE_PROVISIONAL", "ERR_ADMIN_TEMPLATE_MISSING_FIELDS"].includes(error.code)) return { status: 400, error: "Verify source template fields and duration" };
     if (error.code?.startsWith("WORD_PDF_")) return { status: 503, error: "Paper conversion unavailable" };
     throw error;
   }
@@ -200,8 +231,8 @@ async function issueDocumentRequest(pool, { id, paperData = {}, templateReviewCo
     [fresh.employee_id, fresh.document_type, fresh.type_name, reference]);
     const documentId = created.insertId;
     const issuedHash = await saveProtectedPaper(db, { employeeId: fresh.employee_id, documentId,
-      fileName: fresh.template_key ? `${reference}.pdf` : `${reference}-DEMO.pdf`, pdf, protection });
-    if (fresh.template_key) {
+      fileName: fresh.template_key || fresh.template_revision_id ? `${reference}.pdf` : `${reference}-DEMO.pdf`, pdf, protection });
+    if (fresh.template_key || fresh.template_revision_id) {
       await db.execute("UPDATE document_requests SET protected_details = ? WHERE document_request_id = ?",
         [protection.encrypt({ details, paperData: finalPaperData, templateKey: fresh.template_key, sourceTemplate,
           templateReviewConfirmed: templateReviewConfirmed === true }, paperContext(fresh.employee_id, "document-request", id)), id]);

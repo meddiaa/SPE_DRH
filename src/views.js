@@ -18,6 +18,7 @@ import { administrativeStatus } from "./features/hr/administrative-status-views.
 import { employeesPage } from "./features/hr/employee-views.js";
 import { requestDetail } from "./features/documents/views.js";
 import { adminDashboard, documentCatalog } from "./features/admin/views.js";
+import { adminManagementDialog } from "./features/admin/management-views.js";
 import { leaveTypes } from "./features/admin/leave-views.js";
 import { leaveList, leaveDetail } from "./features/leaves/request-views.js";
 import { login } from "./features/auth/views.js";
@@ -92,6 +93,7 @@ export function render(s) {
     <div class="${s.signedIn ? "workspace-layout" : "guest-layout"}">${navigation(s)}<main class="main-shell ${s.loading || (!s.signedIn && s.page === "login") ? "main-shell--login" : ""}" id="main" tabindex="-1">${s.signedIn ? `<div class="workspace-content">${pageContent}</div>${footer}` : pageContent}</main></div>
     ${s.signedIn ? "" : footer}
     ${careerReferenceDialog(s)}
+    ${adminManagementDialog(s)}
     ${careerHistoryDialog(s)}
     ${careerActionConfirmationView(s)}
     ${careerExportConfirmation(s)}

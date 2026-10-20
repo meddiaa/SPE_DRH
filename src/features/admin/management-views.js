@@ -1,0 +1,39 @@
+import { t } from "../../shared/i18n.js";
+import { h, button, dialogCloseButton } from "../../ui/components.js";
+import { documentTemplateFields, accountRoles } from "../../shared/admin-management.js";
+import { managementLabel as label } from "./management-labels.js";
+import { hasPermission } from "../../app/access.js";
+
+export function templateEditorFields(state, template, errors = []) {
+  const lang = state.lang;
+  const field = (name, body) => `<div class="field"><label for="admin-${name}">${h(label(lang, name))} *</label>${body}${errors.includes(name.replace("template", "").toLowerCase()) ? `<p class="field-error">${h(label(lang, "invalid"))}</p>` : ""}</div>`;
+  const invalid = name => errors.includes(name) ? ' aria-invalid="true"' : "";
+  return `${field("templateLanguage", `<select id="admin-templateLanguage" name="templateLanguage" required>${["ar", "fr", "en"].map(language => `<option value="${language}"${template.language === language ? " selected" : ""}>${{ar:"العربية",fr:"Français",en:"English"}[language]}</option>`).join("")}</select>`)}${field("templateTitle", `<input id="admin-templateTitle" name="templateTitle" maxlength="150" required value="${h(template.title)}"${invalid("title")}>`)}${field("templateBody", `<textarea id="admin-templateBody" name="templateBody" rows="12" maxlength="4000" required dir="${template.language === "ar" ? "rtl" : "ltr"}"${invalid("body")}>${h(template.body)}</textarea>`)}<details class="template-token-help"><summary>${h(label(lang, "tokens"))}</summary><div class="button-row">${documentTemplateFields.map(key => `<button type="button" class="button button--secondary" data-action="template-insert-field" data-key="${key}">${h(label(lang, key))}</button>`).join("")}</div></details>`;
+}
+
+export function adminManagementDialog(state) {
+  const data = state.adminManagement;
+  if (!data?.mode || !state.signedIn || state.role !== "admin" || state.presentationMode ||
+      !hasPermission(state, data.mode === "account" ? "users.manage" : "catalog.manage")) return "";
+  const lang = state.lang;
+  const close = dialogCloseButton(state, "management-close", data.busy);
+  const cancel = button(t(lang, "cancel"), "management-close", "danger", data.busy ? "disabled" : "");
+  let title = label(lang, data.mode === "account" ? "createAccount" : "template");
+  const feedback = data.error ? `<p class="form-error" role="alert">${h(label(lang, data.error))}</p>` : "";
+  let content;
+  if (data.discard) {
+    title = label(lang, "discardTitle");
+    content = `<p>${h(label(lang, "discardText"))}</p><div class="button-row">${button(t(lang, "confirm"), "management-discard", "success")}${cancel}</div>`;
+  } else if (data.confirm) {
+    title = label(lang, data.mode === "account" ? "confirmAccount" : "confirmTemplate");
+    content = data.mode === "account" ? `<dl class="detail-grid"><div><dt>${t(lang, "identity")}</dt><dd>${h(data.selected?.displayName)} · <bdi>${h(data.selected?.employeeNumber)}</bdi></dd></div><div><dt>${t(lang, "username")}</dt><dd><bdi>${h(data.draft.username)}</bdi></dd></div><div><dt>${t(lang, "role")}</dt><dd>${t(lang, data.draft.role)}</dd></div></dl>` :
+      `<h3>${h(data.draft.title)}</h3><div class="document-text-preview" dir="${data.draft.language === "ar" ? "rtl" : "ltr"}">${h(data.draft.body)}</div>`;
+    content += `${feedback}<div class="button-row">${button(t(lang, "confirm"), "management-save", "success", data.busy ? "disabled" : "")}${button(t(lang, "back"), "management-back", "primary", data.busy ? "disabled" : "")}${cancel}</div>`;
+  } else if (data.loading) content = `<p role="status">${t(lang, "checkingSession")}</p>${cancel}`;
+  else if (data.mode === "account") {
+    const input = (name, type, caption, extra = "") => `<div class="field"><label for="management-${name}">${h(caption)} *</label><input id="management-${name}" name="${name}" type="${type}" required${data.fields.includes(name) ? ' aria-invalid="true"' : ""} ${extra}></div>`;
+    const people = data.selected && !data.employees.some(item => item.id === data.selected.id) ? [data.selected, ...data.employees] : data.employees;
+    content = `<form id="management-employee-search" class="filter-bar"><div class="field"><label for="management-search">${t(lang, "search")}</label><input id="management-search" name="q" maxlength="100" value="${h(data.q)}" autocomplete="off"></div><button type="submit" class="button button--primary">${t(lang, "search")}</button></form><form id="management-form" novalidate><div class="field"><label for="management-employee">${h(label(lang, "employee"))} *</label><select id="management-employee" name="employeeId" required${data.fields.includes("employeeId") ? ' aria-invalid="true"' : ""}><option value="">${h(label(lang, "chooseEmployee"))}</option>${people.map(person => `<option value="${person.id}"${person.id === data.selected?.id ? " selected" : ""}>${h(person.displayName)} · ${h(person.employeeNumber)}</option>`).join("")}</select>${!people.length ? `<p>${h(label(lang, "noEmployees"))}</p>` : ""}</div><div class="button-row">${data.page > 1 ? button(t(lang, "previous"), "management-employees-page", "secondary", `data-page="${data.page - 1}"`) : ""}${data.page * 25 < data.total ? button(t(lang, "next"), "management-employees-page", "primary", `data-page="${data.page + 1}"`) : ""}</div><div class="field"><label for="management-role">${t(lang, "role")} *</label><select id="management-role" name="role">${accountRoles.map(role => `<option value="${role}"${role === data.draft.role ? " selected" : ""}>${t(lang, role)}</option>`).join("")}</select></div>${input("username", "text", t(lang, "username"), `value="${h(data.draft.username)}" maxlength="100" autocomplete="off"`)}${input("password", "password", label(lang, "password"), 'minlength="16" maxlength="128" autocomplete="new-password"')}${input("confirmPassword", "password", label(lang, "confirmPassword"), 'maxlength="128" autocomplete="new-password"')}${feedback}<div class="button-row"><button type="submit" class="button button--primary">${h(label(lang, "review"))}</button>${cancel}</div></form>`;
+  } else content = `<form id="management-form" novalidate>${templateEditorFields(state, data.draft, data.fields)}<div class="field"><label for="management-reason">${h(label(lang, "reason"))} *</label><textarea id="management-reason" name="reason" minlength="5" maxlength="500" required${data.fields.includes("reason") ? ' aria-invalid="true"' : ""}>${h(data.reason)}</textarea></div>${feedback}<div class="button-row"><button type="submit" class="button button--primary">${h(label(lang, "review"))}</button>${cancel}</div></form>`;
+  return `<div class="modal-backdrop"><section class="confirm-dialog confirm-dialog--form admin-management-dialog" role="dialog" aria-modal="true" aria-labelledby="management-title"${data.busy ? ' aria-busy="true"' : ""}>${close}<h2 id="management-title">${h(title)}</h2>${content}</section></div>`;
+}

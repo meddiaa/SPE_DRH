@@ -4,6 +4,7 @@ import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { validLocalizedNames } from "../lib/catalog-validation.mjs";
 import { listDocumentTypes, createDocumentType, retireDocumentType } from "../db/catalog.mjs";
+import { templateInputErrors } from "../../src/shared/admin-management.js";
 
 const KINDS = new Set(["attestation", "certificat", "autre"]);
 
@@ -29,15 +30,19 @@ export function createCatalogFeature(auth, db) {
       if (result.status === 200) auth.logAuthEvent("document_type_retired", request, { actorId: current.session.user.id, typeId: retireId });
       sendJson(response, result.status, result.type ? { type: result.type } : { error: "Document type unavailable" }); return true;
     }
-    const parsed = await readJsonBody(request);
+    const parsed = await readJsonBody(request, 32 * 1024);
     if (parsed.error) { sendJson(response, parsed.error, { error: "Invalid JSON body" }); return true; }
     const value = parsed.value;
-    if (Object.keys(value).length !== 2 || !Object.hasOwn(value, "kind") || !Object.hasOwn(value, "names") ||
-        !KINDS.has(value.kind) || !validLocalizedNames(value.names)) {
+    if (Object.keys(value).some(key => !["kind", "names", "template"].includes(key)) || !Object.hasOwn(value, "kind") || !Object.hasOwn(value, "names") ||
+        !KINDS.has(value.kind) || !validLocalizedNames(value.names) || (value.template !== undefined &&
+          (templateInputErrors(value.template).length || Object.keys(value.template).some(key => !["language", "title", "body"].includes(key))))) {
       sendJson(response, 400, { error: "Invalid document type" }); return true;
     }
     const result = await createDocumentType(db, { id: `type-${randomUUID()}`, kind: value.kind,
-      names: value.names, actorId, ip });
+      names: value.names, template: value.template, actorId, ip, authorize: async connection => {
+        const fresh = await auth.getSession(request, connection);
+        return fresh?.session.userId === actorId && fresh.session.user.role === "admin" && auth.hasPermission(fresh, "catalog.manage");
+      } });
     if (result.status === 201) auth.logAuthEvent("document_type_created", request, { actorId: current.session.user.id, typeId: result.type.id, kind: value.kind });
     sendJson(response, result.status, result.type ? { type: result.type } :
       { error: result.status === 409 ? "Document type already exists" : "Document type limit reached" });

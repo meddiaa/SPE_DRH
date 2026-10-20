@@ -1,5 +1,7 @@
 import { inTransaction } from "./mysql.mjs";
 import { appendAudit } from "./audit.mjs";
+import { insertDocumentTemplate } from "./document-templates.mjs";
+import { templateInputErrors } from "../../src/shared/admin-management.js";
 
 function jsonArray(value) {
   if (Array.isArray(value)) return value;
@@ -13,7 +15,7 @@ function jsonArray(value) {
 const documentFrom = row => ({ id: row.type_id, kind: row.kind,
   names: { fr: row.name_fr, en: row.name_en, ar: row.name_ar }, active: !!row.active,
   templateKey: row.template_key || null, templateReviewRequired: !!row.template_review_required,
-  requestFields: jsonArray(row.request_fields) });
+  requestFields: jsonArray(row.request_fields), templateRevisionId: row.active_template_revision_id ? Number(row.active_template_revision_id) : null });
 const leaveFrom = row => ({ id: row.type_id,
   names: { fr: row.name, en: row.name_en, ar: row.name_ar },
   defaultDays: row.default_days === null ? null : Number(row.default_days), active: !!row.active,
@@ -27,8 +29,10 @@ export async function listDocumentTypes(db) {
   return rows.map(documentFrom);
 }
 
-export async function createDocumentType(pool, { id, kind, names, actorId, ip }) {
+export async function createDocumentType(pool, { id, kind, names, template, actorId, ip, authorize }) {
+  if (template && templateInputErrors(template).length) return { status: 400 };
   return inTransaction(pool, async db => {
+    if (authorize && !await authorize(db)) return { status: 403 };
     const [sameName] = await db.execute("SELECT type_id FROM document_catalog_types WHERE LOWER(name_fr) = LOWER(?) LIMIT 1 FOR UPDATE", [names.fr]);
     if (sameName.length) return { status: 409 };
     const [count] = await db.query("SELECT COUNT(*) AS total FROM document_catalog_types");
@@ -36,10 +40,13 @@ export async function createDocumentType(pool, { id, kind, names, actorId, ip })
     await db.execute(`INSERT INTO document_catalog_types
       (type_id, kind, name_fr, name_en, name_ar, created_by_user_id)
       VALUES (?, ?, ?, ?, ?, ?)`, [id, kind, names.fr, names.en, names.ar, actorId]);
+    const revision = template ? await insertDocumentTemplate(db, { id, template, expectedVersion: 0,
+      reason: "Initial document template", userId: actorId, ip }) : null;
+    if (revision && revision.status !== 200) throw new Error("Document template creation failed");
     await appendAudit(db, { userId: actorId, action: "CREATE", entityType: "DOCUMENT_TYPE",
       ip, description: `Document type ${id} created` });
     return { status: 201, type: { id, kind, names, active: true,
-      templateKey: null, templateReviewRequired: false, requestFields: [] } };
+      templateKey: null, templateReviewRequired: false, requestFields: [], templateRevisionId: revision?.template.id ?? null } };
   });
 }
 
