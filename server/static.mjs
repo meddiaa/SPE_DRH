@@ -4,6 +4,7 @@ import { sendText } from "./lib/http.mjs";
 
 // The browser can only fetch explicitly listed files. Server modules stay private.
 const PUBLIC_FILES = new Map([
+  ["/src/features/documents/paper-jobs.js", "src/features/documents/paper-jobs.js"],
   ["/styles.css", "styles.css"],
   ["/src/main.js", "src/main.js"],
   ["/src/presentation/state.js", "src/presentation/state.js"],

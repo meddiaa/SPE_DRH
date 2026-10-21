@@ -56,6 +56,82 @@ test("RH document details show saved request values and never a hardcoded French
   assert.doesNotMatch(requestDetail(state), /data-action="download"/);
 });
 
+test("RH document details show an active PDF job and disable another issuance", () => {
+  const state = { ...structuredClone(initialState), lang: "en", role: "hr", signedIn: true, page: "detail", selectedId: 9,
+    confirmAction: "issue", paperIssueDraft: { purpose: "Visa" },
+    user: { permissions: ["requests.view", "documents.issue"] },
+    requests: [{ id: 9, type: "visa", person: { name: "Amina", number: "E-9", direction: "Direction" },
+      created: "2026-10-12", status: "approved", templateKey: "work-certificate", paperDataLoaded: true,
+      issueFields: fields, history: [] }],
+    paperJobs: { "document:9": { id: "job-9", requestId: 9, kind: "document", status: "running", attempts: 1 } } };
+
+  const html = requestDetail(state);
+
+  assert.match(html, new RegExp(t("en", "paperJobRunning")));
+  assert.match(html, /data-action="show-issue"[^>]*disabled/);
+  assert.match(html, /id="document-issue-purpose"[^>]*disabled/);
+  assert.match(html, /data-action="confirm-issue"[^>]*disabled/);
+});
+
+test("RH leave details show PDF progress and retain retry fields after a failed job", () => {
+  const request = { id: 8, reference: "CONGE-000008", employeeName: "Amina", employeeNumber: "EMP-8", typeId: "sick",
+    typeNames: { en: "Sick leave" }, status: "approved", startDate: "2026-10-13", endDate: "2026-10-14", days: 2,
+    reason: "", requiresBalance: false, charges: [], history: [], requestFields: [], details: {},
+    templateKey: "sick-leave", paperDataLoaded: true,
+    issueFields: [{ key: "doctorName", labelKey: "paperDoctorName", type: "text", required: true }], documentAvailable: false };
+  const state = { ...structuredClone(initialState), lang: "en", role: "hr", signedIn: true, page: "leaveDetail",
+    selectedLeaveId: 8, user: { permissions: ["requests.view", "documents.issue"] }, employeeLeaveRequests: [request],
+    paperJobs: { "leave:8": { id: "leave-job-8", requestId: 8, kind: "leave", status: "failed", attempts: 2 } },
+    leaveDecision: "issue", paperIssueDraft: { doctorName: "Dr. Benali" }, paperIssueDraftKey: "leave:8" };
+
+  const html = leaveDetail(state);
+
+  assert.match(html, new RegExp(t("en", "paperJobFailed")));
+  assert.match(html, new RegExp(t("en", "retryIssue")));
+  assert.match(html, /value="Dr\. Benali"/);
+  assert.doesNotMatch(html, /data-action="confirm-leave-issue"[^>]*disabled/);
+});
+
+test("paper job status messages are available in French, English, and Arabic", () => {
+  for (const lang of ["fr", "en", "ar"]) {
+    for (const key of ["paperJobQueued", "paperJobRunning", "paperJobRetrying", "paperJobSucceeded", "paperJobFailed"]) {
+      assert.notEqual(t(lang, key), key, `${lang} ${key}`);
+    }
+  }
+});
+
+test("a succeeded job does not promise a ready document until request detail confirms issuance", () => {
+  const request = { id: 9, type: "visa", person: { name: "Amina", number: "E-9", direction: "Direction" },
+    created: "2026-10-12", status: "approved", templateKey: "work-certificate", paperDataLoaded: true,
+    issueFields: fields, history: [] };
+  const state = { ...structuredClone(initialState), lang: "en", role: "hr", signedIn: true, page: "detail", selectedId: 9,
+    user: { permissions: ["requests.view", "documents.issue"] }, requests: [request],
+    paperJobs: { "document:9": { id: "job-9", requestId: 9, kind: "document", status: "succeeded", attempts: 1 } } };
+
+  const refreshing = requestDetail(state);
+  assert.match(refreshing, new RegExp(t("en", "paperJobSucceededRefreshing")));
+  assert.doesNotMatch(refreshing, /data-action="download"/);
+
+  request.status = "issued";
+  const issued = requestDetail(state);
+  assert.match(issued, new RegExp(t("en", "paperJobSucceeded")));
+  assert.match(issued, /data-action="download"/);
+});
+
+test("a bounded paper poll offers a status check without blocking the request detail", () => {
+  const state = { ...structuredClone(initialState), lang: "en", role: "hr", signedIn: true, page: "detail", selectedId: 9,
+    user: { permissions: ["requests.view", "documents.issue"] },
+    requests: [{ id: 9, type: "visa", person: { name: "Amina", number: "E-9", direction: "Direction" },
+      created: "2026-10-12", status: "approved", history: [] }],
+    paperJobs: { "document:9": { id: "job-9", requestId: 9, kind: "document", status: "running", attempts: 1, pollingTimedOut: true } } };
+
+  const html = requestDetail(state);
+
+  assert.match(html, new RegExp(t("en", "paperJobStillProcessing")));
+  assert.match(html, /data-action="check-paper-job" data-kind="document" data-id="9"/);
+  assert.match(html, /data-action="show-issue"[^>]*disabled/);
+});
+
 test("provisional template warnings stay visible in all interface languages", () => {
   for (const lang of ["fr", "en", "ar"]) {
     assert.ok(t(lang, "paperMaternityWarning"));

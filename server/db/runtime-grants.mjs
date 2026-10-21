@@ -7,12 +7,14 @@ export function runtimeGrants({ database, user, host = "localhost", tables }) {
   const principal = `'${user}'@'${host}'`;
   const readOnly = new Set(["schema_migrations", "roles", "permissions", "role_permissions",
     "positions", "grades", "directions",
-    "active_form_reference_version", "account_applications", "career_supplement_reference_snapshots", "active_career_supplement_reference_snapshot"]);
+    "active_form_reference_version", "account_applications", "career_supplement_reference_snapshots", "active_career_supplement_reference_snapshot",
+    ]);
   const appendOnly = new Set(["audit_logs", "document_files", "career_events", "personnel_import_batches", "leave_request_charges", "user_roles", "user_profiles"]);
   return tables.map(table => {
     if (!/^[A-Za-z0-9_]{1,64}$/u.test(table)) throw new Error("Invalid table identifier");
     if (["audit_export_outbox", "payroll_periods", "payroll_records", "payroll_elements", "payslips"].includes(table)) return null;
-    const privileges = readOnly.has(table) || table.startsWith("form_reference_") ? "SELECT" :
+    const privileges = table === "paper_job_queue_control" ? "SELECT, UPDATE (converter_owner_token, converter_safe_after)" :
+      readOnly.has(table) || table.startsWith("form_reference_") ? "SELECT" :
       table === "users" ? "SELECT, INSERT, UPDATE (last_login)" :
       appendOnly.has(table) || table.endsWith("_revisions") || table.startsWith("career_reference_") ? "SELECT, INSERT" :
       ["portal_sessions", "security_rate_limits"].includes(table) ? "SELECT, INSERT, UPDATE, DELETE" : "SELECT, INSERT, UPDATE";

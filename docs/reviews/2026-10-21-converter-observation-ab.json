@@ -1,0 +1,25 @@
+{
+  "samples": [
+    {
+      "mode": "without-sampler",
+      "outcome": "success",
+      "elapsedMs": 14644
+    },
+    {
+      "mode": "with-sampler",
+      "outcome": "WORD_PDF_TIMEOUT",
+      "elapsedMs": 16846
+    },
+    {
+      "mode": "with-sampler",
+      "outcome": "success",
+      "elapsedMs": 15773
+    },
+    {
+      "mode": "without-sampler",
+      "outcome": "success",
+      "elapsedMs": 15807
+    }
+  ],
+  "caveat": "Four identical synthetic conversions; ABBA order; default15secondconverterdeadline; noAPItraffic"
+}

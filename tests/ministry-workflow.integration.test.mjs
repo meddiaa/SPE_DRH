@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import mysql from "mysql2/promise";
 import { test } from "node:test";
+import { waitForPaperJob } from "./support/paper-jobs.mjs";
 import { createPortalServer } from "../server/server.mjs";
 import { migrate } from "../server/db/migrate.mjs";
 import { createPersonnelProtection } from "../server/lib/personnel-protection.mjs";
@@ -146,6 +147,20 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
     const employee = await login(base, "employee@example.com", "employee");
     const other = await login(base, otherUsername, "employee");
     const hr = await login(base, "rh@example.com", "rhrh");
+    async function settleIssue(admission) {
+      if (admission.status !== 202) return admission;
+      assert.ok(admission.body.job?.id, "accepted issuance has a durable job identity");
+      const job = await waitForPaperJob(async () => {
+        // Direct database observation also works after intentional session
+        // revocation; it does not turn a revoked HTTP read into a success.
+        const [[row]] = await pool.execute("SELECT status, attempts FROM paper_jobs WHERE job_id = ?", [admission.body.job.id]);
+        return { status: 200, body: { job: { ...admission.body.job, ...row } } };
+      });
+      if (job.status === "failed") return { ...admission, body: { job } };
+      const prefix = job.kind === "leave" ? "leave-requests" : "document-requests";
+      const result = await call(base, hr, "GET", `/api/${prefix}/${job.requestId}`);
+      return { ...result, body: { ...result.body, job } };
+    }
     const adminActor = await login(base, "admin", "admin");
     const employeeId = Number(primaryEmployee.employee_id);
     await persistCivilIdentity(pool, protection, employeeId, Number(hrUserRow.user_id), {
@@ -262,11 +277,10 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
     const competingIssue = await call(base, hr, "POST", `/api/document-requests/${documentRequestId}/issue`, {
       paperData: { rank: "Engineer-2", employmentStart: "2010-02-01" }
     });
-    assert.equal(competingIssue.status, 200, "one concurrent issuer can commit while another conversion is paused");
+    assert.equal(competingIssue.status, 202, "a duplicate issuance attaches to the existing queued job");
+    assert.equal(competingIssue.body.job.id, (await slowIssue).body.job.id);
     releaseConversion?.();
-    const losingIssue = await slowIssue;
-    assert.equal(losingIssue.status, 409, "the paused concurrent issuer loses after the request is issued");
-    const docIssued = competingIssue;
+    const docIssued = await settleIssue(competingIssue);
     assert.equal(docIssued.status, 200);
     assert.equal(docIssued.body.request.status, "issued");
     const sourceDoc = await assertConvertedSource(paperConverter, "visa-attestation",
@@ -460,7 +474,7 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
       return result.body.request;
     }
     async function issueLeave(id, body) {
-      return call(base, hr, "POST", `/api/leave-requests/${id}/issue`, body);
+      return settleIssue(await call(base, hr, "POST", `/api/leave-requests/${id}/issue`, body));
     }
     const abroadId = await submitLeave("ministryAnnualAbroad", "2098-06-01", "2098-06-04");
     await approveLeave(abroadId);
@@ -502,10 +516,13 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
     await leaveConversionReady;
     assert.equal((await call(base, employee, "GET", "/api/leave-requests")).status, 200,
       "a slow leave paper conversion holds no database connection or request row lock");
-    const competingLeaveIssue = await issueLeave(annualId, { paperData: paperDataForAnnual });
-    assert.equal(competingLeaveIssue.status, 200);
+    const competingLeaveIssue = await call(base, hr, "POST", `/api/leave-requests/${annualId}/issue`, { paperData: paperDataForAnnual });
+    assert.equal(competingLeaveIssue.status, 202);
     releaseConversion?.();
-    assert.equal((await slowLeaveIssue).status, 409, "the second concurrent leave issuer loses without creating another paper");
+    const firstLeaveResult = await slowLeaveIssue;
+    assert.equal(firstLeaveResult.status, 200);
+    assert.equal(firstLeaveResult.body.job.id, competingLeaveIssue.body.job.id,
+      "both issuers observe one job and one generated paper");
     const [[sharedBalance]] = await pool.execute(`SELECT allocated_days, used_days FROM leave_balances
       WHERE employee_id = ? AND year = 2098 AND leave_type_id = ?`, [employeeId, annualType.leave_type_id]);
     assert.equal(Number(sharedBalance.allocated_days), 10);
@@ -607,8 +624,10 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
     await revokedConversionReady;
     await pool.execute("DELETE FROM portal_sessions WHERE user_id = ?", [hrUserRow.user_id]);
     releaseConversion?.();
-    assert.equal((await staleSessionIssue).status, 403,
-      "RH session revocation during PDF conversion blocks the final commit");
+    const revokedResult = await staleSessionIssue;
+    assert.equal(revokedResult.status, 202);
+    assert.equal(revokedResult.body.job.status, "failed", "RH session revocation during conversion blocks final commit");
+    assert.equal((await call(base, hr, "GET", `/api/paper-jobs/${revokedResult.body.job.id}`)).status, 401);
     assert.equal(await requestCount(pool, "documents"), documentCountBeforeRevokedIssue,
       "revoked issuance creates no document or PDF rows");
     const [[revokedRequest]] = await pool.execute("SELECT status FROM leave_requests WHERE leave_request_id = ?", [revokedIssueId]);
@@ -629,7 +648,8 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
     assert.equal(exceptionalMissingReview.status, 400, "generic exceptional form requires explicit template review");
     const docsBeforeExceptional = await requestCount(pool, "documents");
     const exceptionalIssued = await issueLeave(exceptionalId, { paperData: paperDataForAnnual, templateReviewConfirmed: true });
-    assert.equal(exceptionalIssued.status, 400, "RH acknowledgement cannot make the unfinished generic source usable or invent its missing text");
+    assert.equal(exceptionalIssued.status, 202);
+    assert.equal(exceptionalIssued.body.job.status, "failed", "RH acknowledgement cannot make the unfinished generic source usable");
     assert.equal(await requestCount(pool, "documents"), docsBeforeExceptional,
       "the unusable generic template creates no document even after acknowledgement");
     assert.equal(await countWorkflowActions(pool, "LEAVE_REQUEST", exceptionalId, "ISSUED"), 0,
@@ -682,12 +702,14 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'integration test audit failure';
       END IF; END`);
     try {
-      const failedDocIssue = await call(base, hr, "POST", `/api/document-requests/${rollbackDocId}/issue`, {
+      const failedDocIssue = await settleIssue(await call(base, hr, "POST", `/api/document-requests/${rollbackDocId}/issue`, {
         paperData: { rank: "Engineer", employmentStart: "2010-02-01" }
-      });
-      assert.equal(failedDocIssue.status, 500);
+      }));
+      assert.equal(failedDocIssue.status, 202);
+      assert.equal(failedDocIssue.body.job.status, "failed");
       const failedLeaveIssue = await issueLeave(rollbackLeaveId, { paperData: paperDataForAnnual });
-      assert.equal(failedLeaveIssue.status, 500);
+      assert.equal(failedLeaveIssue.status, 202);
+      assert.equal(failedLeaveIssue.body.job.status, "failed");
       assert.equal(await requestCount(pool, "documents"), rollbackCounts.documents,
         "failed generation audit rolls back inserted document rows");
       assert.equal(await requestCount(pool, "document_files"), rollbackCounts.files,
@@ -721,12 +743,14 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'integration test notification audit failure';
       END IF; END`);
     try {
-      const failedDocNotification = await call(base, hr, "POST", `/api/document-requests/${rollbackDocId}/issue`, {
+      const failedDocNotification = await settleIssue(await call(base, hr, "POST", `/api/document-requests/${rollbackDocId}/issue`, {
         paperData: { rank: "Engineer", employmentStart: "2010-02-01" }
-      });
-      assert.equal(failedDocNotification.status, 500);
+      }));
+      assert.equal(failedDocNotification.status, 202);
+      assert.equal(failedDocNotification.body.job.status, "failed");
       const failedLeaveNotification = await issueLeave(rollbackLeaveId, { paperData: paperDataForAnnual });
-      assert.equal(failedLeaveNotification.status, 500);
+      assert.equal(failedLeaveNotification.status, 202);
+      assert.equal(failedLeaveNotification.body.job.status, "failed");
       assert.equal(await requestCount(pool, "documents"), notifyRollbackCounts.documents,
         "notification audit failure rolls back generated document rows");
       assert.equal(await requestCount(pool, "document_files"), notifyRollbackCounts.files,
@@ -844,7 +868,7 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
     assert.equal((await call(base, hr, "POST", `/api/document-requests/${prefilledId}/approve`)).status, 200);
     const prefilledDetail = await call(base, hr, "GET", `/api/document-requests/${prefilledId}`);
     assert.deepEqual(prefilledDetail.body.request.paperData, { rank: "مهندس دولة", employmentStart: "2012-01-01" });
-    const prefilledIssued = await call(base, hr, "POST", `/api/document-requests/${prefilledId}/issue`, {});
+    const prefilledIssued = await settleIssue(await call(base, hr, "POST", `/api/document-requests/${prefilledId}/issue`, {}));
     assert.equal(prefilledIssued.status, 200, "issuance resolves saved fields without client resubmission");
     assert.equal((await call(base, other, "GET", `/api/document-requests/${prefilledId}/download`)).status, 404);
     const [[prefilledRow]] = await pool.execute("SELECT protected_details FROM document_requests WHERE document_request_id = ?", [prefilledId]);

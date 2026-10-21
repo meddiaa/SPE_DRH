@@ -41,6 +41,10 @@ Use `npm.cmd start` for the authenticated, database-backed portal. The standalon
 
 ## Document journey
 
+PDF issuance uses a durable MySQL queue shared by documents and leave papers. RH receives immediate acceptance and progress feedback; the owner is notified only after the protected PDF is committed. Apply migration **029** with `npm.cmd run db:migrate` before starting this version. Existing runtime users need reviewed queue-table grants; `npm.cmd run db:runtime-grants -- runtime_user` prints the proposed table and column permissions without applying them. Queue payloads use the existing stable personnel encryption key. See [queue architecture and recovery](docs/pdf-generation-queue.md).
+
+The worker serializes Word conversions, recovers interrupted jobs, checks issuing authority/source versions again, and limits automatic generation to three total attempts. Default backlog is 100 (`PAPER_JOB_QUEUE_LIMIT`), and conversion timeout is 60 seconds (`WORD_PDF_TIMEOUT_MS`, bounded at 120 seconds). An idle/expired or revoked issuing session prevents completion; RH can explicitly retry after signing in again. Supplied document templates are unchanged.
+
 An employee selects an active document type and submits a request. RH takes it, approves or rejects it with a reason, and issues an approved request. Preparation fills the original Word model and stores the exported unsigned PDF. The owner can download it from **Mes documents délivrés**; another employee cannot read the request or download the PDF. Every successful state change inserts a workflow action and an audit event in the same database transaction. A download verifies the stored file checksum and inserts a read audit event before delivery.
 
 New PDFs preserve the supplied Word model and fill its mapped blanks; no demonstration banner, instruction or signature box is added. The downloaded paper is unsigned: the employee prints it and brings it to RH for handwritten signature and DRH stamp. Existing historical demonstration PDFs remain immutable.
@@ -80,6 +84,8 @@ The organigram and original SQL sketch define the structure, but neither is an a
 RH can search and open employee dossiers. The list shows limited fields; personal contact and birth data load only when an RH user opens a dossier. Both reads are authorized and audited. Dossier editing and source synchronization are not yet available.
 
 ## Tests
+
+For measured API traffic and **real Word/PDF load**, use the separate isolated launcher documented in [load testing](docs/load-testing.md): `npm.cmd run test:load:pdf`. It needs local k6, Python/pypdf, Word and explicit disposable `TEST_DB_*` settings on a nondefault MySQL port. It never uses the ordinary portal or `.env`. The existing `npm.cmd run test:load` uses a converter stub and measures different limits.
 
 For frontend checks without MySQL, run `npm.cmd run test:ui`. This runs the existing interaction smoke flows and unit tests for grouped navigation, permission filtering, employee-only previews, loading/error states, and document submission guards. It does not replace the database integration suite below.
 

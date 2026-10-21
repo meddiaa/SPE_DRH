@@ -1,0 +1,154 @@
+{
+  "regression": {
+    "tests": 697,
+    "pass": 697,
+    "fail": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "smokeMessages": 6,
+    "exitCode": 0
+  },
+  "tooling": {
+    "nodeSafetyAccountingTests": 13,
+    "pythonPhraseTests": 5
+  },
+  "realPdf": {
+    "exitCode": 1,
+    "complete": false,
+    "converterAccountingFailures": [
+      "pdf-single"
+    ],
+    "rawReportSha256": "6d528d327ef3c45af54857fc966aa17258c80164d048d6d7c27f53d29ce99bb8",
+    "inspectionsBeforePhraseFix": true
+  },
+  "nativeLoad": {
+    "exitCode": 0,
+    "runtime": "v24.22.0",
+    "users": 100,
+    "poolConnections": 10,
+    "caveats": "Local synthetic workload; pre-created authenticated sessions; no real Word conversion or production capacity claim",
+    "phases": [
+      {
+        "concurrency": 10,
+        "requests": 400,
+        "statuses": {
+          "200": 400
+        },
+        "elapsedMs": 616.3,
+        "requestsPerSecond": 649.1,
+        "p50Ms": 12.6,
+        "p95Ms": 23.7,
+        "p99Ms": 94.7,
+        "peakRssMiB": 132.1,
+        "eventLoopP99Ms": 16.2
+      },
+      {
+        "concurrency": 50,
+        "requests": 400,
+        "statuses": {
+          "200": 400
+        },
+        "elapsedMs": 472,
+        "requestsPerSecond": 847.4,
+        "p50Ms": 55,
+        "p95Ms": 77.3,
+        "p99Ms": 78.8,
+        "peakRssMiB": 155.3,
+        "eventLoopP99Ms": 12.7
+      },
+      {
+        "concurrency": 100,
+        "requests": 400,
+        "statuses": {
+          "200": 400
+        },
+        "elapsedMs": 444,
+        "requestsPerSecond": 900.9,
+        "p50Ms": 102.4,
+        "p95Ms": 125.6,
+        "p99Ms": 143.5,
+        "peakRssMiB": 161.7,
+        "eventLoopP99Ms": 13.4
+      }
+    ],
+    "overload": {
+      "requests": 180,
+      "statuses": {
+        "200": 100,
+        "503": 80
+      },
+      "pool": {
+        "waiting": 0,
+        "active": 0,
+        "acquisitionTimeouts": 0,
+        "statementTimeouts": 0,
+        "transactionTimeouts": 0
+      }
+    },
+    "concurrentSubmissions": {
+      "requests": 100,
+      "statuses": {
+        "201": 100
+      }
+    },
+    "crossEmployee": {
+      "status": 404,
+      "body": {
+        "error": "Not found"
+      }
+    },
+    "duplicateRetry": {
+      "statuses": [
+        201,
+        200
+      ],
+      "distinctRequests": 1
+    },
+    "conversionLock": {
+      "submissionFinishedWhileConversionPaused": true,
+      "unrelatedReadStatus": 200,
+      "issueStatus": 200,
+      "submissionStatus": 201,
+      "submissionMs": 1566.7
+    },
+    "integrity": {
+      "requests": 102,
+      "submissions": 102,
+      "submissionAudits": 102,
+      "readAudits": 1303
+    },
+    "fixedDurationLeave": {
+      "submissionStatus": 201,
+      "approvalStatus": 200,
+      "approvedDays": 3,
+      "sourceTemplateDays": 3
+    },
+    "authorizationDenial": {
+      "status": 403,
+      "newAuditEntries": 1,
+      "audit": {
+        "action_type": "OTHER",
+        "entity_type": "SECURITY_EVENT",
+        "action_status": "FAILED",
+        "new_values": {
+          "method": "GET",
+          "resource": "/api/hr/employees",
+          "httpStatus": 403
+        }
+      }
+    },
+    "loginBurst": {
+      "attempts": 24,
+      "elapsedMs": 3707.4,
+      "statuses": {
+        "200": 24
+      },
+      "peakRssMiB": 458.3
+    },
+    "auditEvidence": {
+      "audits": 1440,
+      "exportEvents": 1440
+    },
+    "recoveryReadiness": 200
+  }
+}

@@ -1,5 +1,7 @@
 # Database persistence map
 
+PDF issuance inputs and processing state now persist in `paper_jobs` (migration 029). `paper_job_queue_control` serializes admission and retains the converter safety barrier across worker loss. Encrypted payloads use the existing personnel key; final job success commits with the issued file, workflow, audit and ready notification. See [durable PDF generation](pdf-generation-queue.md).
+
 The authenticated portal uses the configured MySQL database for saved business records. Automated UI tests use isolated fictional fixtures; there is no standalone presentation launch. Save/Confirm makes fields durable; unsaved drafts remain temporary and are not stored in browser storage.
 
 | Data | Tables |

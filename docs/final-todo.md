@@ -4,6 +4,9 @@ This list tracks agreed remaining work. Add other tasks as they are confirmed.
 
 ## Persistence and security
 
+- [x] Add encrypted durable PDF queuing, bounded admission/retries, interrupted-worker recovery, atomic issuance/audit/notification finalization and localized RH progress feedback. The corrected real Word load run issued 35/35 papers, including 2/5/10-request bursts, and verified each PDF's owner and identity. See [queue verification](reviews/2026-10-21-durable-pdf-queue.md).
+- [ ] Approve a ministry-server conversion platform and capacity target. Desktop Word remains serial and has unattended-automation limitations; repeat the queue workload on approved test infrastructure and measure longer mixed-load stability before setting service commitments.
+
 - [x] Split RH navigation into independent Career Management (civil/initial/current), Career Progression (only grade/senior-position/senior-function histories) and Professional Record (additional workbook records and termination reasons) menus.
 - [x] Add employee-linked qualifications, training/retraining, special situations and end-of-employment records, with database references, encrypted corrections, retained revisions and transactional audits.
 - [x] Add a read-only employment-termination reasons list from the supplied workbook. Preserve its distinction from senior-function termination reasons.

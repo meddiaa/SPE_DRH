@@ -472,6 +472,11 @@ th, td { padding: 12px 14px; border-bottom: 1px solid #e5e9ec; text-align: start
 th { color: #45515a; background: #f7f8f9; font-size: 12px; font-weight: 700; white-space: nowrap; }
 tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: #fbfcfd; }
+.catalog-row { scroll-margin-block: calc(var(--identity-height, 140px) + 12px) 12px; }
+.catalog-row--selected, .catalog-row--selected:hover { background: var(--institutional-pale); }
+.catalog-row--selected td:first-child { box-shadow: inset 4px 0 var(--institutional-blue); font-weight: 700; }
+[dir="rtl"] .catalog-row--selected td:first-child { box-shadow: inset -4px 0 var(--institutional-blue); }
+.catalog-row:focus-visible { outline: 2px solid var(--institutional-blue); outline-offset: -2px; }
 .table-reference { font-weight: 700; white-space: nowrap; }
 .table-actions { white-space: nowrap; }
 .career-register-scroll { max-height: 540px; overflow: auto; scrollbar-gutter: stable; }

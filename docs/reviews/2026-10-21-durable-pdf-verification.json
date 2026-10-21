@@ -1,0 +1,68 @@
+{
+  "date": "2026-10-21",
+  "branch": "feat/durable-pdf-generation",
+  "runtime": "v24.22.0",
+  "fullSuite": {
+    "command": "npm.cmd test",
+    "exitCode": 0,
+    "tests": 729,
+    "passed": 729,
+    "failed": 0,
+    "skipped": 0,
+    "groups": [
+      6,
+      24,
+      105,
+      181,
+      22,
+      9,
+      22,
+      63,
+      297
+    ],
+    "smokeMessages": 6,
+    "enabledIntegration": [
+      "WORD_PDF_INTEGRATION",
+      "REQUEST_PAGINATION_BROWSER",
+      "CAREER_HISTORY_BROWSER",
+      "CAREER_SUPPLEMENTS_BROWSER",
+      "ADMIN_MANAGEMENT_BROWSER"
+    ],
+    "database": {
+      "host": "127.0.0.1",
+      "port": 64140,
+      "synthetic": true
+    }
+  },
+  "realPdfLoad": {
+    "complete": true,
+    "report": "2026-10-21-durable-pdf-load-results.json",
+    "sha256": "86e84ecf22e6610a6c031a21be1124f231753bfba810ebd58b34695add464ea0",
+    "issued": 35,
+    "inspected": 35,
+    "failures": 0,
+    "retries": 0
+  },
+  "nativeConcurrency": {
+    "exitCode": 0,
+    "report": "2026-10-21-durable-native-load-results.json",
+    "reads": 1200,
+    "concurrentSubmissions": 100,
+    "loginAttempts": 24
+  },
+  "otherChecks": {
+    "pythonIdentityTests": 5,
+    "htmlLinks": 249,
+    "missingLinks": 0,
+    "diffCheck": "passed",
+    "templatesUnchanged": true
+  },
+  "localActivation": {
+    "migration029": "applied",
+    "runtimeQueueReadUpdate": "passed",
+    "home": 200,
+    "ready": 200,
+    "sharedQueueModule": 200,
+    "unauthenticatedSession": 401
+  }
+}

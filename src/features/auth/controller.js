@@ -97,6 +97,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.requests = [];
     state.documentRequestPage = null;
     state.leaveRequestPage = null;
+    state.paperJobs = {};
     state.documentFlowVersion += 1;
     state.documentRequestsLoading = false;
     state.documentDetailLoading = false;
@@ -107,6 +108,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.documentSubmitError = "";
     state.documentRequestDetails = {};
     state.paperIssueDraft = {};
+    state.paperIssueDraftKey = null;
     state.paperReviewConfirmed = false;
     state.confirmAction = null;
     state.rejectReason = "";
@@ -129,6 +131,9 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.catalogSearch = "";
     state.catalogKindFilter = "all";
     state.catalogStatusFilter = "active";
+    state.catalogDuplicateTypeId = null;
+    state.catalogSelectedTypeId = null;
+    state.catalogRevealTypeId = null;
     state.leaveTypes = [];
     state.leaveLoading = false;
     state.leaveBusy = false;
@@ -178,6 +183,10 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.requests = [];
     state.documentRequestPage = null;
     state.leaveRequestPage = null;
+    state.paperJobs = {};
+    state.paperIssueDraft = {};
+    state.paperIssueDraftKey = null;
+    state.paperReviewConfirmed = false;
     state.page = restorePage ? restorePageLocation(state, window.location?.hash) : "dashboard";
     window.history.replaceState(null, "", pageLocation(state));
     if (user.role === "admin") void onAdminSession();

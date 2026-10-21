@@ -2,11 +2,40 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { state as initialState } from "../../src/app/state.js";
 import { createDocumentController } from "../../src/features/documents/controller.js";
+import { pollPaperJob, safePaperJob } from "../../src/features/documents/paper-jobs.js";
 
 const response = (status, body) => ({ status, ok: status < 400, headers: { get: () => "application/json" }, json: async () => body });
 const employeeState = () => ({ ...structuredClone(initialState), signedIn: true, loading: false,
   role: "employee", page: "newRequest", step: 2, formType: "workCertificate", formKind: "attestation",
   user: { permissions: ["requests.create", "requests.view_own"] }, csrfToken: "session-csrf" });
+
+test("paper job metadata keeps only the safe contract fields", () => {
+  assert.deepEqual(safePaperJob({ id: "pdf-42", requestId: 42, kind: "document", status: "running", attempts: 2,
+    createdAt: "2026-10-21T08:00:00.000Z", internalError: "private detail", payload: { rank: "Agent" } }, "document", 42), {
+    id: "pdf-42", requestId: 42, kind: "document", status: "running", attempts: 2,
+    createdAt: "2026-10-21T08:00:00.000Z", updatedAt: null, startedAt: null, completedAt: null
+  });
+  assert.equal(safePaperJob({ id: "pdf-42", requestId: 42, kind: "leave", status: "running" }, "document", 42), null);
+});
+
+test("paper job polling stops after its configured bound and leaves a checkable active job", async () => {
+  const initial = { id: "pdf-42", requestId: 42, kind: "document", status: "queued", attempts: 0 };
+  let reads = 0;
+  let latest;
+  const result = await pollPaperJob(initial, {
+    delay: async () => {}, maxPolls: 2, isCurrent: () => true,
+    onUpdate: job => { latest = job; },
+    request: async () => {
+      reads++;
+      return { ok: true, body: { job: { ...initial, status: "running", attempts: 1 } } };
+    }
+  });
+
+  assert.equal(reads, 2);
+  assert.equal(result.status, "running");
+  assert.equal(result.pollingTimedOut, true);
+  assert.equal(latest.pollingTimedOut, true);
+});
 
 test("a double click sends one document request while submission is pending", async t => {
   const state = employeeState();
@@ -215,6 +244,168 @@ test("a completed document transition updates its request without closing anothe
   assert.equal(state.confirmAction, "reject");
   assert.equal(state.paperIssueDraft.rank, "Attaché");
   assert.equal(state.documentSubmitBusy, false);
+});
+
+test("queued document issuance refreshes the request only after the paper job succeeds", async t => {
+  const state = employeeState();
+  state.role = "hr";
+  state.page = "detail";
+  state.selectedId = 42;
+  state.confirmAction = "issue";
+  state.paperIssueDraft = { rank: "Attaché" };
+  state.user = { permissions: ["requests.view", "documents.issue"] };
+  state.requests = [{ id: 42, status: "approved", templateKey: "work-certificate", paperDataLoaded: true,
+    issueFields: [{ key: "rank", labelKey: "paperRank", type: "text", required: true, maxLength: 40 }] }];
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (path, options = {}) => {
+    calls.push({ path, options });
+    if (path === "/api/document-requests/42/issue") return response(202, { job: {
+      id: "pdf-42", requestId: 42, kind: "document", status: "queued", attempts: 0,
+      createdAt: "2026-10-21T08:00:00.000Z", updatedAt: "2026-10-21T08:00:00.000Z"
+    } });
+    if (path === "/api/paper-jobs/pdf-42") return response(200, { job: {
+      id: "pdf-42", requestId: 42, kind: "document", status: "succeeded", attempts: 1,
+      createdAt: "2026-10-21T08:00:00.000Z", updatedAt: "2026-10-21T08:00:01.000Z"
+    } });
+    if (path === "/api/document-requests/42") return response(200, { request: { ...state.requests[0], status: "issued" } });
+    throw new Error(`Unexpected request: ${path}`);
+  });
+  const controller = createDocumentController({ state, draw() {}, flash() {}, pollDelay: async () => {} });
+
+  await controller.transition("issued");
+
+  assert.deepEqual(calls.map(call => call.path), [
+    "/api/document-requests/42/issue", "/api/paper-jobs/pdf-42", "/api/document-requests/42"
+  ]);
+  assert.equal(state.requests[0].status, "issued");
+  assert.equal(state.paperJobs["document:42"].status, "succeeded");
+  assert.equal(state.confirmAction, null);
+  assert.deepEqual(state.paperIssueDraft, {});
+});
+
+test("failed document issuance leaves the request approved and keeps RH paper fields for retry", async t => {
+  const state = employeeState();
+  state.role = "hr";
+  state.page = "detail";
+  state.selectedId = 42;
+  state.confirmAction = "issue";
+  state.paperIssueDraft = { rank: "Attaché" };
+  state.user = { permissions: ["requests.view", "documents.issue"] };
+  state.requests = [{ id: 42, status: "approved", templateKey: "work-certificate", paperDataLoaded: true,
+    issueFields: [{ key: "rank", labelKey: "paperRank", type: "text", required: true, maxLength: 40 }] }];
+  let issuePosts = 0;
+  let jobReads = 0;
+  let retryPayload;
+  t.mock.method(globalThis, "fetch", async (path, options = {}) => {
+    if (path === "/api/document-requests/42/issue") {
+      issuePosts++;
+      if (issuePosts === 2) retryPayload = JSON.parse(options.body);
+      return response(202, { job: {
+        id: "pdf-42", requestId: 42, kind: "document", status: "queued", attempts: issuePosts - 1
+      } });
+    }
+    if (path === "/api/paper-jobs/pdf-42") {
+      jobReads++;
+      return response(200, { job: {
+        id: "pdf-42", requestId: 42, kind: "document", status: jobReads === 1 ? "failed" : "succeeded", attempts: 2
+      } });
+    }
+    if (path === "/api/document-requests/42") return response(200, { request: { ...state.requests[0], status: "issued" } });
+    throw new Error(`Unexpected request: ${path}`);
+  });
+  const controller = createDocumentController({ state, draw() {}, flash() {}, pollDelay: async () => {} });
+
+  await controller.transition("issued");
+
+  assert.equal(state.requests[0].status, "approved");
+  assert.equal(state.paperJobs["document:42"].status, "failed");
+  assert.equal(state.documentSubmitError, "");
+  assert.equal(state.confirmAction, "issue");
+  assert.deepEqual(state.paperIssueDraft, { rank: "Attaché" });
+  assert.equal(state.documentSubmitBusy, false);
+
+  state.paperIssueDraft.rank = "Conseiller";
+  await controller.transition("issued");
+
+  assert.equal(issuePosts, 2);
+  assert.deepEqual(retryPayload, { paperData: { rank: "Conseiller" } });
+  assert.equal(state.requests[0].status, "issued");
+  assert.equal(state.paperJobs["document:42"].status, "succeeded");
+  assert.deepEqual(state.paperIssueDraft, {});
+});
+
+test("leaving a document detail aborts its PDF poll before it can update another selection", async t => {
+  const state = employeeState();
+  state.role = "hr";
+  state.page = "detail";
+  state.selectedId = 42;
+  state.confirmAction = "issue";
+  state.paperIssueDraft = { rank: "Attaché" };
+  state.user = { permissions: ["requests.view", "documents.issue"] };
+  state.requests = [{ id: 42, status: "approved", templateKey: "work-certificate", paperDataLoaded: true,
+    issueFields: [{ key: "rank", labelKey: "paperRank", type: "text", required: true, maxLength: 40 }] }];
+  let pollStarted;
+  let aborted = false;
+  const waitingForPoll = new Promise(resolve => { pollStarted = resolve; });
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (path, options = {}) => {
+    calls.push(path);
+    if (path === "/api/document-requests/42/issue") return response(202, { job: {
+      id: "pdf-42", requestId: 42, kind: "document", status: "queued", attempts: 0
+    } });
+    throw new Error(`Unexpected request: ${path}`);
+  });
+  const controller = createDocumentController({ state, draw() {}, flash() {}, pollDelay: (_ms, signal) =>
+    new Promise(resolve => {
+      pollStarted();
+      signal.addEventListener("abort", () => { aborted = true; resolve(); }, { once: true });
+    }) });
+  const pending = controller.transition("issued");
+
+  await waitingForPoll;
+  assert.equal(state.documentSubmitBusy, false);
+  assert.equal(state.confirmAction, "issue");
+  await controller.transition("issued");
+  assert.equal(calls.length, 1);
+  state.selectedId = 43;
+  controller.cancelPaperJobPolling(43);
+  await pending;
+
+  assert.equal(aborted, true);
+  assert.deepEqual(calls, ["/api/document-requests/42/issue"]);
+  assert.equal(state.requests[0].status, "approved");
+  assert.equal(state.documentSubmitBusy, false);
+});
+
+test("returning to a document detail resumes a queued job from the server request", async t => {
+  const state = employeeState();
+  state.role = "hr";
+  state.page = "detail";
+  state.selectedId = 42;
+  state.user = { permissions: ["requests.view", "documents.issue"] };
+  state.requests = [{ id: 42, status: "approved" }];
+  const job = { id: "pdf-42", requestId: 42, kind: "document", status: "queued", attempts: 0,
+    createdAt: "2026-10-21T08:00:00.000Z", updatedAt: "2026-10-21T08:00:00.000Z" };
+  let detailReads = 0;
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async path => {
+    calls.push(path);
+    if (path === "/api/document-requests/42") {
+      detailReads++;
+      return response(200, { request: { id: 42, status: detailReads === 1 ? "approved" : "issued",
+        generationJob: { ...job, status: detailReads === 1 ? "queued" : "succeeded" } } });
+    }
+    if (path === "/api/paper-jobs/pdf-42") return response(200, { job: { ...job, status: "succeeded", attempts: 1 } });
+    throw new Error(`Unexpected request: ${path}`);
+  });
+  const controller = createDocumentController({ state, draw() {}, flash() {}, pollDelay: async () => {} });
+
+  await controller.refreshSelected();
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.deepEqual(calls, ["/api/document-requests/42", "/api/paper-jobs/pdf-42", "/api/document-requests/42"]);
+  assert.equal(state.requests[0].status, "issued");
+  assert.equal(state.paperJobs["document:42"].status, "succeeded");
 });
 
 test("document PDF download stops if the session changes while the body is being read", async t => {

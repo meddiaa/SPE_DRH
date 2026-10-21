@@ -6,7 +6,7 @@ const usableFields = fields => Array.isArray(fields) ? fields.filter(field =>
   field && typeof field.key === "string" && typeof field.labelKey === "string" &&
   ["text", "date"].includes(field.type)) : [];
 
-export function renderPaperFields(fields, details = {}, lang = "fr", idPrefix = "paper-field") {
+export function renderPaperFields(fields, details = {}, lang = "fr", idPrefix = "paper-field", { disabled = false } = {}) {
   const values = details && typeof details === "object" && !Array.isArray(details) ? details : {};
   return usableFields(fields).map(field => {
     const id = `${idPrefix}-${field.key}`;
@@ -15,7 +15,7 @@ export function renderPaperFields(fields, details = {}, lang = "fr", idPrefix = 
     const maxDate = field.type === "date" ? ` max="${new Date().toISOString().slice(0, 10)}"` : "";
     const required = field.required ? " required" : "";
     const scriptAttrs = field.script ? ` dir="${field.script === "arabic" ? "rtl" : "ltr"}" lang="${field.script === "arabic" ? "ar" : "fr"}"` : "";
-    return `<div class="field"><label for="${h(id)}">${h(t(lang, field.labelKey))}${field.required ? ' <span class="required-mark">*</span>' : ""}</label><input id="${h(id)}" name="${h(field.key)}" data-paper-detail="${h(field.key)}" type="${field.type}" autocomplete="off" value="${h(value)}"${scriptAttrs}${maxDate}${maxLength}${required}></div>`;
+    return `<div class="field"><label for="${h(id)}">${h(t(lang, field.labelKey))}${field.required ? ' <span class="required-mark">*</span>' : ""}</label><input id="${h(id)}" name="${h(field.key)}" data-paper-detail="${h(field.key)}" type="${field.type}" autocomplete="off" value="${h(value)}"${scriptAttrs}${maxDate}${maxLength}${required}${disabled ? " disabled" : ""}></div>`;
   }).join("");
 }
 

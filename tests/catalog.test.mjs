@@ -22,7 +22,7 @@ test("document catalog exposes template metadata and tolerates invalid optional 
   } };
 
   const types = await listDocumentTypes(db);
-  assert.match(query, /ORDER BY created_at, type_id/u);
+  assert.match(query, /ORDER BY created_at DESC, type_id DESC/u);
   assert.equal(types[0].templateKey, "visa-attestation");
   assert.deepEqual(types[0].requestFields, [{ key: "purpose", labelKey: "paperPurpose", type: "text", required: false }]);
   assert.equal(types[1].templateKey, null);

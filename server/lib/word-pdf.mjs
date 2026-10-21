@@ -18,9 +18,19 @@ const SCRIPT_PATH = fileURLToPath(new URL("./word-to-pdf.ps1", import.meta.url))
 const DEFAULT_WORD_PATH = "C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE";
 const MAX_DOCX_BYTES = 24 * 1024 * 1024;
 const DEFAULT_MAX_PDF_BYTES = 10 * 1024 * 1024;
-const DEFAULT_TIMEOUT_MS = 15_000;
+const DEFAULT_TIMEOUT_MS = 60_000;
+const MAX_TIMEOUT_MS = 120_000;
 const PREPARE_TIMEOUT_MS = 5_000;
 const CLEANUP_TIMEOUT_MS = 5_000;
+
+export function wordPdfTimeout(env = process.env) {
+  const value = env.WORD_PDF_TIMEOUT_MS;
+  if (value === undefined) return DEFAULT_TIMEOUT_MS;
+  if (!/^[0-9]+$/u.test(value) || Number(value) < 5_000 || Number(value) > MAX_TIMEOUT_MS) {
+    throw new TypeError("WORD_PDF_TIMEOUT_MS must be an integer between 5000 and 120000");
+  }
+  return Number(value);
+}
 
 function codedError(code, message, cause) {
   const error = new Error(message, cause ? { cause } : undefined);
@@ -91,7 +101,7 @@ async function removeOwnedJob(jobDirectory, tempRoot) {
 export function createWordPdfConverter({ runner = defaultRunner, tempDirectory = tmpdir(),
   wordPath = DEFAULT_WORD_PATH, timeoutMs = DEFAULT_TIMEOUT_MS, maxQueue = 0,
   maxPdfBytes = DEFAULT_MAX_PDF_BYTES } = {}) {
-  if (typeof runner !== "function" || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 ||
+  if (typeof runner !== "function" || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS ||
       !Number.isSafeInteger(maxQueue) || maxQueue < 0 || !Number.isSafeInteger(maxPdfBytes) || maxPdfBytes < 8 ||
       typeof tempDirectory !== "string" || !isAbsolute(tempDirectory) || typeof wordPath !== "string" || !isAbsolute(wordPath)) {
     throw new TypeError("Invalid Word PDF converter configuration");
@@ -186,4 +196,4 @@ export function createWordPdfConverter({ runner = defaultRunner, tempDirectory =
   };
 }
 
-export const convertWordToPdf = createWordPdfConverter();
+export const convertWordToPdf = createWordPdfConverter({ timeoutMs: wordPdfTimeout() });

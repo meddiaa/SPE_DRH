@@ -1,5 +1,7 @@
 # Database files
 
+Migration **029** adds encrypted, durable PDF jobs and a singleton admission/converter safety gate. Apply it before starting the queue-enabled server. Preserve the stable personnel encryption key. Runtime requires `SELECT, INSERT, UPDATE` on `paper_jobs`, and `SELECT` plus column-restricted updates to `converter_owner_token`/`converter_safe_after` on `paper_job_queue_control`; the grant-plan command emits these permissions for DBA review. Existing personnel, request, file and audit records are preserved. See [queue lifecycle, recovery and limits](../docs/pdf-generation-queue.md).
+
 Migration **026** adds the four employee-linked workbook supplements (qualifications, training, special situations and end of employment), encrypted retained revisions and immutable reference snapshots. Initialization seeds the reviewed workbook dropdowns only when no active snapshot exists; it fails on an unapproved source change instead of silently replacing active references. Retention triggers require the same migration-principal trigger privileges as earlier trigger migrations. Run migrations using the separate migration identity, then start with the restricted application identity. The original three dossier records, account links and issued documents are preserved.
 
 `reference/BDD.sql` is an unchanged snapshot of the original SQL sketch from the parent `stage_ministere` folder. The Node.js prototype uses MySQL tables created by the numbered scripts in `migrations/`; it does not execute the snapshot directly.

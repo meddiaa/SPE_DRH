@@ -25,6 +25,7 @@ import { createPersonnelProtection } from "./lib/personnel-protection.mjs";
 import { openDatabase } from "./db/mysql.mjs";
 import { assertMigrated } from "./db/migrate.mjs";
 import { seedDevelopment } from "./db/seed.mjs";
+import { createPaperJobQueue } from "./db/paper-jobs.mjs";
 import { isLoopbackAddress, requestHasValidHost, sendJson, sendText, setSecurityHeaders } from "./lib/http.mjs";
 import { createStaticHandler } from "./static.mjs";
 import { serviceError } from "./lib/security-events.mjs";
@@ -75,8 +76,9 @@ export async function createPortalServer({
       logger(JSON.stringify({ event: "personnel_protection_unavailable" }));
     }
   }
-  const documents = createDocumentFeature(auth, db, protection, paperConverter);
-  const leaveRequests = createLeaveRequestFeature(auth, db, protection, paperConverter);
+  const paperJobs = createPaperJobQueue(db, { protection, paperConverter, logger });
+  const documents = createDocumentFeature(auth, db, protection, paperConverter, paperJobs);
+  const leaveRequests = createLeaveRequestFeature(auth, db, protection, paperConverter, paperJobs);
   const notifications = createNotificationFeature(auth, db);
   const manualSignature = createManualSignatureFeature(auth, db);
   const careerRecords = createCareerRecordsFeature(auth, db, protection);
@@ -167,10 +169,24 @@ export async function createPortalServer({
   });
   server.setTimeout(30000, socket => socket.destroy());
   server.maxRequestsPerSocket = 100;
-  server.once("close", () => {
-    auth.dispose();
-    if (!database) void db.end();
-  });
+  let closeTask = null;
+  let closeError = null;
+  const closeHttpServer = server.close.bind(server);
+  server.stopPaperWorker = () => paperJobs.stop();
+  server.close = callback => {
+    if (!closeTask) {
+      const httpClosed = new Promise(resolve => closeHttpServer(error => resolve(error || null)));
+      const workerStopped = paperJobs.stop().catch(error => error);
+      closeTask = Promise.all([httpClosed, workerStopped]).then(async ([httpError, workerError]) => {
+        closeError = httpError || workerError || null;
+        auth.dispose();
+        if (!database) await db.end();
+      }).catch(error => { closeError ||= error; });
+    }
+    if (callback) closeTask.then(() => callback(closeError), callback);
+    return server;
+  };
+  paperJobs.start();
   return server;
 }
 

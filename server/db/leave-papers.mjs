@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { inTransaction } from "./mysql.mjs";
 import { appendAudit, appendWorkflow } from "./audit.mjs";
 import { getLeaveRequest } from "./leave-requests.mjs";
@@ -40,27 +41,36 @@ function leaveIssueFingerprint(snapshot) {
     balanceSnapshot: balanceSnapshot.map(item => [item.year, item.days, item.allocated_days, item.used_days]) });
 }
 
-export async function issueLeavePaper(pool, { id, paperData = {}, templateReviewConfirmed, userId, ip, viewer, authorize }, protection, paperConverter) {
+export async function captureLeaveIssue(db, { id, paperData = {}, templateReviewConfirmed, viewer }, protection) {
+  const snapshot = await leaveIssueSnapshot(db, id);
+  if (snapshot.status) return snapshot;
+  const { row } = snapshot;
+  if (!row.template_key) return { status: 400, error: "Leave template unavailable" };
+  if (!protection) return { status: 503, error: "Personnel protection unavailable" };
+  paperData = { ...await paperPrefill(db, row.employee_id, row.template_key, protection), ...paperData };
+  if (!validateIssueData(row.template_key, paperData) || (row.template_review_required && templateReviewConfirmed !== true)) {
+    return { status: 400, error: "Verify paper fields and template review" };
+  }
+  const payload = readPaperPayload(row, "leave-request", id, protection);
+  const details = payload.details || {};
+  const request = await getLeaveRequest(db, id, viewer, protection);
+  const remainingBalance = request.requiresBalance ? request.charges.reduce((sum, charge) => sum + (charge.availableDays ?? 0), 0) : undefined;
+  const identity = await paperEmployeeIdentity(db, row, row.template_key, protection);
+  return { ...snapshot, fingerprint: leaveIssueFingerprint(snapshot), paperData, payload, details, identity,
+    employeeId: Number(row.employee_id), startDate: request.startDate, endDate: request.endDate,
+    days: request.days, remainingBalance };
+}
+
+export async function issueLeavePaper(pool, { id, paperData = {}, templateReviewConfirmed, userId, ip, viewer, authorize,
+  expectedFingerprint, beforeCommit, finalizeJob, sessionHash }, protection, paperConverter) {
   const captured = await inTransaction(pool, async db => {
     if (authorize && !await authorize(db)) return { status: 403, error: "Forbidden" };
-    const snapshot = await leaveIssueSnapshot(db, id);
-    if (snapshot.status) return snapshot;
-    const { row } = snapshot;
-    if (!row.template_key) return { status: 400, error: "Leave template unavailable" };
-    if (!protection) return { status: 503, error: "Personnel protection unavailable" };
-    paperData = { ...await paperPrefill(db, row.employee_id, row.template_key, protection), ...paperData };
-    if (!validateIssueData(row.template_key, paperData) || (row.template_review_required && templateReviewConfirmed !== true)) {
-      return { status: 400, error: "Verify paper fields and template review" };
-    }
-    const payload = readPaperPayload(row, "leave-request", id, protection);
-    const details = payload.details || {};
-    const request = await getLeaveRequest(db, id, viewer, protection);
-    const remainingBalance = request.requiresBalance ? request.charges.reduce((sum, charge) => sum + (charge.availableDays ?? 0), 0) : undefined;
-    const identity = await paperEmployeeIdentity(db, row, row.template_key, protection);
-    return { ...snapshot, fingerprint: leaveIssueFingerprint(snapshot), paperData, payload, details, identity,
-      startDate: request.startDate, endDate: request.endDate, days: request.days, remainingBalance };
+    return captureLeaveIssue(db, { id, paperData, templateReviewConfirmed, viewer }, protection);
   });
   if (captured.status) return captured;
+  if (expectedFingerprint && createHash("sha256").update(captured.fingerprint).digest("hex") !== expectedFingerprint) {
+    return { status: 409, error: "Leave request changed before paper generation" };
+  }
   const { row, paperData: finalPaperData, payload, details, identity, startDate, endDate, days, remainingBalance, fingerprint } = captured;
   const reference = `CONGE-${String(id).padStart(6, "0")}`;
   let pdf;
@@ -77,6 +87,7 @@ export async function issueLeavePaper(pool, { id, paperData = {}, templateReview
     const current = await leaveIssueSnapshot(db, id);
     if (current.status) return current;
     if (leaveIssueFingerprint(current) !== fingerprint) return { status: 409, error: "Leave request changed during paper generation" };
+    if (beforeCommit && !await beforeCommit(db)) return { status: 409, error: "Paper job lease lost" };
     const fresh = current.row;
     const [created] = await db.execute(`INSERT INTO documents
       (employee_id, document_type, document_name, reference_number) VALUES (?, ?, ?, ?)`,
@@ -93,10 +104,12 @@ export async function issueLeavePaper(pool, { id, paperData = {}, templateReview
       paperContext(fresh.employee_id, "leave-request", id)), id]);
     await appendWorkflow(db, { entityType: "LEAVE_REQUEST", entityId: id, userId, action: "ISSUED" });
     await appendAudit(db, { userId, action: "GENERATE_DOCUMENT", entityType: "LEAVE_REQUEST", entityId: id, ip,
+      sessionHash,
       description: "Unsigned source-template leave paper prepared", newValues: { templateKey: fresh.template_key,
         templateVersion: pdf.sourceTemplate.templateVersion, documentId, sha256, sourceTemplate: pdf.sourceTemplate,
         templateReviewConfirmed: templateReviewConfirmed === true } });
     await notifyPaperReady(db, { employeeId: fresh.employee_id, entityType: "LEAVE_REQUEST", entityId: id, userId, ip });
+    if (finalizeJob) await finalizeJob(db);
     return { status: 200, request: await getLeaveRequest(db, id, viewer, protection) };
   });
 }

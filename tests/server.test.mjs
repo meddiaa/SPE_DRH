@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { waitForPaperJob } from "./support/paper-jobs.mjs";
 import { request as httpRequest } from "node:http";
 import { afterEach, beforeEach, test } from "node:test";
 import { createPortalServer } from "../server/server.mjs";
@@ -404,8 +405,15 @@ test("document journey is authorized, audited, durable, and private across emplo
   const converterCallsBeforeIssue = paperConverter.calls.length;
   const issued = await mutate(`/api/document-requests/${created.id}/issue`, hr,
     { paperData: { rank: "Grade fictif A", employmentStart: "2020-01-01" } });
-  assert.equal(issued.status, 200);
-  assert.equal((await issued.json()).request.status, "issued");
+  assert.equal(issued.status, 202);
+  const queued = await issued.json();
+  const job = await waitForPaperJob(async () => {
+    const response = await fetch(`${baseUrl}/api/paper-jobs/${queued.job.id}`, { headers: { Cookie: hr.cookie } });
+    return { status: response.status, body: await response.json() };
+  });
+  assert.equal(job.status, "succeeded");
+  const issuedDetail = await fetch(`${baseUrl}/api/document-requests/${created.id}`, { headers: { Cookie: hr.cookie } });
+  assert.equal((await issuedDetail.json()).request.status, "issued");
   const source = await assertConvertedSource(paperConverter, "visa-attestation",
     ["Grade fictif A", "Samira", "Benali", "01/01/2020"], converterCallsBeforeIssue);
   assert.equal(source.metadata.templateVersion, 3);
@@ -464,7 +472,7 @@ test("document journey is authorized, audited, durable, and private across emplo
   assert.ok(downloadAudit[0].total >= 2);
 });
 
-test("Word conversion failure returns 503 and leaves issuance rows and workflow unchanged", async () => {
+test("Word conversion failure exhausts bounded retries and leaves issuance rows and workflow unchanged", async () => {
   await persistCivilIdentity("EMP-00128", {
     firstNameAr: "سميرة", familyNameAr: "بن علي", firstNameLatin: "Samira", familyNameLatin: "Benali"
   });
@@ -501,7 +509,14 @@ test("Word conversion failure returns 503 and leaves issuance rows and workflow 
   const docsBefore = Number((await database.query("SELECT COUNT(*) AS total FROM documents"))[0][0].total);
   const issued = await mutate(`/api/document-requests/${id}/issue`, freshHr,
     { paperData: { rank: "Grade fictif A", employmentStart: "2020-01-01" } });
-  assert.equal(issued.status, 503);
+  assert.equal(issued.status, 202);
+  const queued = await issued.json();
+  const job = await waitForPaperJob(async () => {
+    const response = await fetch(`${baseUrl}/api/paper-jobs/${queued.job.id}`, { headers: { Cookie: freshHr.cookie } });
+    return { status: response.status, body: await response.json() };
+  });
+  assert.equal(job.status, "failed");
+  assert.equal(job.attempts, 3);
   assert.equal(Number((await database.query("SELECT COUNT(*) AS total FROM documents"))[0][0].total), docsBefore);
   const [[requestRow]] = await database.execute("SELECT status, issued_document_id FROM document_requests WHERE document_request_id = ?", [id]);
   assert.equal(requestRow.status, "APPROVED");

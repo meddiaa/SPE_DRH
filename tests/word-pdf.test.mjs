@@ -4,9 +4,30 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createWordPdfConverter, convertWordToPdf } from "../server/lib/word-pdf.mjs";
+import * as wordPdf from "../server/lib/word-pdf.mjs";
 
 const DOCX = Buffer.from("synthetic filled DOCX bytes");
 const PDF = Buffer.from("%PDF-1.7\nsynthetic office export\n%%EOF\n");
+
+test("runtime conversion deadline allows measured cold starts and rejects unbounded configuration", () => {
+  assert.equal(typeof wordPdf.wordPdfTimeout, "function");
+  assert.equal(wordPdf.wordPdfTimeout({}), 60_000);
+  assert.equal(wordPdf.wordPdfTimeout({ WORD_PDF_TIMEOUT_MS: "90000" }), 90_000);
+  for (const value of ["", "0", "4999", "120001", "Infinity", "1e5", "60000ms"])
+    assert.throws(() => wordPdf.wordPdfTimeout({ WORD_PDF_TIMEOUT_MS: value }), /WORD_PDF_TIMEOUT_MS/u);
+  assert.throws(() => createWordPdfConverter({ timeoutMs: 120_001 }), TypeError);
+});
+
+test("default conversion runner receives a bounded sixty-second conversion deadline", async () => {
+  let deadline;
+  const converter = createWordPdfConverter({ runner: async ({ action, outputPath, timeoutMs }) => {
+    if (action !== "convert") return;
+    deadline = timeoutMs;
+    await writeFile(outputPath, PDF, { flag: "wx" });
+  } });
+  assert.deepEqual(await converter(DOCX), PDF);
+  assert.equal(deadline, 60_000);
+});
 
 test("converter prepares a private job, passes only paths to runner, returns bounded PDF bytes and cleans up", async () => {
   const parent = await mkdtemp(join(tmpdir(), "word-pdf-test-"));

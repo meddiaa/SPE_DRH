@@ -11,7 +11,7 @@ const typeIdPattern = /^[a-zA-Z0-9-]{1,100}$/u;
 const validReason = (value, min = 0, max = 1000) => typeof value === "string" && value === value.trim() &&
   [...value].length >= min && [...value].length <= max && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value);
 
-export function createLeaveRequestFeature(auth, db, protection, paperConverter) {
+export function createLeaveRequestFeature(auth, db, protection, paperConverter, paperJobs = null) {
   async function handle(request, response, pathname) {
     const list = pathname === "/api/leave-requests";
     const balance = pathname === "/api/leave-balances";
@@ -119,6 +119,14 @@ export function createLeaveRequestFeature(auth, db, protection, paperConverter) 
           (value.paperData !== undefined && (!value.paperData || typeof value.paperData !== "object" || Array.isArray(value.paperData))) ||
           (value.templateReviewConfirmed !== undefined && value.templateReviewConfirmed !== true)) {
         sendJson(response, 400, { error: "Invalid paper details" }); return true;
+      }
+      if (paperJobs) {
+        const result = await paperJobs.enqueue({ kind: "leave", id, paperData: value.paperData ?? {},
+          templateReviewConfirmed: value.templateReviewConfirmed, userId, ip, viewer, authorize,
+          sessionHash: current.key });
+        sendJson(response, result.status, result.job ? { job: result.job } : { error: result.error || "Not found" },
+          result.status === 503 ? { "Retry-After": "1" } : {});
+        return true;
       }
       const result = await issueLeavePaper(db, { id, ...value, userId, ip, viewer, authorize }, protection, paperConverter);
       sendJson(response, result.status, result.request ? { request: result.request } : { error: result.error || "Not found" });

@@ -1,0 +1,130 @@
+{
+  "runtime": "v24.22.0",
+  "users": 100,
+  "poolConnections": 10,
+  "caveats": "Local synthetic workload; pre-created authenticated sessions; no real Word conversion or production capacity claim",
+  "phases": [
+    {
+      "concurrency": 10,
+      "requests": 400,
+      "statuses": {
+        "200": 400
+      },
+      "elapsedMs": 484,
+      "requestsPerSecond": 826.4,
+      "p50Ms": 10.1,
+      "p95Ms": 21.5,
+      "p99Ms": 58.5,
+      "peakRssMiB": 132.3,
+      "eventLoopP99Ms": 12.3
+    },
+    {
+      "concurrency": 50,
+      "requests": 400,
+      "statuses": {
+        "200": 400
+      },
+      "elapsedMs": 364.9,
+      "requestsPerSecond": 1096.2,
+      "p50Ms": 43.4,
+      "p95Ms": 53.4,
+      "p99Ms": 56.3,
+      "peakRssMiB": 160.2,
+      "eventLoopP99Ms": 12.2
+    },
+    {
+      "concurrency": 100,
+      "requests": 400,
+      "statuses": {
+        "200": 400
+      },
+      "elapsedMs": 313.9,
+      "requestsPerSecond": 1274.4,
+      "p50Ms": 76.3,
+      "p95Ms": 84.6,
+      "p99Ms": 92.3,
+      "peakRssMiB": 161.8,
+      "eventLoopP99Ms": 11.9
+    }
+  ],
+  "overload": {
+    "requests": 180,
+    "statuses": {
+      "200": 100,
+      "503": 80
+    },
+    "pool": {
+      "waiting": 0,
+      "active": 0,
+      "acquisitionTimeouts": 0,
+      "statementTimeouts": 0,
+      "transactionTimeouts": 0
+    }
+  },
+  "concurrentSubmissions": {
+    "requests": 100,
+    "statuses": {
+      "201": 100
+    }
+  },
+  "crossEmployee": {
+    "status": 404,
+    "body": {
+      "error": "Not found"
+    }
+  },
+  "duplicateRetry": {
+    "statuses": [
+      201,
+      200
+    ],
+    "distinctRequests": 1
+  },
+  "conversionLock": {
+    "submissionFinishedWhileConversionPaused": true,
+    "unrelatedReadStatus": 200,
+    "issueStatus": 202,
+    "jobStatus": "succeeded",
+    "submissionStatus": 201,
+    "submissionMs": 1582.7
+  },
+  "integrity": {
+    "requests": 102,
+    "submissions": 102,
+    "submissionAudits": 102,
+    "readAudits": 1305
+  },
+  "fixedDurationLeave": {
+    "submissionStatus": 201,
+    "approvalStatus": 200,
+    "approvedDays": 3,
+    "sourceTemplateDays": 3
+  },
+  "authorizationDenial": {
+    "status": 403,
+    "newAuditEntries": 1,
+    "audit": {
+      "action_type": "OTHER",
+      "entity_type": "SECURITY_EVENT",
+      "action_status": "FAILED",
+      "new_values": {
+        "method": "GET",
+        "resource": "/api/hr/employees",
+        "httpStatus": 403
+      }
+    }
+  },
+  "loginBurst": {
+    "attempts": 24,
+    "elapsedMs": 3082.1,
+    "statuses": {
+      "200": 24
+    },
+    "peakRssMiB": 445.8
+  },
+  "auditEvidence": {
+    "audits": 1445,
+    "exportEvents": 1445
+  },
+  "recoveryReadiness": 200
+}

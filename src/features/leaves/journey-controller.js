@@ -1,13 +1,95 @@
 import { apiRequest, requestListPath, requestPageMetadata, updateRequestPageSummary } from "../../api/request.js";
 import { hasPermission } from "../../app/access.js";
 import { validatePaperValues } from "../../shared/ministry-papers.js";
+import { isPaperJobActive, paperJobKey, pollPaperJob, safePaperJob } from "../documents/paper-jobs.js";
 
-export function createLeaveJourneyController({ state, draw }) {
+export function createLeaveJourneyController({ state, draw, pollDelay }) {
   let detailRefreshVersion = 0;
   let listVersion = 0;
+  const paperJobPolls = new Map();
   const canRead = () => state.signedIn && ["employee", "hr"].includes(state.role) &&
     hasPermission(state, state.role === "employee" ? "requests.view_own" : "requests.view");
   const current = epoch => state.authEpoch === epoch && canRead();
+
+  function savePaperJob(job, epoch, redraw = true) {
+    if (state.authEpoch !== epoch) return null;
+    const safeJob = safePaperJob(job, "leave", job?.requestId);
+    if (!safeJob) return null;
+    const key = paperJobKey("leave", safeJob.requestId);
+    const previous = state.paperJobs?.[key];
+    state.paperJobs = { ...(state.paperJobs || {}), [key]: { ...safeJob,
+      ...(job.pollError ? { pollError: true } : {}), ...(job.pollingTimedOut ? { pollingTimedOut: true } : {}),
+      ...(job.detailUnavailable ? { detailUnavailable: true } : {}) } };
+    const updated = state.paperJobs[key];
+    if (redraw && state.page === "leaveDetail" && state.selectedLeaveId === safeJob.requestId &&
+        (previous?.status !== updated.status || previous?.pollError !== updated.pollError ||
+          previous?.pollingTimedOut !== updated.pollingTimedOut)) draw();
+    return updated;
+  }
+
+  function syncPaperJob(request, epoch) {
+    const safeJob = safePaperJob(request?.generationJob, "leave", request?.id);
+    const previous = state.paperJobs?.[paperJobKey("leave", request?.id)];
+    return safeJob ? savePaperJob({ ...safeJob, ...(previous?.id === safeJob.id && previous.detailUnavailable ? { detailUnavailable: true } : {}) }, epoch, false) : previous || null;
+  }
+
+  function cancelPaperJobPolling(exceptRequestId = null) {
+    for (const [key, tracker] of paperJobPolls) {
+      if (exceptRequestId !== null && tracker.requestId === exceptRequestId) continue;
+      tracker.controller.abort();
+      paperJobPolls.delete(key);
+    }
+  }
+
+  function paperJobIsCurrent(job, epoch) {
+    return state.authEpoch === epoch && state.signedIn && state.role === "hr" &&
+      hasPermission(state, "documents.issue") && state.page === "leaveDetail" && state.selectedLeaveId === job.requestId;
+  }
+
+  async function startPaperJobPolling(job, epoch) {
+    const key = paperJobKey("leave", job.requestId);
+    const existing = paperJobPolls.get(key);
+    if (existing) return existing.promise;
+    const controller = new AbortController();
+    const tracker = { controller, requestId: job.requestId, promise: null };
+    tracker.promise = pollPaperJob(job, { signal: controller.signal,
+      isCurrent: () => paperJobIsCurrent(job, epoch), delay: pollDelay,
+      onUpdate: updated => savePaperJob(updated, epoch),
+      request: (path, options) => apiRequest(path, options) }).then(async finalJob => {
+      if (!finalJob || state.authEpoch !== epoch) return;
+      savePaperJob(finalJob, epoch);
+      if (finalJob.pollingTimedOut) return;
+      if (finalJob.status === "failed") {
+        if (paperJobIsCurrent(finalJob, epoch) && state.leaveDecision === "issue") {
+          state.leaveRequestsError = "";
+          draw();
+        }
+        return;
+      }
+      if (finalJob.status !== "succeeded" || !paperJobIsCurrent(finalJob, epoch)) return;
+      await refreshSelected();
+      if (state.authEpoch !== epoch || state.selectedLeaveId !== finalJob.requestId || state.page !== "leaveDetail") return;
+      const request = state.employeeLeaveRequests.find(item => item.id === finalJob.requestId);
+      if (request?.documentAvailable === true) {
+        if (state.leaveDecision === "issue") {
+          state.leaveDecision = null;
+          state.paperIssueDraft = {};
+          state.paperIssueDraftKey = null;
+          state.paperReviewConfirmed = false;
+          state.leaveRequestsError = "";
+        }
+        draw();
+      } else {
+        const currentJob = state.paperJobs?.[paperJobKey("leave", finalJob.requestId)];
+        if (currentJob) savePaperJob({ ...currentJob, detailUnavailable: true }, epoch, false);
+        draw();
+      }
+    }).finally(() => {
+      if (paperJobPolls.get(key) === tracker) paperJobPolls.delete(key);
+    });
+    paperJobPolls.set(key, tracker);
+    return tracker.promise;
+  }
 
   async function loadRequests(page = 1) {
     if (!canRead()) return;
@@ -24,6 +106,7 @@ export function createLeaveJourneyController({ state, draw }) {
       if (!current(epoch) || version !== listVersion || context !== state.page) return;
       if (!result.ok || !Array.isArray(result.body?.requests)) throw new Error("Leave requests unavailable");
       state.employeeLeaveRequests = result.body.requests;
+      for (const request of state.employeeLeaveRequests) syncPaperJob(request, epoch);
       state.leaveRequestPage = requestPageMetadata(result.body);
       if (state.role === "employee") {
         const balances = await apiRequest("/api/leave-balances");
@@ -41,6 +124,7 @@ export function createLeaveJourneyController({ state, draw }) {
     const id = state.selectedLeaveId;
     if (!canRead() || state.page !== "leaveDetail" || !id) return;
     const epoch = state.authEpoch;
+    cancelPaperJobPolling(id);
     const version = ++detailRefreshVersion;
     state.leaveDetailLoading = true;
     state.leaveRequestsError = "";
@@ -53,8 +137,23 @@ export function createLeaveJourneyController({ state, draw }) {
       if (!result.ok || !request || request.id !== id) throw new Error("Leave request unavailable");
       const detail = { ...request, paperDataLoaded: true };
       const index = state.employeeLeaveRequests.findIndex(item => item.id === id);
+      state.leaveRequestPage = updateRequestPageSummary(state.leaveRequestPage, state.employeeLeaveRequests[index], detail, "leave");
       if (index === -1) state.employeeLeaveRequests.unshift(detail);
       else state.employeeLeaveRequests[index] = detail;
+      let job = syncPaperJob(detail, epoch);
+      if (detail.documentAvailable === true && job && job.status !== "succeeded") {
+        job = savePaperJob({ ...job, status: "succeeded" }, epoch, false);
+      } else if (detail.documentAvailable === true && job?.detailUnavailable) {
+        job = savePaperJob({ ...job, detailUnavailable: false }, epoch, false);
+      }
+      if (isPaperJobActive(job) || (job?.status === "succeeded" && detail.documentAvailable !== true)) void startPaperJobPolling(job, epoch);
+      if (detail.documentAvailable === true && state.paperIssueDraftKey === paperJobKey("leave", id)) {
+        if (state.leaveDecision === "issue") state.leaveDecision = null;
+        state.paperIssueDraft = {};
+        state.paperIssueDraftKey = null;
+        state.paperReviewConfirmed = false;
+        state.leaveRequestsError = "";
+      }
     } catch { if (selected()) state.leaveRequestsError = "leaveRequestUnavailable"; }
     finally { if (selected()) { state.leaveDetailLoading = false; draw(); } }
   }
@@ -70,8 +169,14 @@ export function createLeaveJourneyController({ state, draw }) {
     state.leaveDecisionReason = "";
     state.leaveRequestsError = "";
     if (action === "issue") {
-      state.paperIssueDraft = { ...(request.paperData || {}) };
-      state.paperReviewConfirmed = false;
+      const key = paperJobKey("leave", request.id);
+      const job = syncPaperJob(request, state.authEpoch);
+      if (isPaperJobActive(job)) { state.leaveDecision = null; return; }
+      if (state.paperIssueDraftKey !== key || job?.status !== "failed") {
+        state.paperIssueDraft = { ...(request.paperData || {}) };
+        state.paperReviewConfirmed = false;
+      }
+      state.paperIssueDraftKey = key;
     }
     if (action === "allocate") {
       state.leaveAllocationYear = String(request.charges[0]?.year || "");
@@ -86,8 +191,12 @@ export function createLeaveJourneyController({ state, draw }) {
     state.leaveDecision = null;
     state.leaveDecisionReason = "";
     state.leaveRequestsError = "";
-    state.paperIssueDraft = {};
-    state.paperReviewConfirmed = false;
+    const job = state.paperJobs?.[paperJobKey("leave", state.selectedLeaveId)];
+    if (!isPaperJobActive(job) && job?.status !== "failed") {
+      state.paperIssueDraft = {};
+      state.paperIssueDraftKey = null;
+      state.paperReviewConfirmed = false;
+    }
     draw();
   }
 
@@ -161,6 +270,7 @@ export function createLeaveJourneyController({ state, draw }) {
     const request = state.employeeLeaveRequests.find(item => item.id === state.selectedLeaveId && item.status === "approved" &&
       !item.documentAvailable && item.templateKey && item.paperDataLoaded === true);
     if (!request || !hasPermission(state, "documents.issue")) return;
+    if (isPaperJobActive(state.paperJobs?.[paperJobKey("leave", request.id)])) return;
     if (request.templateKey) {
       if (request.templateReviewRequired && !state.paperReviewConfirmed) {
         state.leaveRequestsError = "paperReviewConfirmationRequired";
@@ -172,6 +282,7 @@ export function createLeaveJourneyController({ state, draw }) {
       }
     }
     const epoch = state.authEpoch;
+    state.paperIssueDraftKey = paperJobKey("leave", request.id);
     state.leaveDecisionBusy = true;
     state.leaveRequestsError = "";
     draw();
@@ -181,12 +292,23 @@ export function createLeaveJourneyController({ state, draw }) {
         body: JSON.stringify(request.templateKey ? { paperData: state.paperIssueDraft || {},
           ...(request.templateReviewRequired ? { templateReviewConfirmed: true } : {}) } : {}) });
       if (!current(epoch)) return;
+      if (result.status === 202) {
+        const job = safePaperJob(result.body?.job, "leave", request.id);
+        if (!result.ok || !job) throw new Error("Leave generation unavailable");
+        savePaperJob(job, epoch);
+        state.leaveDecisionBusy = false;
+        state.leaveRequestsError = "";
+        draw();
+        await startPaperJobPolling(job, epoch);
+        return;
+      }
       if (!result.ok || !result.body?.request) throw new Error("Leave issuance unavailable");
       const index = state.employeeLeaveRequests.findIndex(item => item.id === request.id);
       state.leaveRequestPage = updateRequestPageSummary(state.leaveRequestPage, state.employeeLeaveRequests[index], result.body.request, "leave");
       if (index !== -1) state.employeeLeaveRequests[index] = result.body.request;
       state.leaveDecision = null;
       state.paperIssueDraft = {};
+      state.paperIssueDraftKey = null;
       state.paperReviewConfirmed = false;
     } catch { if (current(epoch)) state.leaveRequestsError = "leaveRequestUnavailable"; }
     finally { if (current(epoch)) { state.leaveDecisionBusy = false; draw(); } }
@@ -221,5 +343,5 @@ export function createLeaveJourneyController({ state, draw }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return { loadRequests, refreshSelected, openDialog, closeDialog, decide, allocate, issue, downloadLeavePaper };
+  return { loadRequests, refreshSelected, openDialog, closeDialog, decide, allocate, issue, downloadLeavePaper, cancelPaperJobPolling };
 }

@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } f
 import { careerSupplementKinds } from "../../src/shared/career-supplements.js";
 
 const algorithm = "aes-256-gcm";
-const sections = new Set(["civil", "initial", "current", "document-request", "leave-request", "issued-document", "career-history", "career-supplement"]);
+const sections = new Set(["civil", "initial", "current", "document-request", "leave-request", "issued-document", "paper-job", "career-history", "career-supplement"]);
 
 function deriveKey(masterKey, purpose) {
   return Buffer.from(hkdfSync("sha256", masterKey, Buffer.from("spe-drh-personnel-v1"), Buffer.from(purpose), 32));

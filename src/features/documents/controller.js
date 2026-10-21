@@ -5,10 +5,13 @@ import { templateInputErrors } from "../../shared/admin-management.js";
 import { apiRequest, requestListPath, requestPageMetadata, updateRequestPageSummary } from "../../api/request.js";
 import { paperFieldValues, updatePaperDetail, validatePaperDetails } from "./paper-fields.js";
 import { validatePaperValues } from "../../shared/ministry-papers.js";
+import { isPaperJobActive, paperJobKey, pollPaperJob, safePaperJob } from "./paper-jobs.js";
 
-export function createDocumentController({ state, flash, draw }) {
+export function createDocumentController({ state, flash, draw, pollDelay }) {
   let detailRefreshVersion = 0;
   let listVersion = 0;
+  const catalogLoads = new Map();
+  const paperJobPolls = new Map();
   const submissionKey = createSubmissionKey();
   function updateRequestDetail(key, value) {
     const type = state.documentCatalog.find(item => item.id === state.formType);
@@ -23,6 +26,86 @@ export function createDocumentController({ state, flash, draw }) {
     const error = validatePaperDetails(type.requestFields, state.documentRequestDetails || {});
     state.documentSubmitError = error;
     return !error;
+  }
+
+  function savePaperJob(job, epoch, redraw = true) {
+    if (state.authEpoch !== epoch) return null;
+    const safeJob = safePaperJob(job, "document", job?.requestId);
+    if (!safeJob) return null;
+    const key = paperJobKey("document", safeJob.requestId);
+    const previous = state.paperJobs?.[key];
+    state.paperJobs = { ...(state.paperJobs || {}), [key]: { ...safeJob,
+      ...(job.pollError ? { pollError: true } : {}), ...(job.pollingTimedOut ? { pollingTimedOut: true } : {}),
+      ...(job.detailUnavailable ? { detailUnavailable: true } : {}) } };
+    const updated = state.paperJobs[key];
+    if (redraw && state.page === "detail" && state.selectedId === safeJob.requestId &&
+        (previous?.status !== updated.status || previous?.pollError !== updated.pollError ||
+          previous?.pollingTimedOut !== updated.pollingTimedOut)) draw();
+    return updated;
+  }
+
+  function syncPaperJob(request, epoch) {
+    const safeJob = safePaperJob(request?.generationJob, "document", request?.id);
+    const previous = state.paperJobs?.[paperJobKey("document", request?.id)];
+    return safeJob ? savePaperJob({ ...safeJob, ...(previous?.id === safeJob.id && previous.detailUnavailable ? { detailUnavailable: true } : {}) }, epoch, false) : previous || null;
+  }
+
+  function cancelPaperJobPolling(exceptRequestId = null) {
+    for (const [key, tracker] of paperJobPolls) {
+      if (exceptRequestId !== null && tracker.requestId === exceptRequestId) continue;
+      tracker.controller.abort();
+      paperJobPolls.delete(key);
+    }
+  }
+
+  function paperJobIsCurrent(job, epoch) {
+    return state.authEpoch === epoch && state.signedIn && state.role === "hr" &&
+      hasPermission(state, "documents.issue") && state.page === "detail" && state.selectedId === job.requestId;
+  }
+
+  async function startPaperJobPolling(job, epoch) {
+    const key = paperJobKey("document", job.requestId);
+    const existing = paperJobPolls.get(key);
+    if (existing) return existing.promise;
+    const controller = new AbortController();
+    const tracker = { controller, requestId: job.requestId, promise: null };
+    tracker.promise = pollPaperJob(job, { signal: controller.signal,
+      isCurrent: () => paperJobIsCurrent(job, epoch), delay: pollDelay,
+      onUpdate: updated => savePaperJob(updated, epoch),
+      request: (path, options) => apiRequest(path, options) }).then(async finalJob => {
+      if (!finalJob || state.authEpoch !== epoch) return;
+      savePaperJob(finalJob, epoch);
+      if (finalJob.pollingTimedOut) return;
+      if (finalJob.status === "failed") {
+        if (paperJobIsCurrent(finalJob, epoch) && state.confirmAction === "issue") {
+          state.documentSubmitError = "";
+          draw();
+        }
+        return;
+      }
+      if (finalJob.status !== "succeeded" || !paperJobIsCurrent(finalJob, epoch)) return;
+      await refreshSelected();
+      if (state.authEpoch !== epoch || state.selectedId !== finalJob.requestId || state.page !== "detail") return;
+      const request = state.requests.find(item => item.id === finalJob.requestId);
+      if (request?.status === "issued") {
+        if (state.confirmAction === "issue") {
+          state.confirmAction = null;
+          state.paperIssueDraft = {};
+          state.paperIssueDraftKey = null;
+          state.paperReviewConfirmed = false;
+          state.documentSubmitError = "";
+        }
+        draw();
+      } else {
+        const currentJob = state.paperJobs?.[paperJobKey("document", finalJob.requestId)];
+        if (currentJob) savePaperJob({ ...currentJob, detailUnavailable: true }, epoch, false);
+        draw();
+      }
+    }).finally(() => {
+      if (paperJobPolls.get(key) === tracker) paperJobPolls.delete(key);
+    });
+    paperJobPolls.set(key, tracker);
+    return tracker.promise;
   }
 
   async function loadRequests(page = 1) {
@@ -40,6 +123,7 @@ export function createDocumentController({ state, flash, draw }) {
       if (state.authEpoch !== epoch || version !== listVersion || context !== state.page) return;
       if (!result.ok || !Array.isArray(result.body?.requests)) throw new Error("Requests unavailable");
       state.requests = result.body.requests;
+      for (const request of state.requests) syncPaperJob(request, epoch);
       state.documentRequestPage = requestPageMetadata(result.body);
     } catch {
       if (state.authEpoch === epoch && version === listVersion) state.documentRequestsError = "documentRequestsUnavailable";
@@ -53,6 +137,7 @@ export function createDocumentController({ state, flash, draw }) {
     if (!state.signedIn || !["employee", "hr"].includes(state.role) || state.page !== "detail" || !id ||
         !hasPermission(state, state.role === "employee" ? "requests.view_own" : "requests.view")) return;
     const epoch = state.authEpoch;
+    cancelPaperJobPolling(id);
     const version = ++detailRefreshVersion;
     state.documentDetailLoading = true;
     state.documentDetailError = "";
@@ -65,8 +150,23 @@ export function createDocumentController({ state, flash, draw }) {
       if (!result.ok || !request || request.id !== id) throw new Error("Request detail unavailable");
       const detail = { ...request, paperDataLoaded: true };
       const index = state.requests.findIndex(item => item.id === id);
+      state.documentRequestPage = updateRequestPageSummary(state.documentRequestPage, state.requests[index], detail);
       if (index === -1) state.requests.unshift(detail);
       else state.requests[index] = detail;
+      let job = syncPaperJob(detail, epoch);
+      if (detail.status === "issued" && job && job.status !== "succeeded") {
+        job = savePaperJob({ ...job, status: "succeeded" }, epoch, false);
+      } else if (detail.status === "issued" && job?.detailUnavailable) {
+        job = savePaperJob({ ...job, detailUnavailable: false }, epoch, false);
+      }
+      if (isPaperJobActive(job) || (job?.status === "succeeded" && detail.status !== "issued")) void startPaperJobPolling(job, epoch);
+      if (detail.status === "issued" && state.paperIssueDraftKey === paperJobKey("document", id)) {
+        if (state.confirmAction === "issue") state.confirmAction = null;
+        state.paperIssueDraft = {};
+        state.paperIssueDraftKey = null;
+        state.paperReviewConfirmed = false;
+        state.documentSubmitError = "";
+      }
     } catch {
       if (current()) state.documentDetailError = "documentRequestsUnavailable";
     } finally {
@@ -106,21 +206,39 @@ export function createDocumentController({ state, flash, draw }) {
     }
   }
   async function loadCatalog() {
-    if (!state.signedIn || state.catalogLoading) return;
+    if (!state.signedIn) return;
     const epoch = state.authEpoch;
+    const pending = catalogLoads.get(epoch);
+    if (pending) {
+      pending.refreshRequested = true;
+      return pending.promise;
+    }
+    const load = { refreshRequested: false, promise: null };
+    catalogLoads.set(epoch, load);
     state.catalogLoading = true;
     state.catalogError = "";
     draw();
-    try {
-      const result = await apiRequest("/api/document-types");
-      if (state.authEpoch !== epoch) return;
-      if (!result.ok || !Array.isArray(result.body?.types)) throw new Error("catalog unavailable");
-      state.documentCatalog = result.body.types;
-    } catch {
-      if (state.authEpoch === epoch) state.catalogError = "catalogUnavailable";
-    } finally {
-      if (state.authEpoch === epoch) { state.catalogLoading = false; draw(); }
-    }
+    load.promise = (async () => {
+      try {
+        do {
+          load.refreshRequested = false;
+          let result;
+          try { result = await apiRequest("/api/document-types"); }
+          catch { result = null; }
+          if (state.authEpoch !== epoch) return;
+          if (load.refreshRequested) continue;
+          if (!result?.ok || !Array.isArray(result.body?.types)) {
+            state.catalogError = "catalogUnavailable";
+            return;
+          }
+          state.documentCatalog = result.body.types;
+        } while (load.refreshRequested && state.authEpoch === epoch);
+      } finally {
+        if (state.authEpoch === epoch) { state.catalogLoading = false; draw(); }
+        if (catalogLoads.get(epoch) === load) catalogLoads.delete(epoch);
+      }
+    })();
+    return load.promise;
   }
 
   function prepareCatalogType(form) {
@@ -136,6 +254,7 @@ export function createDocumentController({ state, flash, draw }) {
       templateBody: form.elements.templateBody?.value || ""
     };
     state.catalogDraft = draft;
+    state.catalogDuplicateTypeId = null;
     if (!["attestation", "certificat", "autre"].includes(draft.kind) ||
         !draft.nameFr || !draft.nameEn || !draft.nameAr || templateInputErrors({
           language: draft.templateLanguage, title: draft.templateTitle, body: draft.templateBody }).length) {
@@ -166,6 +285,29 @@ export function createDocumentController({ state, flash, draw }) {
     draw();
   }
 
+  function revealCatalogType(type, statusFilter = "active") {
+    state.documentCatalog = [type, ...state.documentCatalog.filter(item => item.id !== type.id)];
+    state.catalogSearch = "";
+    state.catalogKindFilter = "all";
+    state.catalogStatusFilter = statusFilter;
+    state.catalogSelectedTypeId = type.id;
+    state.catalogRevealTypeId = type.id;
+  }
+
+  function showExistingCatalogType() {
+    if (!state.signedIn || state.role !== "admin" || state.page !== "documentCatalog" ||
+        !hasPermission(state, "catalog.manage") || state.catalogBusy || state.catalogConfirmAction ||
+        !state.catalogFormOpen || state.catalogError !== "catalogDuplicate") return;
+    const type = state.documentCatalog.find(item => item.id === state.catalogDuplicateTypeId);
+    if (!type) return;
+    revealCatalogType(type, "all");
+    state.catalogFormOpen = false;
+    state.catalogError = "";
+    state.catalogDuplicateTypeId = null;
+    // Keep the unsaved draft in memory; viewing the existing entry never edits its template.
+    draw();
+  }
+
   async function confirmCatalogAction() {
     if (!state.signedIn || state.role !== "admin" || !hasPermission(state, "catalog.manage") || state.catalogBusy) return;
     const action = state.catalogConfirmAction;
@@ -188,12 +330,24 @@ export function createDocumentController({ state, flash, draw }) {
       if (!result.ok || !result.body?.type) {
         state.catalogError = action === "create" && result.status === 409 ? "catalogDuplicate" :
           result.status === 400 ? "catalogInvalid" : "catalogUnavailable";
+        const existing = result.status === 409 && result.body?.existingType;
+        if (action === "create" && existing?.id && existing.names && ["attestation", "certificat", "autre"].includes(existing.kind)) {
+          const pendingCatalogLoad = catalogLoads.get(epoch);
+          if (pendingCatalogLoad) pendingCatalogLoad.refreshRequested = true;
+          const index = state.documentCatalog.findIndex(type => type.id === existing.id);
+          if (index === -1) state.documentCatalog.unshift(existing);
+          else state.documentCatalog[index] = existing;
+          state.catalogDuplicateTypeId = existing.id;
+        }
         state.catalogConfirmAction = null;
         state.catalogConfirmTypeId = null;
         return;
       }
+      const pendingCatalogLoad = catalogLoads.get(epoch);
+      if (pendingCatalogLoad) pendingCatalogLoad.refreshRequested = true;
       if (action === "create") {
-        state.documentCatalog.push(result.body.type);
+        revealCatalogType(result.body.type);
+        state.catalogDuplicateTypeId = null;
         state.catalogDraft = { kind: "attestation", nameFr: "", nameEn: "", nameAr: "" };
         state.catalogFormOpen = false;
       } else {
@@ -219,6 +373,7 @@ export function createDocumentController({ state, flash, draw }) {
     const request = state.requests.find(r => r.id === state.selectedId);
     if (!state.signedIn || !request || state.role !== "hr" || !allowedTransitions[request.status].includes(status) ||
         state.documentSubmitBusy || !hasPermission(state, status === "issued" ? "documents.issue" : "requests.process")) return;
+    if (status === "issued" && isPaperJobActive(state.paperJobs?.[paperJobKey("document", request.id)])) return;
     if (status === "issued" && (request.templateKey || request.customTemplate) && request.paperDataLoaded !== true) {
       state.documentSubmitError = "documentRequestsUnavailable";
       draw(); return;
@@ -236,6 +391,7 @@ export function createDocumentController({ state, flash, draw }) {
     const action = { in_progress: "take", approved: "approve", rejected: "reject", issued: "issue" }[status];
     const epoch = state.authEpoch;
     const id = request.id;
+    if (status === "issued") state.paperIssueDraftKey = paperJobKey("document", id);
     const confirmAction = state.confirmAction;
     state.documentSubmitBusy = true;
     state.documentSubmitError = "";
@@ -249,6 +405,17 @@ export function createDocumentController({ state, flash, draw }) {
         } : reason ? { reason } : {}) });
     } catch { /* handled by the shared failure branch below */ }
     if (state.authEpoch !== epoch) return;
+    if (status === "issued" && result?.status === 202) {
+      const job = safePaperJob(result.body?.job, "document", id);
+      if (result.ok && job) {
+        savePaperJob(job, epoch);
+        state.documentSubmitBusy = false;
+        state.documentSubmitError = "";
+        draw();
+        await startPaperJobPolling(job, epoch);
+        return;
+      }
+    }
     if (!result?.ok || !result.body?.request) {
       if (state.selectedId === id && state.page === "detail") state.documentSubmitError = "documentRequestsUnavailable";
       flash("loginUnavailable");
@@ -259,6 +426,7 @@ export function createDocumentController({ state, flash, draw }) {
       if (state.selectedId === id && state.page === "detail" && state.confirmAction === confirmAction) {
         state.confirmAction = null;
         state.paperIssueDraft = {};
+        state.paperIssueDraftKey = null;
         state.paperReviewConfirmed = false;
         state.rejectReason = "";
         state.formError = false;
@@ -296,5 +464,5 @@ export function createDocumentController({ state, flash, draw }) {
   }
 
   return { transition, downloadDemo, refreshSelected, submitRequest, updateRequestDetail, validateRequestDetails, loadRequests, loadCatalog, prepareCatalogType, prepareCatalogRetirement,
-    cancelCatalogConfirmation, confirmCatalogAction };
+    cancelCatalogConfirmation, confirmCatalogAction, showExistingCatalogType, cancelPaperJobPolling };
 }

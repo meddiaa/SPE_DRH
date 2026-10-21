@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes, createHash } from "node:crypto";
 import mysql from "mysql2/promise";
 import test from "node:test";
+import { waitForPaperJob } from "./support/paper-jobs.mjs";
 import { unzipSync, strFromU8 } from "fflate";
 import { migrate } from "../server/db/migrate.mjs";
 import { createPortalServer } from "../server/server.mjs";
@@ -94,6 +95,18 @@ test("admin provisioning and versioned template issuance are authorized, audited
       names: { fr: "Attestation personnalisée", en: "Custom attestation", ar: "شهادة مخصصة" }, template });
     assert.equal(createdType.status, 201, JSON.stringify(createdType.body));
     const typeId = createdType.body.type.id;
+    const duplicateType = await call(admin, "POST", "/api/admin/document-types", { kind: "attestation",
+      names: createdType.body.type.names, template });
+    assert.equal(duplicateType.status, 409);
+    assert.equal(duplicateType.body.existingType?.id, typeId, "duplicate response must identify the saved catalog entry");
+    for (const viewer of [admin, other]) {
+      const catalog = await call(viewer, "GET", "/api/document-types");
+      assert.equal(catalog.status, 200);
+      assert.equal(catalog.body.types[0].id, typeId, "the newly created document remains first after a fresh read");
+      const savedType = catalog.body.types.find(type => type.id === typeId);
+      assert.ok(savedType?.active, "committed document type must be discoverable by admin and employee");
+      assert.ok(savedType.templateRevisionId, "catalog type retains its editable template link");
+    }
     const templatePath = `/api/admin/document-types/${typeId}/template`;
     assert.equal((await call(other, "GET", templatePath)).status, 403);
     const version1 = await call(admin, "GET", templatePath); assert.equal(version1.body.template.version, 1);
@@ -102,6 +115,11 @@ test("admin provisioning and versioned template issuance are authorized, audited
     const changed = await call(admin, "PUT", templatePath, { template: { ...template, body: template.body.replace("Revision one", "Revision two") },
       expectedVersion: 1, reason: "Approved wording correction" });
     assert.equal(changed.status, 200); assert.equal(changed.body.template.version, 2);
+    const latest = await call(person, "POST", "/api/document-requests", { typeId });
+    assert.equal(latest.status, 201);
+    const latestDetail = await call(hr, "GET", `/api/document-requests/${latest.body.request.id}`);
+    assert.match(latestDetail.body.request.templatePreview.body, /Revision two/u,
+      "subsequent employee requests must use the administrator's updated template");
     assert.equal((await call(admin, "PUT", templatePath, { template, expectedVersion: 1, reason: "A stale change" })).status, 409);
     assert.equal((await call(admin, "PUT", templatePath, { template: { ...template, body: "{{nin}}" }, expectedVersion: 2, reason: "Invalid fields" })).status, 400);
     const detail = await call(hr, "GET", `/api/document-requests/${requestId}`);
@@ -109,7 +127,12 @@ test("admin provisioning and versioned template issuance are authorized, audited
     assert.ok(!detail.body.request.templatePreview.body.includes("{{"));
     for (const action of ["take", "approve", "issue"]) {
       const result = await call(hr, "POST", `/api/document-requests/${requestId}/${action}`, {});
-      assert.equal(result.status, 200, `${action}: ${JSON.stringify(result.body)}`);
+      assert.equal(result.status, action === "issue" ? 202 : 200, `${action}: ${JSON.stringify(result.body)}`);
+      if (action === "issue") {
+        const job = await waitForPaperJob(() => call(hr, "GET", `/api/paper-jobs/${result.body.job.id}`));
+        assert.equal(job.status, "succeeded");
+        assert.equal(job.attempts, 1);
+      }
     }
     assert.match(renderedXml, /Revision one/u); assert.doesNotMatch(renderedXml, /Revision two/u);
     assert.match(renderedXml, /Person1 Synthetic/u); assert.match(renderedXml, /Engineer/u); assert.match(renderedXml, /01\/01\/2010/u);
@@ -128,6 +151,8 @@ test("admin provisioning and versioned template issuance are authorized, audited
     await stop(); await start();
     const again = await login(account(0).username, strongPassword); assert.equal(again.user.role, "employee");
     const savedTemplate = await call(admin, "GET", templatePath); assert.equal(savedTemplate.body.template.version, 2);
+    const restartedCatalog = await call(again, "GET", "/api/document-types");
+    assert.ok(restartedCatalog.body.types.some(type => type.id === typeId && type.active), "custom types survive restart");
     assert.deepEqual((await call(again, "GET", `/api/document-requests/${requestId}/download`)).body, downloaded.body);
     const [audits] = await pool.query("SELECT old_values, new_values, description FROM audit_logs");
     assert.doesNotMatch(JSON.stringify(audits), new RegExp(strongPassword, "u"));

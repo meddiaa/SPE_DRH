@@ -3,6 +3,7 @@ import { appendAudit, appendWorkflow } from "./audit.mjs";
 import { paperIssueFields, validatePaperValues, requiredLeaveDuration } from "../../src/shared/ministry-papers.js";
 import { paperContext, requestFields, readPaperPayload, paperPrefill } from "./paper-data.mjs";
 import { lockSubmissionKey, saveSubmissionResult } from "./request-idempotency.mjs";
+import { paperJobsForRequests } from "./paper-job-queries.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const asIso = value => value instanceof Date ? value.toISOString() : value;
@@ -61,6 +62,7 @@ async function publicRequests(db, rows, viewer, protection, prefill = false) {
     LEFT JOIN leave_balances b ON b.employee_id = r.employee_id
       AND b.leave_type_id = COALESCE(c.balance_type_id, c.leave_type_id) AND b.year = ch.year
     WHERE ch.leave_request_id IN (${marks}) ORDER BY ch.year`, ids);
+  const jobs = await paperJobsForRequests(db, "leave", ids.map(Number));
   const history = new Map();
   const charges = new Map();
   for (const row of actions) {
@@ -90,6 +92,7 @@ async function publicRequests(db, rows, viewer, protection, prefill = false) {
     details: protectedPayload.details || {},
     documentAvailable: !!row.paper_issued_at, issuedAt: row.paper_issued_at ? asIso(row.paper_issued_at) : null,
     manualSignedAt: row.manual_signed_at ? asIso(row.manual_signed_at) : null,
+    ...(jobs.has(Number(row.leave_request_id)) ? { generationJob: jobs.get(Number(row.leave_request_id)) } : {}),
     ...(viewer.role === "hr" ? { issueFields: paperIssueFields(row.template_key),
       ...(prefill ? { paperData: { ...await paperPrefill(db, row.employee_id, row.template_key, protection),
         ...Object.fromEntries(paperIssueFields(row.template_key)

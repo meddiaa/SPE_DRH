@@ -25,6 +25,11 @@ test("runtime grant plan omits DDL and protects audits, revisions and migration 
   assert.match(supplements[1], /^GRANT SELECT ON/u);
   assert.match(supplements[2], /^GRANT SELECT, INSERT, UPDATE ON/u);
   assert.match(supplements[3], /^GRANT SELECT, INSERT ON/u);
+  const paperQueue = runtimeGrants({ database: "fixture", user: "runtime_fixture", tables: ["paper_jobs", "paper_job_queue_control"] });
+  assert.match(paperQueue[0], /^GRANT SELECT, INSERT, UPDATE ON/u);
+  assert.doesNotMatch(paperQueue[0], /DELETE/u);
+  assert.match(paperQueue[1], /^GRANT SELECT, UPDATE \(converter_owner_token, converter_safe_after\) ON/u);
+  assert.doesNotMatch(paperQueue[1], /INSERT|DELETE/u);
 });
 
 test("migration credentials are explicit and never replace runtime configuration", () => {

@@ -13,6 +13,7 @@ import { hashSessionToken, newToken } from "../server/lib/crypto.mjs";
 import { createPersonnelProtection } from "../server/lib/personnel-protection.mjs";
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { waitForPaperJob } from "../tests/support/paper-jobs.mjs";
 
 const port = Number(process.env.TEST_DB_PORT);
 assert.ok(process.env.TEST_DB_USER && process.env.TEST_DB_PASSWORD !== undefined &&
@@ -135,11 +136,15 @@ try {
   await new Promise(resolve => setTimeout(resolve, 1500));
   results.conversionLock = { submissionFinishedWhileConversionPaused: finished, unrelatedReadStatus: unrelatedRead.status };
   releaseConversion();
-  results.conversionLock.issueStatus = (await issuance).status;
+  const queuedIssue = await issuance;
+  results.conversionLock.issueStatus = queuedIssue.status;
+  assert.equal(queuedIssue.status, 202);
+  const issuedJob = await waitForPaperJob(() => call(hr, `/api/paper-jobs/${queuedIssue.body.job.id}`));
+  results.conversionLock.jobStatus = issuedJob.status;
   results.conversionLock.submissionStatus = (await blockedSubmission).status;
   results.conversionLock.submissionMs = round(performance.now() - blockedBegin);
   assert.equal(results.conversionLock.submissionFinishedWhileConversionPaused, true);
-  assert.equal(results.conversionLock.issueStatus, 200);
+  assert.equal(results.conversionLock.jobStatus, "succeeded");
   const [[totals]] = await pool.query(`SELECT (SELECT COUNT(*) FROM document_requests) AS requests,
     (SELECT COUNT(*) FROM workflow_actions WHERE entity_type = 'DOCUMENT_REQUEST' AND action = 'SUBMITTED') AS submissions,
     (SELECT COUNT(*) FROM audit_logs WHERE entity_type = 'DOCUMENT_REQUEST' AND action_type = 'CREATE') AS submissionAudits,

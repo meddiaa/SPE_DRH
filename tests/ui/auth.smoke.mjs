@@ -335,6 +335,7 @@ assert.equal(pathname, "/admin");
 contains("Utilisateurs");
 assert.doesNotMatch(app.innerHTML, /create-account|accountRequests|approve-account|reject-account/u);
 click("navigate", { page: "documentCatalog" });
+await new Promise(setImmediate);
 contains("Catalogue des documents");
 assert.match(app.innerHTML, /class="page-return"[^>]*>\s*<button[^>]*data-action="page-return"[^>]*data-page="dashboard"/);
 assert.ok(app.innerHTML.includes('id="catalog-results"'));
@@ -495,4 +496,40 @@ assert.deepEqual(state.civilStatusDraft, {});
 assert.equal(state.authError, "sessionExpired");
 assert.equal(state.lang, "en", "session expiry preserves the language preference");
 assert.ok(!app.innerHTML.includes("Private synthetic draft"));
-console.log("Frontend smoke test passed: login errors, server roles, employee/RH/admin routing, logout, session-expiry cleanup, FR/EN/AR.");
+sessionUser = null;
+state.csrfToken = "guest-csrf";
+await signIn("admin");
+const beforeCatalogNavigation = calls.filter(call => call.path === "/api/document-types").length;
+click("navigate", { page: "documentCatalog" });
+await new Promise(setImmediate);
+assert.equal(calls.filter(call => call.path === "/api/document-types").length, beforeCatalogNavigation + 1,
+  "opening the administrator catalog fetches current document types");
+click("sign-out"); await new Promise(setImmediate);
+await signIn("employee");
+click("new-request"); await new Promise(setImmediate);
+state.documentCatalog = [...state.documentCatalog];
+state.formKind = "attestation"; state.formType = "workCertificate";
+state.documentRequestDetails = { purpose: "Synthetic draft to preserve" };
+catalogTypes.push({ id: "fresh-on-focus", kind: "attestation", active: true,
+  names: { fr: "Document ajouté ailleurs", en: "Document added elsewhere", ar: "وثيقة مضافة حديثا" } });
+const beforeCatalogFocus = calls.filter(call => call.path === "/api/document-types").length;
+windowListeners.focus?.(); await new Promise(setImmediate);
+assert.equal(calls.filter(call => call.path === "/api/document-types").length, beforeCatalogFocus + 1,
+  "returning to the employee request window refreshes document choices");
+assert.ok(state.documentCatalog.some(type => type.id === "fresh-on-focus"));
+assert.equal(state.formKind, "attestation"); assert.equal(state.formType, "workCertificate");
+assert.deepEqual(state.documentRequestDetails, { purpose: "Synthetic draft to preserve" });
+assert.ok(app.innerHTML.includes('data-action="reload-catalog"'), "employee can refresh available documents explicitly");
+for (const [key, value] of [["actionConfirmation", { action: "submit-document" }],
+  ["adminManagement", { mode: "template" }], ["catalogFormOpen", true], ["documentSubmitBusy", true]]) {
+  const previous = state[key];
+  state[key] = value;
+  const beforeGuardedFocus = calls.filter(call => call.path === "/api/document-types").length;
+  windowListeners.focus?.(); await new Promise(setImmediate);
+  assert.equal(calls.filter(call => call.path === "/api/document-types").length, beforeGuardedFocus,
+    `focus does not interrupt ${key}`);
+  state[key] = previous;
+}
+click("sign-out"); await new Promise(setImmediate);
+
+console.log("Frontend smoke test passed: login errors, server roles, employee/RH/admin routing, logout, session-expiry cleanup, catalog discovery, FR/EN/AR.");

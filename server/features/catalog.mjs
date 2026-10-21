@@ -44,7 +44,8 @@ export function createCatalogFeature(auth, db) {
       names: value.names, template: value.template, actorId, ip, authorize });
     if (result.status === 201) auth.logAuthEvent("document_type_created", request, { actorId: current.session.user.id, typeId: result.type.id, kind: value.kind });
     sendJson(response, result.status, result.type ? { type: result.type } :
-      { error: result.status === 409 ? "Document type already exists" : "Document type limit reached" });
+      { error: result.status === 409 ? "Document type already exists" : "Document type limit reached",
+        ...(result.existingType ? { existingType: result.existingType } : {}) });
     return true;
   }
   return { handle };

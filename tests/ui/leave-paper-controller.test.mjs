@@ -84,6 +84,86 @@ test("RH leave issuance requires review confirmation and sends paper data", asyn
   assert.equal(state.employeeLeaveRequests[0].documentAvailable, true);
 });
 
+test("queued leave issuance refreshes its detail only after the paper job succeeds", async t => {
+  const request = { id: 7, status: "approved", templateKey: "maternity-leave", paperDataLoaded: true,
+    issueFields: [{ key: "doctorName", labelKey: "paperDoctorName", type: "text", required: true, maxLength: 120 }],
+    paperData: { doctorName: "Doctor" }, documentAvailable: false };
+  const state = { ...structuredClone(initialState), signedIn: true, role: "hr", page: "leaveDetail", authEpoch: 1,
+    selectedLeaveId: 7, csrfToken: "csrf", user: { permissions: ["requests.view", "documents.issue"] },
+    employeeLeaveRequests: [request], leaveDecisionBusy: false };
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (path, options = {}) => {
+    calls.push({ path, options });
+    if (path === "/api/leave-requests/7/issue") return response(202, { job: {
+      id: "leave-pdf-7", requestId: 7, kind: "leave", status: "queued", attempts: 0,
+      createdAt: "2026-10-21T08:00:00.000Z", updatedAt: "2026-10-21T08:00:00.000Z"
+    } });
+    if (path === "/api/paper-jobs/leave-pdf-7") return response(200, { job: {
+      id: "leave-pdf-7", requestId: 7, kind: "leave", status: "succeeded", attempts: 1,
+      createdAt: "2026-10-21T08:00:00.000Z", updatedAt: "2026-10-21T08:00:01.000Z"
+    } });
+    if (path === "/api/leave-requests/7") return response(200, { request: { ...request, documentAvailable: true } });
+    throw new Error(`Unexpected request: ${path}`);
+  });
+  const controller = createLeaveJourneyController({ state, draw() {}, pollDelay: async () => {} });
+  controller.openDialog("issue");
+
+  await controller.issue();
+
+  assert.deepEqual(calls.map(call => call.path), [
+    "/api/leave-requests/7/issue", "/api/paper-jobs/leave-pdf-7", "/api/leave-requests/7"
+  ]);
+  assert.equal(state.employeeLeaveRequests[0].documentAvailable, true);
+  assert.equal(state.paperJobs["leave:7"].status, "succeeded");
+  assert.equal(state.leaveDecision, null);
+  assert.deepEqual(state.paperIssueDraft, {});
+});
+
+test("failed leave issuance preserves the HR draft and retries the same job with fresh validated fields", async t => {
+  const request = { id: 7, status: "approved", templateKey: "maternity-leave", paperDataLoaded: true,
+    issueFields: [{ key: "doctorName", labelKey: "paperDoctorName", type: "text", required: true, maxLength: 120 }],
+    paperData: { doctorName: "Doctor" }, documentAvailable: false };
+  const state = { ...structuredClone(initialState), signedIn: true, role: "hr", page: "leaveDetail", authEpoch: 1,
+    selectedLeaveId: 7, csrfToken: "csrf", user: { permissions: ["requests.view", "documents.issue"] },
+    employeeLeaveRequests: [request], leaveDecisionBusy: false };
+  let issuePosts = 0;
+  let jobReads = 0;
+  let retryPayload;
+  t.mock.method(globalThis, "fetch", async (path, options = {}) => {
+    if (path === "/api/leave-requests/7/issue") {
+      issuePosts++;
+      if (issuePosts === 2) retryPayload = JSON.parse(options.body);
+      return response(202, { job: { id: "leave-pdf-7", requestId: 7, kind: "leave", status: "queued", attempts: issuePosts - 1 } });
+    }
+    if (path === "/api/paper-jobs/leave-pdf-7") {
+      jobReads++;
+      return response(200, { job: { id: "leave-pdf-7", requestId: 7, kind: "leave",
+        status: jobReads === 1 ? "failed" : "succeeded", attempts: 2 } });
+    }
+    if (path === "/api/leave-requests/7") return response(200, { request: { ...request, documentAvailable: true } });
+    throw new Error(`Unexpected request: ${path}`);
+  });
+  const controller = createLeaveJourneyController({ state, draw() {}, pollDelay: async () => {} });
+  controller.openDialog("issue");
+
+  await controller.issue();
+
+  assert.equal(state.employeeLeaveRequests[0].documentAvailable, false);
+  assert.equal(state.paperJobs["leave:7"].status, "failed");
+  assert.deepEqual(state.paperIssueDraft, { doctorName: "Doctor" });
+  assert.equal(state.leaveDecision, "issue");
+  assert.equal(state.leaveDecisionBusy, false);
+
+  state.paperIssueDraft.doctorName = "Doctor Retry";
+  await controller.issue();
+
+  assert.equal(issuePosts, 2);
+  assert.deepEqual(retryPayload, { paperData: { doctorName: "Doctor Retry" } });
+  assert.equal(state.employeeLeaveRequests[0].documentAvailable, true);
+  assert.equal(state.paperJobs["leave:7"].status, "succeeded");
+  assert.deepEqual(state.paperIssueDraft, {});
+});
+
 test("leave detail refresh uses its captured request and ignores a stale selection", async t => {
   const request = { id: 7, status: "approved", templateKey: "annual-leave" };
   const state = { ...structuredClone(initialState), signedIn: true, role: "hr", page: "leaveDetail", authEpoch: 1,

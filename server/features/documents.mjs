@@ -6,10 +6,26 @@ import { pageDocumentRequests, getDocumentRequest, submitDocumentRequest, change
 import { requestListQuery } from "../lib/request-list-query.mjs";
 import { auditedRead } from "../db/read-audit.mjs";
 
-export function createDocumentFeature(auth, db, protection, paperConverter) {
+export function createDocumentFeature(auth, db, protection, paperConverter, paperJobs = null) {
   async function handle(request, response, pathname) {
     const list = pathname === "/api/document-requests";
+    const jobMatch = /^\/api\/paper-jobs\/(\d+)$/u.exec(pathname);
     const match = /^\/api\/document-requests\/(\d+)(?:\/(take|approve|reject|issue|download))?$/u.exec(pathname);
+    if (jobMatch) {
+      if (request.method !== "GET") { sendJson(response, 405, { error: "Method not allowed" }, { Allow: "GET" }); return true; }
+      const current = await auth.getSession(request);
+      if (!current) { await denyRequest(db, request, response, 401, { error: "Authentication required" }, current); return true; }
+      const viewer = { role: current.session.user.role, employeeId: current.session.employeeId };
+      if (viewer.role !== "hr" || !auth.hasPermission(current, "documents.issue")) {
+        await denyRequest(db, request, response, 403, { error: "Forbidden" }, current); return true;
+      }
+      const id = Number(jobMatch[1]);
+      if (!Number.isSafeInteger(id) || id < 1 || !paperJobs) { sendJson(response, 404, { error: "Not found" }); return true; }
+      const result = await auditedRead(db, { userId: current.session.userId, ip: request.socket.remoteAddress || null,
+        entityType: "PAPER_JOB", entityId: id }, connection => paperJobs.get(connection, id));
+      sendJson(response, result ? 200 : 404, result ? { job: result } : { error: "Not found" });
+      return true;
+    }
     if (!list && !match) return false;
     const action = match?.[2];
     const method = list ? (request.method === "GET" || request.method === "POST") : action === "download" || !action ? request.method === "GET" : request.method === "POST";
@@ -79,6 +95,14 @@ export function createDocumentFeature(auth, db, protection, paperConverter) {
         parsed.value.reason !== parsed.value.reason.trim() || parsed.value.reason.length < 5 ||
         parsed.value.reason.length > 500 || /[\p{Cc}\p{Cf}<>]/u.test(parsed.value.reason)))) {
       sendJson(response, 400, { error: "Invalid transition details" }); return true;
+    }
+    if (action === "issue" && paperJobs) {
+      const result = await paperJobs.enqueue({ kind: "document", id, paperData: parsed.value.paperData ?? {},
+        templateReviewConfirmed: parsed.value.templateReviewConfirmed, userId, ip, viewer, authorize,
+        sessionHash: current.key });
+      sendJson(response, result.status, result.job ? { job: result.job } : { error: result.error || "Not found" },
+        result.status === 503 ? { "Retry-After": "1" } : {});
+      return true;
     }
     const result = await changeDocumentRequest(db, { id, action, reason: parsed.value.reason,
       paperData: parsed.value.paperData ?? {}, templateReviewConfirmed: parsed.value.templateReviewConfirmed,

@@ -29,7 +29,7 @@ export function catalogResults(s) {
     matchesSearch(s.catalogSearch, ...Object.values(type.names)));
   if (!items.length) return `<div class="empty-state" role="status">${t(s.lang, "noMatchingCatalogTypes")}</div>`;
   return `<p class="filter-count" role="status">${t(s.lang, "resultCount").replace("{count}", items.length)}</p>
-    <div class="table-wrap"><table><thead><tr>${["documentType", "catalogKind", "status", "action"].map(key => `<th scope="col">${t(s.lang, key)}</th>`).join("")}</tr></thead><tbody>${items.map(type => `<tr>
+    <div class="table-wrap"><table><thead><tr>${["documentType", "catalogKind", "status", "action"].map(key => `<th scope="col">${t(s.lang, key)}</th>`).join("")}</tr></thead><tbody>${items.map(type => `<tr data-catalog-type-id="${h(type.id)}" tabindex="-1" class="catalog-row${s.catalogSelectedTypeId === type.id ? " catalog-row--selected" : ""}">
       <td data-label="${t(s.lang, "documentType")}">${h(type.names[s.lang] || type.names.fr)}</td>
       <td data-label="${t(s.lang, "catalogKind")}">${t(s.lang, type.kind)}</td>
       <td data-label="${t(s.lang, "status")}"><span class="status-pill ${type.active === false ? "status--cancelled" : "status--approved"}">${t(s.lang, type.active === false ? "catalogRetiredStatus" : "catalogActive")}</span></td>
@@ -52,6 +52,7 @@ export function documentCatalog(s) {
       <div class="form-grid">${[["nameFr", "catalogNameFr"], ["nameEn", "catalogNameEn"], ["nameAr", "catalogNameAr"]].map(([name, label]) => `<div class="field"><label for="catalog-${name}">${t(s.lang, label)}</label><input id="catalog-${name}" name="${name}" value="${h(draft[name])}" minlength="3" maxlength="120" required></div>`).join("")}</div>
       ${templateEditorFields(s, { language: draft.templateLanguage || s.lang, title: draft.templateTitle || "", body: draft.templateBody || "" })}
       ${s.catalogError ? `<p class="form-error" role="alert">${t(s.lang, s.catalogError)}</p>` : ""}
+      ${s.catalogError === "catalogDuplicate" && s.catalogDuplicateTypeId ? `<div class="button-row">${button(t(s.lang, "showExistingDocument"), "show-existing-catalog-type", "primary")}</div>` : ""}
       <div class="button-row"><button class="button button--primary" type="submit" ${s.catalogBusy ? "disabled" : ""}>${t(s.lang, "addDocumentType")}</button>${button(t(s.lang, "cancel"), "cancel-catalog-form", "secondary")}</div>
     </form></section></div>` : "";
   const selected = s.documentCatalog.find(type => type.id === s.catalogConfirmTypeId);

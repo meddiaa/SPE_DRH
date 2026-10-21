@@ -25,7 +25,7 @@ const leaveFrom = row => ({ id: row.type_id,
 
 export async function listDocumentTypes(db) {
   const [rows] = await db.query(`SELECT * FROM document_catalog_types
-    ORDER BY created_at, type_id`);
+    ORDER BY created_at DESC, type_id DESC`);
   return rows.map(documentFrom);
 }
 
@@ -33,8 +33,8 @@ export async function createDocumentType(pool, { id, kind, names, template, acto
   if (template && templateInputErrors(template).length) return { status: 400 };
   return inTransaction(pool, async db => {
     if (authorize && !await authorize(db)) return { status: 403 };
-    const [sameName] = await db.execute("SELECT type_id FROM document_catalog_types WHERE LOWER(name_fr) = LOWER(?) LIMIT 1 FOR UPDATE", [names.fr]);
-    if (sameName.length) return { status: 409 };
+    const [sameName] = await db.execute("SELECT * FROM document_catalog_types WHERE LOWER(name_fr) = LOWER(?) LIMIT 1 FOR UPDATE", [names.fr]);
+    if (sameName.length) return { status: 409, existingType: documentFrom(sameName[0]) };
     const [count] = await db.query("SELECT COUNT(*) AS total FROM document_catalog_types");
     if (count[0].total >= 100) return { status: 503 };
     await db.execute(`INSERT INTO document_catalog_types
