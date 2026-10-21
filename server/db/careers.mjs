@@ -15,8 +15,9 @@ async function referenceExists(db, table, key, id) {
   return rows.length === 1;
 }
 
-export async function recordCareerDecision(pool, { employeeId, decision, userId, ip }) {
+export async function recordCareerDecision(pool, { employeeId, decision, userId, ip, authorize }) {
   return inTransaction(pool, async db => {
+    if (authorize && !await authorize(db)) return { status: 403, error: "Forbidden" };
     const [employees] = await db.execute(`SELECT employee_id, recruitment_date, direction_id, position_id, grade_id
       FROM employees WHERE employee_id = ? FOR UPDATE`, [employeeId]);
     const previous = employees[0];

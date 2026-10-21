@@ -1,4 +1,5 @@
 import { denyRequest, sendServiceFailure } from "../lib/security-events.mjs";
+import { mutationAuthorizer } from "../lib/authorization.mjs";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { getDocumentTemplate, saveDocumentTemplate } from "../db/document-templates.mjs";
@@ -26,10 +27,8 @@ export function createDocumentTemplatesFeature(auth, db) {
             !parsed.value.template || Object.keys(parsed.value.template).some(key => !["language", "title", "body"].includes(key))) {
           sendJson(response, parsed.error || 400, { error: "Invalid template" }); return true;
         }
-        result = await saveDocumentTemplate(db, { ...actor, ...parsed.value }, async connection => {
-          const fresh = await auth.getSession(request, connection);
-          return fresh?.session.userId === actor.userId && fresh.session.user.role === "admin" && auth.hasPermission(fresh, "catalog.manage");
-        });
+        result = await saveDocumentTemplate(db, { ...actor, ...parsed.value },
+          mutationAuthorizer(auth, request, current, "catalog.manage"));
       }
       const { status, ...body } = result; sendJson(response, status, body);
     } catch (error) { sendServiceFailure(response, error); }

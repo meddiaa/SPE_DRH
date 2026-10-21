@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 const users = {
   employee: { id: "3", username: "employee@example.com", role: "employee", roleId: "employee", permissions: ["requests.create", "requests.view_own", "documents.view_own"], displayName: "Samira Benali", employeeNumber: "EMP-00128" },
-  rh: { id: "2", username: "rh", role: "hr", roleId: "hr", permissions: ["requests.view", "requests.process", "documents.issue", "employees.view", "employees.manage", "payroll.view", "history.view"], displayName: "Agent RH" },
+  rh: { id: "2", username: "rh", role: "hr", roleId: "hr", permissions: ["requests.view", "requests.process", "documents.issue", "employees.view", "employees.manage", "history.view"], displayName: "Agent RH" },
   admin: { id: "1", username: "admin", role: "admin", roleId: "admin", permissions: ["users.view", "audit.view", "catalog.manage", "leave_types.manage"], displayName: "Administrateur" }
 };
 const catalogTypes = [
@@ -295,6 +295,28 @@ click("requests");
 click("open-request", { id: "1043" });
 assert.match(app.innerHTML, /class="page-return"[^>]*>\s*<button[^>]*data-action="page-return"[^>]*data-page="requests"/);
 click("page-return", { page: "requests" });
+click("open-request", { id: "1043" });
+state.rejectReason = "Synthetic previous employee explanation";
+click("show-reject");
+assert.ok(!app.innerHTML.includes("Synthetic previous employee explanation"),
+  "opening a rejection must not reuse a previous employee's explanation");
+listeners.input({ target: { id: "reject-reason", value: "Synthetic cancelled explanation" } });
+click("cancel-confirm");
+assert.equal(state.rejectReason, "", "cancelling a rejection discards its explanation");
+click("show-reject");
+listeners.input({ target: { id: "reject-reason", value: "Synthetic dismissed explanation" } });
+listeners.keydown({ key: "Escape", preventDefault() {} });
+assert.equal(state.confirmAction, null);
+assert.equal(state.rejectReason, "", "Escape discards the rejection explanation");
+click("show-reject");
+listeners.input({ target: { id: "reject-reason", value: "Synthetic first request explanation" } });
+click("requests");
+click("open-request", { id: "1044" });
+click("show-reject");
+assert.ok(!app.innerHTML.includes("Synthetic first request explanation"),
+  "a different request starts with an empty rejection explanation");
+click("cancel-confirm");
+click("requests");
 click("open-request", { id: "1043" });
 click("take");
 await new Promise(setImmediate);

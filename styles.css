@@ -212,11 +212,26 @@ html[dir="rtl"] .workspace-layout .main-shell, html[dir="rtl"] .sidebar, html[di
 .status-guidance { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
 .confirmation-title { color: var(--green); }
 .stepper__number .ui-icon { width: 16px; height: 16px; }
-.help-topics details { padding-block: 18px; border-bottom: 1px solid var(--border); }
-.help-topics details:first-child { padding-top: 0; }
-.help-topics details:last-child { border-bottom: 0; padding-bottom: 0; }
-.help-topics summary { cursor: pointer; color: var(--institutional-blue-hover); font-weight: 700; }
-.help-topics p { margin-bottom: 0; }
+
+/* Account provisioning shares the portal dialogs, stepper and semantic buttons. */
+.account-employee-list { display: grid; gap: 10px; padding: 0; margin: 18px 0; list-style: none; }
+.account-employee-card, .account-identity { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.account-employee-card > div, .account-identity > div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.account-employee-card > div > span, .account-identity > div > span { color: var(--muted); font-size: 14px; }
+.account-identity { margin-bottom: 20px; background: var(--institutional-pale); border-inline-start: 4px solid var(--institutional-blue); }
+.account-role-options { display: grid; gap: 8px; min-width: 0; border: 0; padding: 0; margin: 0 0 20px; }
+.account-role-options legend { margin-bottom: 10px; font-weight: 700; }
+.account-role-option { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
+.account-role-option:has(input:checked) { color: var(--institutional-blue-hover); background: var(--institutional-pale); border-color: var(--institutional-blue); }
+.account-role-option input[type="radio"] { width: 18px; height: 18px; margin: 3px 0 0; flex: 0 0 auto; accent-color: var(--institutional-blue); }
+.account-role-option > span { display: grid; gap: 3px; }
+.account-role-option > span > span { color: var(--muted); font-size: 14px; font-weight: 400; }
+.account-password-actions { margin-bottom: 14px; }
+.account-password-notice { padding: 12px; border-inline-start: 3px solid var(--institutional-blue); background: var(--institutional-pale); }
+@media (max-width: 600px) {
+  .account-employee-card, .account-identity { align-items: stretch; flex-direction: column; gap: 10px; }
+  .account-stepper li { min-height: 52px; }
+}
 
 .main-shell { width: min(100% - 48px, 1200px); margin: 0 auto; padding-block: 28px 40px; flex: 1; }
 .main-shell--login { display: flex; flex-direction: column; }
@@ -533,14 +548,6 @@ tbody tr:hover { background: #fbfcfd; }
 .career-decision { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; margin: 9px 0 0; padding: 10px 12px; background: #f7f8f9; border-radius: 5px; }
 .career-decision dt { color: var(--muted); font-size: 12px; }
 .career-decision dd { margin: 2px 0 0; font-size: 13px; overflow-wrap: anywhere; }
-.payroll-period-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 16px 24px; margin-top: 16px; }
-.payroll-period-controls .field { min-width: min(100%, 260px); flex: 1 1 260px; margin: 0; }
-.payroll-period-status { display: grid; justify-items: start; gap: 4px; min-width: 170px; }
-.payroll-period-status > span:first-child { color: var(--muted); font-size: 12px; }
-.payroll-record-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin: 18px 0 15px; }
-.payroll-record-heading h2 { margin: 0; font-size: 20px; }
-.payroll-record-heading p { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
-.payroll-record-heading + .detail-grid .detail-item:last-child { padding: 12px; background: var(--institutional-pale); border-radius: 5px; }
 .status--paid { color: #176a34; background: #e8f5eb; border-color: #c8e6d0; }
 .status--closed { color: #4b5660; background: #eff1f3; border-color: #d9dfe3; }
 .notice { padding: 13px 15px; background: #edf5fd; border: 1px solid #d0e3f5; border-radius: 6px; color: #25435d; font-size: 14px; }
@@ -626,9 +633,6 @@ html[lang="ar"] .brand__kicker { letter-spacing: 0; }
   .hero-card .button { width: 100%; }
   .form-grid, .detail-grid { grid-template-columns: 1fr; }
   .career-decision { grid-template-columns: 1fr; }
-  .payroll-period-controls { display: grid; gap: 12px; }
-  .payroll-period-controls .field { min-width: 0; }
-  .payroll-period-status { min-width: 0; }
   .button-row { display: grid; grid-template-columns: 1fr; }
   .button-row .button { width: 100%; }
   .button-row--end { justify-content: stretch; }

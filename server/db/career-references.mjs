@@ -137,6 +137,7 @@ export async function publishCareerReferenceSnapshot(pool, input) {
   if (validation.fields.length) return { status: 400, error: "Invalid career references", fields: validation.fields };
   try {
     return await inTransaction(pool, async db => {
+      if (input.authorize && !await input.authorize(db)) return { status: 403, error: "Forbidden" };
       const current = await getActiveCareerReferencesForUpdate(db);
       const currentVersion = current?.version ?? 0;
       if (currentVersion !== input.expectedVersion) return { status: 409, error: "Career reference version conflict", version: currentVersion };

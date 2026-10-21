@@ -1,4 +1,5 @@
 import { denyRequest } from "../lib/security-events.mjs";
+import { mutationAuthorizer } from "../lib/authorization.mjs";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { inTransaction } from "../db/mysql.mjs";
@@ -73,7 +74,8 @@ export function createCareerFeature(auth, pool) {
     if (parsed.error || !validDecision(parsed.value)) {
       sendJson(response, parsed.error || 400, { error: "Invalid career decision" }); return true;
     }
-    const result = await recordCareerDecision(pool, { employeeId, decision: parsed.value, userId, ip });
+    const result = await recordCareerDecision(pool, { employeeId, decision: parsed.value, userId, ip,
+      authorize: mutationAuthorizer(auth, request, current, "employees.manage") });
     sendJson(response, result.status, result.employee ? { employee: result.employee } : { error: result.error });
     return true;
   }

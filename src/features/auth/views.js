@@ -14,6 +14,6 @@ export function login(s) {
     <div class="field module-content"><label for="username">${t(s.lang, "username")}</label><input id="username" name="username" autocomplete="username" required></div>
     <div class="field"><label for="password">${t(s.lang, "password")}</label><div class="password-field"><input id="password" name="password" type="password" autocomplete="current-password" required>${passwordToggle(s, "password")}</div></div>
     ${s.formError || s.authError ? `<p class="form-error" role="alert">${t(s.lang, s.authError || "loginError")}</p>` : ""}
-    <div class="button-row"><button class="button button--primary" type="submit">${t(s.lang, "signIn")}</button><button class="button button--secondary" type="button" data-action="help">${t(s.lang, "help")}</button></div>
+    <div class="button-row"><button class="button button--primary" type="submit">${t(s.lang, "signIn")}</button></div>
     </form>`, "login-card")}</div>`;
 }

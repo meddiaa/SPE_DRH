@@ -57,11 +57,11 @@ export async function verifyCareerSupplementsBrowser({ base, employeeId }) {
     await waitFor("!!document.querySelector('#login-form')");
     await click('[data-lang="en"]');
     await evaluate("document.querySelector('#username').value='rh@example.com';document.querySelector('#password').value='rhrh';document.querySelector('#login-form').requestSubmit()");
-    await waitFor("!!document.querySelector('[data-action=toggle-career-progression-menu]')");
+    await waitFor("!!document.querySelector('[data-action=toggle-career-professional-menu]')");
     await click('[data-action="toggle-career-menu"]');
     assert.equal(await evaluate("document.querySelectorAll('#career-submenu [data-action=navigate]').length"), 3);
     await click('.nav-back');
-    await click('[data-action="toggle-career-progression-menu"]');
+    await click('[data-action="toggle-career-professional-menu"]');
     await waitFor("!!document.querySelector('[data-action=navigate][data-page=careerQualification]')");
     const cases = [
       ["careerQualification", "qualification"], ["careerTraining", "training"],
@@ -69,7 +69,7 @@ export async function verifyCareerSupplementsBrowser({ base, employeeId }) {
     ];
     for (const [page, kind] of cases) {
       if (await evaluate("!!document.querySelector('.nav-back')")) await click('.nav-back');
-      await click('[data-action="toggle-career-progression-menu"]');
+      await click('[data-action="toggle-career-professional-menu"]');
       await click(`[data-action="navigate"][data-page="${page}"]`);
       await waitFor(`!!document.querySelector('[data-action="career-supplement-choose"][data-employee-id="${employeeId}"]:not(:disabled)')`);
       await click(`[data-action="career-supplement-choose"][data-employee-id="${employeeId}"]`);
@@ -104,7 +104,7 @@ export async function verifyCareerSupplementsBrowser({ base, employeeId }) {
       await waitFor("!!document.querySelector('#career-supplement-search')");
     }
     if (await evaluate("!!document.querySelector('.nav-back')")) await click('.nav-back');
-    await click('[data-action="toggle-career-progression-menu"]');
+    await click('[data-action="toggle-career-professional-menu"]');
     await click('[data-action="navigate"][data-page="careerTerminationReasons"]');
     await waitFor("document.querySelector('main').textContent.includes('Resignation')");
     assert.equal(await evaluate("!!document.querySelector('[data-action=career-supplement-new]')"), false);

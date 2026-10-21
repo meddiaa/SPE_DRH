@@ -14,7 +14,7 @@ The project uses Node.js and browser JavaScript without a framework or build ste
 | `src/ui/` | Shared HTML components and escaping for values shown in pages. |
 | `src/ui/navigation.js`, `src/ui/icons.js` | Shared role-based sidebar groups, active parent sections, mobile menu behavior and local labeled icons. Opening the menu updates the DOM without replacing form fields. |
 | `src/shared/i18n.js` | French, English, and Arabic text, date formatting, and shared local search matching. |
-| `src/demo/data.js`, `src/demo/payroll.js` | Fictional presentation and preview records. Normal employee profile, payroll and history screens use authorized database reads. |
+| `src/demo/data.js` | Fictional presentation and preview records. Normal employee profile and history screens use authorized database reads. |
 | `server/server.mjs` | Node server composition and development-only startup checks. |
 | `server/features/` | Authorized HTTP handlers for authentication, catalogs, document requests, and leave requests. |
 | `server/db/` | MySQL pool, migrations, demo seed, repositories, and transactional audit/workflow writes. |
@@ -28,7 +28,6 @@ The project uses Node.js and browser JavaScript without a framework or build ste
 | `server/db/leave-requests.mjs` | Calendar-day accounting, yearly charges, transactional decisions, and audit writes. |
 | `server/db/personnel.mjs` | Paginated employee reads and career history for the RH dossier. |
 | `server/db/form-references.mjs`, `server/features/form-references.mjs` | Versioned civil/administrative options and geography, with database validation and historical snapshots. |
-| `server/db/payroll.mjs`, `server/features/payroll.mjs` | HR-only, audited reads of saved payroll periods, records and elements. |
 | `server/features/profile.mjs` | Employee profile derived exclusively from the authenticated session's employee link. |
 | `server/db/activity.mjs`, `server/features/activity.mjs` | Authorized audit activity with a minimized projection and pagination. |
 | `server/db/rate-limits.mjs`, `server/db/read-audit.mjs` | Durable login quotas and shared transaction-scoped sensitive read audits. |
@@ -52,6 +51,6 @@ The project uses Node.js and browser JavaScript without a framework or build ste
 
 Account requests, rejection reasons, approved accounts, catalog changes, sessions, document and leave requests, leave balances, workflow actions, audits, issued PDF bytes, imported personnel, and import provenance are durable MySQL records. The three sample passwords are development-only; the server binds to loopback and refuses production mode. A real deployment still needs a DRH-approved authoritative employee source, approved signing, TLS, MFA, backups, and retention controls.
 
-The server checks roles, permissions and ownership on protected APIs. Role choices are limited to Employee, RH, and Administration. Normal profiles, payroll reads and audit activity are database backed; payroll calculation/write workflows and other preview modules still require their own implementation. See [the persistence map](data-persistence.md) and [security review](security-review.md) for boundaries and remaining deployment work.
+The server checks roles, permissions and ownership on protected APIs. Role choices are limited to Employee, RH, and Administration. Normal profiles and audit activity are database backed. Payroll and Help are retired; their former routes/controllers are removed. See [the persistence map](data-persistence.md) and [security review](security-review.md) for boundaries and remaining deployment work.
 
 Account registration/review is retired; active navigation exposes implemented modules. Shared action confirmation and semantic button intent live in `src/ui/` and `styles.css`. The admin audit API uses filtered, paginated, minimized records; denied API access is recorded by `server/lib/security-events.mjs`. See [presentation cleanup](presentation-cleanup.md).

@@ -158,13 +158,13 @@ try {
         const menu = await evaluate(`(() => {
           const nav=document.querySelector('.sidebar__links');
           return {links:document.querySelectorAll('#career-submenu button').length,overflow:nav.scrollHeight-nav.clientHeight,
-            back:!!document.querySelector('.nav-back'),unrelated:!!nav.querySelector('[data-page="payroll"]'),scroll:scrollY};
+            back:!!document.querySelector('.nav-back'),unrelated:!!nav.querySelector('[data-page="employees"]'),scroll:scrollY};
         })()`);
         assert.equal(menu.links, 3); assert.ok(menu.back); assert.equal(menu.unrelated, false);
         assert.ok(menu.overflow <= 1, `${lang}: focused career menu fits without scrolling (${menu.overflow}px overflow)`);
         assert.ok(menu.scroll > 0, "expanding career menu does not reveal the dismissed toolbar");
         await click('.nav-back');
-        assert.ok(await evaluate("!!document.querySelector('.sidebar [data-page=payroll]')"), "main menu remains one click away");
+        assert.ok(await evaluate("!!document.querySelector('.sidebar [data-page=employees]')"), "main menu remains one click away");
         await click('.nav-link[data-action="toggle-career-progression-menu"]');
         const progression = await evaluate(`(() => {
           const nav=document.querySelector('.sidebar__links');
@@ -176,11 +176,16 @@ try {
             samePageScroll:scrollY===before,scroll:scrollY,
             overflow:document.documentElement.scrollWidth>innerWidth};
         })()`);
-        assert.equal(progression.links, 8);
+        assert.equal(progression.links, 3);
         assert.ok(progression.lastBottom <= progression.navBottom + 1, "last progression option remains reachable");
         assert.ok(progression.samePageScroll && progression.scroll > 0, "progression navigation scroll does not move page or reveal toolbar");
         assert.equal(progression.overflow, false);
         await click('.nav-back');
+        await click('.nav-link[data-action="toggle-career-professional-menu"]');
+        assert.equal(await evaluate("document.querySelectorAll('#career-professional-submenu button').length"), 5);
+        assert.equal(await evaluate("!!document.querySelector('#career-progression-submenu')"), false);
+        await click('.nav-back');
+
         await click('.nav-link[data-action="toggle-career-menu"]');
         await click('#career-submenu [data-page="careerCivilStatus"]');
         await click('[data-action="career-new-record"]');
@@ -199,7 +204,11 @@ try {
   // Short desktop viewports retain a reachable native navigation overflow.
   await send("Emulation.setDeviceMetricsOverride", { width: 1024, height: 540, deviceScaleFactor: 1, mobile: false }); await settle();
   await evaluate("document.querySelector('.sidebar__links').scrollTop=10000"); await settle();
-  assert.ok(await evaluate("document.querySelector('.sidebar__links').scrollTop>0"), "short screens retain accessible navigation scrolling");
+  assert.ok(await evaluate(`(() => {
+    const nav=document.querySelector('.sidebar__links');
+    const buttons=Array.from(nav.querySelectorAll('button')).filter(button => button.getBoundingClientRect().height>0);
+    return nav.scrollHeight<=nav.clientHeight+1 || (nav.scrollTop>0 && buttons.at(-1).getBoundingClientRect().bottom<=nav.getBoundingClientRect().bottom+1);
+  })()`), "short-screen navigation either fits or scrolls to its last visible action");
   for (const [width, height] of [[390, 844], [844, 390]]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
     await evaluate("window.scrollTo(0,0)"); await settle();

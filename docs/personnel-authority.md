@@ -11,7 +11,6 @@ This describes the implemented readers/writers, not a newly invented ministry po
 | Career history | Dated employee-linked entries and encrypted revisions; retrospective history is separate from the current snapshot |
 | Legacy personnel directory and employee profile | employees, directions, grades, positions and career_events; legacy decisions update this projection transactionally |
 | Ministry-paper prefill | Saved civil identity in the paper's language; current/initial administrative values take precedence for available rank/recruitment fields, with checked legacy fallbacks. Issuance revalidates source versions |
-| Payroll | Existing payroll tables; no automatic recalculation from a workbook edit |
 
 These representations can express different dates, names/languages or reference systems. A workbook label cannot safely be converted into an official grades/positions ID by guessing. Ministry SSO identity/account association, approved reference translations and which workflow activates the official current state remain decisions for DRH.
 

@@ -1,4 +1,5 @@
 import { denyRequest, sendServiceFailure } from "../lib/security-events.mjs";
+import { mutationAuthorizer } from "../lib/authorization.mjs";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { getCareerHistory, getCareerHistoryRevisions, saveCareerHistory } from "../db/career-history.mjs";
@@ -58,7 +59,8 @@ export function createCareerHistoryFeature(auth, pool, protection) {
             body.reason !== body.reason.trim() || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(body.reason)))) {
         sendJson(response, parsed.error || 400, { error: "Invalid career history" }); return true;
       }
-      sendResult(response, await saveCareerHistory(pool, { ...common, entryId, ...body }, protection));
+      sendResult(response, await saveCareerHistory(pool, { ...common, entryId, ...body,
+        authorize: mutationAuthorizer(auth, request, current, "employees.manage") }, protection));
       return true;
     } catch (error) {
       sendServiceFailure(response, error); return true;

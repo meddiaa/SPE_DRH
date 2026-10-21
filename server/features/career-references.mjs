@@ -1,4 +1,5 @@
 import { denyRequest, sendServiceFailure } from "../lib/security-events.mjs";
+import { mutationAuthorizer } from "../lib/authorization.mjs";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { inTransaction } from "../db/mysql.mjs";
@@ -24,7 +25,7 @@ export async function getCareerReferences(pool, actor) {
 
 export async function publishCareerReferences(pool, actor, body) {
   if (!exactBody(body)) return { status: 400, error: "Invalid career reference publication" };
-  return publishCareerReferenceSnapshot(pool, { ...body, actorUserId: actor.userId, ip: actor.ip });
+  return publishCareerReferenceSnapshot(pool, { ...body, actorUserId: actor.userId, ip: actor.ip, authorize: actor.authorize });
 }
 
 export function createCareerReferencesFeature(auth, pool) {
@@ -66,7 +67,8 @@ export function createCareerReferencesFeature(auth, pool) {
     const parsed = await readJsonBody(request, 64 * 1024);
     if (parsed.error) { sendJson(response, parsed.error, { error: "Invalid JSON body" }); return true; }
     let result;
-    try { result = await publishCareerReferences(pool, actor, parsed.value); }
+    try { result = await publishCareerReferences(pool, { ...actor,
+      authorize: mutationAuthorizer(auth, request, current, "career_references.manage") }, parsed.value); }
     catch (error) { sendServiceFailure(response, error, "Career reference publication failed"); return true; }
     if (result.snapshot) sendJson(response, result.status, { snapshot: result.snapshot });
     else sendJson(response, result.status, result);

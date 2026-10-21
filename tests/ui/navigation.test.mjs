@@ -11,7 +11,7 @@ import { canPage } from "../../src/app/access.js";
 
 const permissions = {
   employee: ["requests.create", "requests.view_own", "documents.view_own"],
-  hr: ["requests.view", "requests.process", "documents.issue", "employees.view", "employees.manage", "payroll.view", "history.view"],
+  hr: ["requests.view", "requests.process", "documents.issue", "employees.view", "employees.manage", "history.view"],
   admin: ["users.view", "audit.view", "catalog.manage", "leave_types.manage", "career_references.manage"]
 };
 function pageState(role = "employee", overrides = {}) {

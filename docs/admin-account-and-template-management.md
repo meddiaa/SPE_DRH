@@ -2,7 +2,15 @@
 
 ## Accounts
 
-Open **Users → Create account**. Search the existing personnel register, select the employee, choose Employee, HR or Administrator, enter the username and an initial password of at least 16 characters, then review and confirm. Only personnel with a saved civil-status record and no existing account are selectable. The account is active immediately; no signup or approval queue is restored.
+Open **Users → Create account**. A three-step wizard separates the tasks:
+
+1. **Select employee:** search by name or matricule, page through eligible personnel cards and select the employee. Only personnel with a saved civil-status record and no existing account are selectable.
+2. **Access and credentials:** check the visible employee identity, choose an Employee, HR or Administrator role card, and accept or edit the suggested `agent.<employee_id>` username. Enter and confirm a password of at least 16 characters, or generate a 48-character password from 24 cryptographically random bytes. The generator fills both fields and reveals them for handover; show/hide controls are available. Communicate it to the intended employee through an approved channel before confirming. No password is sent by email or stored in browser persistence.
+3. **Review and confirm:** check employee, matricule, username and role without displaying the password. Back preserves the credential draft; selecting a different employee clears the password. Confirm commits the account; closing a changed dialog requires discard confirmation.
+
+The account is active immediately; no signup or approval queue is restored. Usernames remain editable and server-checked for uniqueness. The suggestion uses a database primary key, not an official identifier or NIN. Existing accounts, APIs and migration requirements are unchanged by the wizard.
+
+Passwords stay in private controller variables, not global state or rendered confirmation HTML. `restoreCredentials()` restores them only into the mounted credential inputs after a redraw. Language changes, review/back and unrelated field errors preserve valid values. Invalid password fields are cleared; reset, successful save, confirmed discard and logout clear the private draft. Unsaved drafts are lost on refresh. This is credential provisioning, not a completed first-login rotation or reset workflow.
 
 `POST /api/admin/users` requires the exact admin role, `users.manage`, origin/CSRF verification and a fresh authorization check within the write transaction. The employee's civil-record version must match. Employee locking plus the database's unique account/employee constraint prevent concurrent duplicate links. Username, salted scrypt password hash, employee association, fixed role, profile and creation audit commit together. Passwords are never returned by the endpoint or written into audit events. Role creation and arbitrary permission assignment remain unavailable.
 
@@ -32,4 +40,4 @@ Stop the portal, run `npm.cmd run db:migrate` with the separate migration creden
 
 Tests cover role/CSRF denial, stale employee links, duplicate/concurrent creation, role login, secret-free responses/audits, pinned wording, optimistic conflicts, encrypted downloads, cross-employee denial, immutable revisions, audit-outage rollback, restart persistence, confirmation dialogs and language switching.
 
-Verified on 20 October 2026: the complete working-tree suite passed **601 tests, zero failures and zero skips**, plus six smoke commands. Real MySQL, actual admin/career browser flows, pagination and Word/PDF checks were enabled. The exact staged feature was additionally exported to a separate directory and passed its own UI/smoke and MySQL/browser/three-language Word conversion gates independently of earlier uncommitted work.
+Verified on 21 October 2026 after the wizard update: the complete working-tree suite passed **605 tests, zero failures and zero skips**, plus six smoke commands. Real disposable MySQL, actual admin/career browser flows, pagination and Word/PDF checks were enabled. The account browser flow exercises employee selection, secure generation, exact credential preservation across all three interface languages, review/back and account creation, with mobile overflow checks during each wizard step. The eleven focused admin controller/view tests also cover conflict recovery, confirmed discard, private-secret cleanup and changing/reselecting employees. The running local portal serves the updated sources and its readiness endpoint returns 200. No database migration is needed for this UI update.

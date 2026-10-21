@@ -199,6 +199,7 @@ export async function saveCareerSupplement(pool, input, protection) {
   }
   try {
     return await inTransaction(pool, async db => {
+      if (input.authorize && !await input.authorize(db)) return { status: 403, error: "Forbidden" };
       const civil = await civilEmployee(db, employeeId, protection, true);
       if (!civil) return { status: 404, error: "Civil employee not found" };
       if (civil.civilVersion !== expectedCivilVersion) return civilConflict();

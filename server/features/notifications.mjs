@@ -1,4 +1,5 @@
 import { denyRequest } from "../lib/security-events.mjs";
+import { mutationAuthorizer } from "../lib/authorization.mjs";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { inTransaction } from "../db/mysql.mjs";
@@ -39,7 +40,9 @@ export function createNotificationFeature(auth, pool) {
     if (parsed.error || Object.keys(parsed.value).length !== 0) {
       sendJson(response, 400, { error: "Invalid notification update" }); return true;
     }
-    const notification = await inTransaction(pool, db => markPaperNotificationRead(db, { id, employeeId, userId, ip }));
+    const notification = await inTransaction(pool, db => markPaperNotificationRead(db, { id, employeeId, userId, ip,
+      authorize: mutationAuthorizer(auth, request, current, "requests.view_own") }));
+    if (notification?.status === 403) { sendJson(response, 403, { error: "Forbidden" }); return true; }
     sendJson(response, notification ? 200 : 404, notification ? { notification } : { error: "Not found" });
     return true;
   }

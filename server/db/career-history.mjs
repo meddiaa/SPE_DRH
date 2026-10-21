@@ -106,6 +106,7 @@ export async function saveCareerHistory(pool, input, protection) {
       (reason !== undefined && (typeof reason !== "string" || reason !== reason.trim() || reason.length > 500 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(reason))) ||
       (editing && (!reason || reason.length < 5))) return { status: 400, error: "Invalid career history" };
   return inTransaction(pool, async db => {
+    if (input.authorize && !await input.authorize(db)) return { status: 403, error: "Forbidden" };
     const civil = await civilEmployee(db, employeeId, protection, true);
     if (!civil) return { status: 404, error: "Civil employee not found" };
     if (civil.civilVersion !== expectedCivilVersion) return conflict();

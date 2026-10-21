@@ -31,13 +31,13 @@ const userQuery = `SELECT u.user_id, u.username, u.employee_id, u.account_status
   LEFT JOIN role_permissions rp ON rp.role_id = r.role_id
   LEFT JOIN permissions perm ON perm.permission_id = rp.permission_id`;
 
-export async function findAccount(db, username) {
-  const [rows] = await db.execute(`${userQuery.replace("SELECT ", "SELECT u.password_hash, ")} WHERE u.username = ? ORDER BY perm.permission_code`, [username]);
+export async function findAccount(db, username, { lock = false } = {}) {
+  const [rows] = await db.execute(`${userQuery.replace("SELECT ", "SELECT u.password_hash, ")} WHERE u.username = ? ORDER BY perm.permission_code${lock ? " LOCK IN SHARE MODE" : ""}`, [username]);
   return usersFromRows(rows)[0] || null;
 }
 
-export async function findAccountById(db, userId) {
-  const [rows] = await db.execute(`${userQuery} WHERE u.user_id = ? ORDER BY perm.permission_code`, [userId]);
+export async function findAccountById(db, userId, { lock = false } = {}) {
+  const [rows] = await db.execute(`${userQuery} WHERE u.user_id = ? ORDER BY perm.permission_code${lock ? " LOCK IN SHARE MODE" : ""}`, [userId]);
   return usersFromRows(rows)[0] || null;
 }
 

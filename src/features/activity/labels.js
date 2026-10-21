@@ -34,7 +34,6 @@ const entityLabels = {
   career: ["Dossier professionnel", "Personnel record", "ملف مهني"],
   documents: ["Documents", "Documents", "الوثائق"],
   leave: ["Congés", "Leave", "العطل"],
-  payroll: ["Paie", "Payroll", "الأجور"],
   personnel: ["Personnel", "Personnel", "الموظفون"],
   references: ["Référentiels", "Reference data", "البيانات المرجعية"],
   security: ["Sécurité", "Security", "الأمن"],
@@ -52,7 +51,7 @@ export function activityEntityLabel(lang, type) {
     /^(USER|ACCOUNT|REGISTRATION)/u.test(type) ? "account" :
       /^(EMPLOYEE|CAREER)/u.test(type) ? "career" :
         /^(DOCUMENT|PAPER_NOTIFICATION)/u.test(type) ? "documents" :
-          /^LEAVE/u.test(type) ? "leave" : /^PAYROLL/u.test(type) ? "payroll" :
+          /^LEAVE/u.test(type) ? "leave" :
             /^(PERSONNEL|DIRECTION)/u.test(type) ? "personnel" :
               /^(FORM_REFERENCE|CAREER_REFERENCE|DOCUMENT_TYPE|LEAVE_TYPE)/u.test(type) ? "references" : "generic";
   return entityLabels[category][localeIndex(lang)];

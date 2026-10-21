@@ -1,4 +1,7 @@
+import { state } from "../app/state.js";
+
 export async function apiRequest(path, options = {}) {
+  const epoch = state.authEpoch;
   const response = await fetch(path, {
     credentials: "same-origin",
     cache: "no-store",
@@ -8,7 +11,7 @@ export async function apiRequest(path, options = {}) {
   if (response.headers.get("content-type")?.includes("application/json")) {
     body = await response.json();
   }
-  if (response.status === 401 && !path.startsWith("/api/auth/")) {
+  if (response.status === 401 && state.authEpoch === epoch && !path.startsWith("/api/auth/")) {
     // Clear private workspace state centrally when the server revokes/expires a
     // session. Controllers then discard stale responses using their auth epoch.
     globalThis.dispatchEvent?.(new Event("portal:session-expired"));

@@ -51,7 +51,7 @@ The browser tabs, address bar, taskbar, news photography, and advertising-like c
 
 - Use a **white institutional header**, about 180–195 px tall including its lower controls row on desktop. Its identity band has a 136 px minimum height and stays pinned at the viewport top: the supplied Algerian flag (about 108 × 72 px), ministry logo (`assets/logo_Ministère des Hydrocarbures_fond blanc.png`, 108 × 108 px), and ministry identity remain visible while scrolling. Preserve image proportions and mirror their sides in Arabic. Show a centered Republic line at 15 px, the approved ministry name at 36 px bold, and a smaller portal title at 18 px. Place language/account controls in a separate normal-flow row below the identity: that row scrolls away beneath the fixed identity. Keep its controls keyboard-accessible by revealing the row on focus. Finish the identity band with an institutional blue rule. The same shared header serves login, employee, RH, admin, and presentation screens.
 - On mobile, retain the flag and ministry logo (68 px wide) at opposite ends of a top row, then place the centered identity text underneath with a 24 px ministry title, an 11 px Republic line and a 14 px portal title. Let text and controls wrap naturally; do not truncate the ministry name or introduce horizontal scrolling. Mirror the identity layout for Arabic and avoid Arabic letter spacing. The identity remains pinned, while its language/account row scrolls normally. Place authenticated navigation in a **white sidebar**, beside the content. Mark the current section with institutional blue and white text; use a pale blue hover state with dark blue text and a visible border accent. Detail pages keep their parent section selected.
-- For signed-out pages, show only the identity, language switch, and assistance link. For signed-in pages, show role-appropriate navigation. The account menu contains `Mon profil` and `Se déconnecter`.
+- For signed-out pages, show only the identity and language switch. For signed-in pages, show role-appropriate navigation. The account menu contains `Mon profil` and `Se déconnecter`.
 - At widths of 900 px or less, keep the emblem and portal name visible and collapse the sidebar behind a labeled `Menu` button that also names the current section. The expanded menu sits in the page flow; it must not cover the form. Opening or closing it must preserve entered form values. Escape closes it and returns focus to the menu button. Keep the language switch reachable.
 
 ### Main area
@@ -71,13 +71,15 @@ The browser tabs, address bar, taskbar, news photography, and advertising-like c
 
 | Workspace | Sidebar groups and actions |
 | --- | --- |
-| Employee | `Accueil`; **Faire une demande** → `Demander un document`, `Demander un congé`; **Suivre mes demandes** → `Demandes de documents`, `Demandes de congé`; `Mes documents délivrés`; `Aide`. `Mon profil` is in the header. |
-| RH | `Tableau de bord`; **Traiter les demandes** → documents, congés, délivrance; **Gestion du personnel** → employés, carrières, paie; historique; aide. |
-| Administration | `Tableau de bord`; **Gestion des accès** → demandes de comptes, utilisateurs; **Gestion des services** → catalogue de documents, types de congé, référentiels de carrière; historique; aide. |
+| Employee | `Accueil`; **Faire une demande** → `Demander un document`, `Demander un congé`; **Suivre mes demandes** → `Demandes de documents`, `Demandes de congé`; `Mes documents délivrés`. `Mon profil` is in the header. |
+| RH | `Tableau de bord`; **Traiter les demandes** → documents, congés, délivrance; **Gestion du personnel** → employés, gestion des carrières, parcours professionnel, dossier professionnel; historique. |
+| Administration | `Tableau de bord`; **Gestion des accès** → utilisateurs; **Gestion des services** → catalogue de documents, types de congé, référentiels de carrière; historique. |
+
+Administrator account creation uses a three-step dialog: **Select employee → Access and credentials → Review**. Show searchable employee cards instead of combining a search field with a second employee dropdown. Keep the selected identity visible in the credentials step, explain each fixed role in a radio card, suggest an editable username, and offer optional secure password generation plus show/hide controls. Preserve valid drafts on language changes and review/back; changing employee clears passwords. Review never displays passwords. Creation requires a green confirmation button; closing a changed draft requires discard confirmation. Use the shared stepper and responsive form layout in all three languages.
 
 Use one shared navigation definition and renderer for all roles. Use labeled icons from the shared local icon set. Active and hover states, spacing, keyboard focus and responsive behavior must match in every workspace. Retain the distinction between implemented modules and sketches; navigation does not make an unfinished module operational.
 
-For RH, keep **Gestion des carrières / Career Management / تسيير المسار المهني** limited to civil status, initial recruitment status and current administrative status. Use a separate **Parcours professionnel / Career Progression / متابعة المسار المهني** menu for grade, senior-position and senior-function histories, qualifications, training/retraining, special situations, end-of-employment records and the read-only termination-reasons reference. Each menu has its own toggle and active state; opening it focuses that group without replacing or clearing drafts. Keep keyboard-reachable overflow on short screens. Employee selection and linked-record actions carry the verified civil employee ID, and Back returns to the correct register. Supplement forms use the existing modal, review/confirmation, error and button styles; internal source sheet/range details belong in developer documentation, not the user flow.
+For RH, keep **Gestion des carrières / Career Management / تسيير المسار المهني** limited to civil status, initial recruitment status and current administrative status. Use a separate **Parcours professionnel / Career Progression / متابعة المسار المهني** menu containing only grade, senior-position and senior-function histories. Give **Dossier professionnel / Professional record / الملف المهني** its own independent sidebar menu for qualifications, training/retraining, special situations, end-of-employment records and the read-only termination-reasons reference. Each menu has its own toggle and active state; opening it focuses that group without replacing or clearing drafts. Keep keyboard-reachable overflow on short screens. Employee selection and linked-record actions carry the verified civil employee ID, and Back returns to the correct register. Supplement forms use the existing modal, review/confirmation, error and button styles; internal source sheet/range details belong in developer documentation, not the user flow.
 
 Show only sections the signed-in user may actually open. A user who is both an employee and an RH agent can have a clearly labeled workspace switch; do not mix personal requests with the RH processing queue on one page.
 
@@ -93,7 +95,7 @@ Show only sections the signed-in user may actually open. A user who is both an e
 - Start with **`Que souhaitez-vous faire ?`** and two large, labeled task cards: **`Demander un document`** and **`Demander un congé`**. Each card gives a short explanation of the action.
 - Put small count badges beside the employee sidebar links for pending document requests, pending leave requests and issued documents available to download. Count only that employee's records; hide zero counts and counts whose source is loading or unavailable. Keep the badges legible in the active blue link and in Arabic. The related list provides the retry action when its source is unavailable.
 - Below, show up to three recent document and leave requests with their type, reference, date, status, a short next-step explanation and a `Voir la demande` action. Only show the signed-in employee's records. Empty states explain where to start. Do not invent processing deadlines.
-- Show each recent request in its own white card, separated by a gap on the gray background. Keep the quick actions visually prominent. Do not add a bottom assistance promotion to the employee home page; the help page remains accessible through navigation and the footer.
+- Show each recent request in its own white card, separated by a gap on the gray background. Keep the quick actions visually prominent. Do not add a bottom assistance promotion or a retired Help entry.
 - Do not expose salary or other sensitive details in dashboard previews unless that employee is authorized to see them.
 
 ### New document request
@@ -119,7 +121,7 @@ Show only sections the signed-in user may actually open. A user who is both an e
 ### RH dashboard and request queue
 
 - Show counts for `Nouvelles`, `En cours`, `À délivrer`, and `Terminées`. Each count links to a filtered list.
-- The queue uses the shared request cards: request reference, employee, document type, submission date, status, handler, and one `Ouvrir` action. Keep search and filters above the list. Other data grids, such as balance calculations, personnel directories and payroll, retain their appropriate table layout.
+- The queue uses the shared request cards: request reference, employee, document type, submission date, status, handler, and one `Ouvrir` action. Keep search and filters above the list. Other data grids, such as balance calculations, personnel directories, retain their appropriate table layout.
 - Give new and pending requests priority visually without flashing colors or noisy alerts. The queue should remain usable with many rows.
 
 ### Request detail and processing
@@ -131,8 +133,8 @@ Show only sections the signed-in user may actually open. A user who is both an e
 
 ### Other RH modules
 
-- Reuse the same header, page-title, filter, table, detail, and form patterns for employee records, career events, leave, attestations, and payroll.
-- Show these modules in navigation only as the corresponding functionality is implemented. Payroll and audit views require narrower permissions than the general request queue.
+- Reuse the same header, page-title, filter, table, detail, and form patterns for employee records, career events, leave and attestations.
+- Show these modules in navigation only as the corresponding functionality is implemented. Audit views require their dedicated permissions.
 
 ### Gestion des carrières
 
@@ -247,3 +249,5 @@ into an older model. Keep the body and its fonts/styles intact. Leave both the
 top reference and delivery-date blanks empty for handwriting; retain actual
 values in database/audit records. Never rewrite source files or previously issued
 PDFs. Website typography uses the supplied fonts independently of PDF body fonts.
+
+Payroll and Help are retired modules. Do not render their sidebar, header, login or footer actions, and do not reintroduce obsolete page routes. Contextual field hints used by active forms are retained.

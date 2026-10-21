@@ -1,4 +1,5 @@
 import { denyRequest } from "../lib/security-events.mjs";
+import { mutationAuthorizer } from "../lib/authorization.mjs";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { auditedRead } from "../db/read-audit.mjs";
@@ -41,6 +42,7 @@ export function createLeaveRequestFeature(auth, db, protection, paperConverter) 
     }
     const userId = current.session.userId;
     const ip = request.socket.remoteAddress || null;
+    const authorize = mutationAuthorizer(auth, request, current, permission);
     if (list && request.method === "GET") {
       const query = requestListQuery(request.url, "leave");
       if (!query) { sendJson(response, 400, { error: "Invalid list filters" }); return true; }
@@ -77,7 +79,7 @@ export function createLeaveRequestFeature(auth, db, protection, paperConverter) 
           !validReason(value.reason, 5, 500)) {
         sendJson(response, 400, { error: "Invalid leave allocation" }); return true;
       }
-      const result = await setLeaveBalance(db, { ...value, userId, ip });
+      const result = await setLeaveBalance(db, { ...value, userId, ip, authorize });
       sendJson(response, result.status, result.balance ? { balance: result.balance } : { error: result.error }); return true;
     }
     if (list) {
@@ -93,7 +95,7 @@ export function createLeaveRequestFeature(auth, db, protection, paperConverter) 
         sendJson(response, 400, { error: "Invalid leave request" }); return true;
       }
       const result = await submitLeaveRequest(db, { ...value, reason: value.reason || "", userId,
-        idempotencyKey, employeeId: viewer.employeeId, ip, viewer }, protection);
+        idempotencyKey, employeeId: viewer.employeeId, ip, viewer, authorize }, protection);
       sendJson(response, result.status, result.request ? { request: result.request } : { error: result.error }); return true;
     }
     const id = Number(match[1]);
@@ -118,11 +120,7 @@ export function createLeaveRequestFeature(auth, db, protection, paperConverter) 
           (value.templateReviewConfirmed !== undefined && value.templateReviewConfirmed !== true)) {
         sendJson(response, 400, { error: "Invalid paper details" }); return true;
       }
-      const result = await issueLeavePaper(db, { id, ...value, userId, ip, viewer,
-        authorize: async connection => {
-          const fresh = await auth.getSession(request, connection);
-          return fresh?.session.userId === userId && fresh.session.user.role === "hr" && auth.hasPermission(fresh, "documents.issue");
-        } }, protection, paperConverter);
+      const result = await issueLeavePaper(db, { id, ...value, userId, ip, viewer, authorize }, protection, paperConverter);
       sendJson(response, result.status, result.request ? { request: result.request } : { error: result.error || "Not found" });
       return true;
     }
@@ -135,7 +133,7 @@ export function createLeaveRequestFeature(auth, db, protection, paperConverter) 
       sendJson(response, 400, { error: "Invalid decision details" }); return true;
     }
     const result = await decideLeaveRequest(db, { id, decision: match[2], reason: value.reason || null,
-      overrideBalance: value.overrideBalance === true, userId, ip, viewer }, protection);
+      overrideBalance: value.overrideBalance === true, userId, ip, viewer, authorize }, protection);
     sendJson(response, result.status, result.request ? { request: result.request } :
       { error: result.error || "Not found", ...(result.shortages ? { shortages: result.shortages } : {}) });
     return true;

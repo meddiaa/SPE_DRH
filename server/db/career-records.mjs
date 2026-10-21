@@ -72,11 +72,12 @@ async function versionsWithData(db, employeeId, protection, lock = false) {
   return { rows, records };
 }
 
-export async function listCareerRecords(pool, { section, q = "", name = "", internalCode = "", status = "", page = 1, userId, ip }, protection, output = null) {
+export async function listCareerRecords(pool, { section, q = "", name = "", internalCode = "", status = "", page = 1, userId, ip, authorize }, protection, output = null) {
   if (!SECTIONS.has(section) || !Number.isSafeInteger(page) || page < 1 || page > 100000 ||
       [q, name, internalCode, status].some(value => typeof value !== "string" || value.length > 100) ||
       (status && !statuses.has(status))) return { status: 400, error: "Invalid search" };
   return inTransaction(pool, async db => {
+    if (authorize && !await authorize(db)) return { status: 403, error: "Forbidden" };
     const clauses = ["r.employee_id = e.employee_id", "r.section = ?"];
     const args = [section];
     if (q) { clauses.push("INSTR(LOWER(CONCAT_WS(' ', e.first_name, e.last_name, e.internal_code, e.employee_number)), LOWER(?)) > 0"); args.push(q); }
@@ -129,9 +130,10 @@ export async function listCareerRecords(pool, { section, q = "", name = "", inte
   });
 }
 
-export async function getCareerRecords(pool, { employeeId, userId, ip }, protection, output = null) {
+export async function getCareerRecords(pool, { employeeId, userId, ip, authorize }, protection, output = null) {
   if (!Number.isSafeInteger(employeeId) || employeeId < 1) return { status: 404, error: "Not found" };
   return inTransaction(pool, async db => {
+    if (authorize && !await authorize(db)) return { status: 403, error: "Forbidden" };
     const employee = await employeeRow(db, employeeId);
     if (!employee) return { status: 404, error: "Not found" };
     const { rows, records } = await versionsWithData(db, employeeId, protection);
@@ -225,6 +227,7 @@ export async function saveCareerRecord(pool, input, protection) {
 
   try {
     return await inTransaction(pool, async db => {
+      if (input.authorize && !await input.authorize(db)) return { status: 403, error: "Forbidden" };
       let employeeId = suppliedId;
       let employee = employeeId ? await employeeRow(db, employeeId, true) : null;
       if (employeeId && !employee) return { status: 404, error: "Not found" };

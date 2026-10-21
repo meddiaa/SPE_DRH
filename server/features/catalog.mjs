@@ -1,4 +1,5 @@
 import { denyRequest } from "../lib/security-events.mjs";
+import { mutationAuthorizer } from "../lib/authorization.mjs";
 import { randomUUID } from "node:crypto";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
@@ -25,8 +26,9 @@ export function createCatalogFeature(auth, db) {
     }
     const actorId = current.session.userId;
     const ip = request.socket.remoteAddress || null;
+    const authorize = mutationAuthorizer(auth, request, current, "catalog.manage");
     if (retireId) {
-      const result = await retireDocumentType(db, { id: retireId, actorId, ip });
+      const result = await retireDocumentType(db, { id: retireId, actorId, ip, authorize });
       if (result.status === 200) auth.logAuthEvent("document_type_retired", request, { actorId: current.session.user.id, typeId: retireId });
       sendJson(response, result.status, result.type ? { type: result.type } : { error: "Document type unavailable" }); return true;
     }
@@ -39,10 +41,7 @@ export function createCatalogFeature(auth, db) {
       sendJson(response, 400, { error: "Invalid document type" }); return true;
     }
     const result = await createDocumentType(db, { id: `type-${randomUUID()}`, kind: value.kind,
-      names: value.names, template: value.template, actorId, ip, authorize: async connection => {
-        const fresh = await auth.getSession(request, connection);
-        return fresh?.session.userId === actorId && fresh.session.user.role === "admin" && auth.hasPermission(fresh, "catalog.manage");
-      } });
+      names: value.names, template: value.template, actorId, ip, authorize });
     if (result.status === 201) auth.logAuthEvent("document_type_created", request, { actorId: current.session.user.id, typeId: result.type.id, kind: value.kind });
     sendJson(response, result.status, result.type ? { type: result.type } :
       { error: result.status === 409 ? "Document type already exists" : "Document type limit reached" });

@@ -5,7 +5,7 @@ import { navigation } from "../../src/ui/navigation.js";
 
 function signedIn(role, lang, page = "dashboard", overrides = {}) {
   const permissions = role === "hr"
-    ? ["employees.view", "employees.manage", "payroll.view"]
+    ? ["employees.view", "employees.manage"]
     : ["users.view"];
   return {
     ...structuredClone(initialState), signedIn: true, role, lang, page,
@@ -13,9 +13,9 @@ function signedIn(role, lang, page = "dashboard", overrides = {}) {
   };
 }
 
-test("HR navigation exposes implemented payroll and omits the illustrative documents page", () => {
+test("HR navigation omits retired payroll, help and illustrative documents", () => {
   const html = navigation(signedIn("hr", "en"));
-  assert.match(html, /data-page="payroll"/u);
+  assert.doesNotMatch(html, /data-page="payroll"|data-page="help"/u);
   assert.doesNotMatch(html, /data-page="documents"/u);
 });
 

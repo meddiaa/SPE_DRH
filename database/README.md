@@ -24,3 +24,21 @@ Migrations 020–025 add session inactivity, audit request correlation, transact
 Optional DB_MIGRATION_USER/DB_MIGRATION_PASSWORD separate migration credentials from the portal's DB_USER/DB_PASSWORD. `npm.cmd run db:runtime-grants -- drh_runtime localhost` prints a plan for a new DBA-provisioned runtime account; it does not create users, change grants or revoke inherited privileges. Set DB_SEED_DEMO=0 when using restricted runtime credentials. Read [security remediation](../docs/security-remediation.md) for deployment limits, export custody, key rotation and verification commands.
 
 Migration **027** adds the administrator account-creation permission and immutable document text revisions pinned by requests. Account creation uses existing users/profiles/role links and their unique employee association. Runtime grants now allow account/profile/role-link inserts while preserving column-restricted user updates and append-only revision history. See [activation and safeguards](../docs/admin-account-and-template-management.md).
+
+## Retired Payroll and Help modules
+
+Migration **028** removes the retired `payroll.view` permission and records the module retirement in the audit log. Help has no dedicated database table. Existing migrations and historical audit events remain unchanged; populated payroll tables are preserved.
+
+After migration, stop the portal and inspect the four legacy payroll tables with:
+
+```powershell
+npm.cmd run db:cleanup -- --allow=payslips,payroll_elements,payroll_records,payroll_periods
+```
+
+If they are empty and have no external dependencies, apply the guarded cleanup:
+
+```powershell
+npm.cmd run db:cleanup -- --apply --allow=payslips,payroll_elements,payroll_records,payroll_periods
+```
+
+Cleanup uses the migration database credentials when configured, removes children before parents, locks and recounts each table before dropping it, and records the operation in `audit_logs`. A populated table or an unexpected inbound foreign key blocks deletion. Restart the portal afterward. Fresh installations also use this explicit cleanup after migration; old migration files must not be rewritten. Newly generated runtime grant plans exclude retired payroll tables; reviewing any previously granted privileges remains a DBA task.

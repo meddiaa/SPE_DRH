@@ -1,4 +1,5 @@
 import { denyRequest, sendServiceFailure } from "../lib/security-events.mjs";
+import { mutationAuthorizer } from "../lib/authorization.mjs";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { exportCareerRegister, printCareerDossier } from "../db/career-exports.mjs";
@@ -30,7 +31,8 @@ export function createCareerExportsFeature(auth, pool, protection, { exportRegis
           [...params.keys()].length || Object.keys(body).some(key => !allowed.includes(key)) || !["fr", "en", "ar"].includes(body.lang)) {
         sendJson(response, parsed.error || 400, { error: "Invalid export request" }); return true;
       }
-      const actor = { userId: current.session.userId, ip: request.socket.remoteAddress || null, lang: body.lang };
+      const actor = { userId: current.session.userId, ip: request.socket.remoteAddress || null, lang: body.lang,
+        authorize: mutationAuthorizer(auth, request, current, ["employees.view", "employees.export"]) };
       let result;
       if (excel) {
         const filters = { section: body.section, q: body.q ?? "", name: body.name ?? "", internalCode: body.internalCode ?? "", status: body.status ?? "" };

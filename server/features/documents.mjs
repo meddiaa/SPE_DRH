@@ -1,4 +1,5 @@
 import { denyRequest } from "../lib/security-events.mjs";
+import { mutationAuthorizer } from "../lib/authorization.mjs";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { pageDocumentRequests, getDocumentRequest, submitDocumentRequest, changeDocumentRequest, downloadDocument } from "../db/documents.mjs";
@@ -31,6 +32,7 @@ export function createDocumentFeature(auth, db, protection, paperConverter) {
     }
     const userId = current.session.userId;
     const ip = request.socket.remoteAddress || null;
+    const authorize = mutationAuthorizer(auth, request, current, permission);
     if (list && request.method === "GET") {
       const query = requestListQuery(request.url, "document");
       if (!query) { sendJson(response, 400, { error: "Invalid list filters" }); return true; }
@@ -49,7 +51,7 @@ export function createDocumentFeature(auth, db, protection, paperConverter) {
         sendJson(response, 400, { error: "Invalid document request" }); return true;
       }
       const result = await submitDocumentRequest(db, { typeId, details: parsed.value.details ?? {},
-        idempotencyKey, userId, employeeId: viewer.employeeId, ip, viewer }, protection);
+        idempotencyKey, userId, employeeId: viewer.employeeId, ip, viewer, authorize }, protection);
       sendJson(response, result.status, result.request ? { request: result.request } : { error: result.error }); return true;
     }
     const id = Number(match[1]);
@@ -80,10 +82,7 @@ export function createDocumentFeature(auth, db, protection, paperConverter) {
     }
     const result = await changeDocumentRequest(db, { id, action, reason: parsed.value.reason,
       paperData: parsed.value.paperData ?? {}, templateReviewConfirmed: parsed.value.templateReviewConfirmed,
-      userId, ip, viewer, authorize: async connection => {
-        const fresh = await auth.getSession(request, connection);
-        return fresh?.session.userId === userId && fresh.session.user.role === "hr" && auth.hasPermission(fresh, "documents.issue");
-      } }, protection, paperConverter);
+      userId, ip, viewer, authorize }, protection, paperConverter);
     sendJson(response, result.status, result.request ? { request: result.request } : { error: result.error || "Not found" });
     return true;
   }

@@ -1,13 +1,15 @@
 import { findAccountById } from "./accounts.mjs";
 import { SESSION_ABSOLUTE_SECONDS, SESSION_IDLE_SECONDS, SESSION_TOUCH_SECONDS } from "../lib/session-policy.mjs";
 
-export async function readSession(db, tokenHash) {
+export async function readSession(db, tokenHash, { lock = false } = {}) {
+  // Mutations use locking current reads, independent of an earlier consistent-read
+  // snapshot, and retain authority locks until their transaction commits.
   const [rows] = await db.execute(`SELECT user_id, csrf_token, expires_at, last_activity_at FROM portal_sessions
     WHERE token_hash = ? AND expires_at > UTC_TIMESTAMP(3)
       AND created_at > UTC_TIMESTAMP(3) - INTERVAL ? SECOND
-      AND last_activity_at > UTC_TIMESTAMP(3) - INTERVAL ? SECOND`, [tokenHash, SESSION_ABSOLUTE_SECONDS, SESSION_IDLE_SECONDS]);
+      AND last_activity_at > UTC_TIMESTAMP(3) - INTERVAL ? SECOND${lock ? " FOR UPDATE" : ""}`, [tokenHash, SESSION_ABSOLUTE_SECONDS, SESSION_IDLE_SECONDS]);
   if (!rows.length) return null;
-  const account = await findAccountById(db, rows[0].user_id);
+  const account = await findAccountById(db, rows[0].user_id, { lock });
   if (!account || account.accountStatus !== "ACTIVE") return null;
   return { key: tokenHash, activityTouchDue: Date.now() - rows[0].last_activity_at.getTime() >= SESSION_TOUCH_SECONDS * 1000,
     session: { user: account.user, userId: account.userId, employeeId: account.employeeId,

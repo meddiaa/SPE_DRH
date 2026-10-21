@@ -1,4 +1,5 @@
 import { denyRequest, sendServiceFailure } from "../lib/security-events.mjs";
+import { mutationAuthorizer } from "../lib/authorization.mjs";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { getCareerRecordHistory, getCareerRecords, listCareerRecords, saveCareerRecord } from "../db/career-records.mjs";
@@ -88,7 +89,8 @@ export function createCareerRecordsFeature(auth, pool, protection) {
         sendJson(response, parsed.error || 400, { error: "Invalid career record" }); return true;
       }
       const result = await saveCareerRecord(pool, { ...common, section, employeeId, data: body.data,
-        expectedVersion: body.expectedVersion, expectedCivilVersion: body.expectedCivilVersion, reason: body.reason }, protection);
+        expectedVersion: body.expectedVersion, expectedCivilVersion: body.expectedCivilVersion, reason: body.reason,
+        authorize: mutationAuthorizer(auth, request, current, permission) }, protection);
       sendJson(response, result.status, result.status === 200 || result.status === 201 ? {
         employee: result.employee, record: result.record, links: result.links
       } : errorBody(result));

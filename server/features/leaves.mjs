@@ -1,4 +1,5 @@
 import { denyRequest } from "../lib/security-events.mjs";
+import { mutationAuthorizer } from "../lib/authorization.mjs";
 import { randomUUID } from "node:crypto";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
@@ -22,8 +23,9 @@ export function createLeaveFeature(auth, db) {
     }
     const actorId = current.session.userId;
     const ip = request.socket.remoteAddress || null;
+    const authorize = mutationAuthorizer(auth, request, current, "leave_types.manage");
     if (retireId) {
-      const result = await retireLeaveType(db, { id: retireId, actorId, ip });
+      const result = await retireLeaveType(db, { id: retireId, actorId, ip, authorize });
       if (result.status === 200) auth.logAuthEvent("leave_type_retired", request, { actorId: current.session.user.id, typeId: retireId });
       sendJson(response, result.status, result.type ? { type: result.type } : { error: "Leave type unavailable" }); return true;
     }
@@ -37,7 +39,7 @@ export function createLeaveFeature(auth, db) {
       sendJson(response, 400, { error: "Invalid leave type" }); return true;
     }
     const result = await createLeaveType(db, { id: `leave-${randomUUID()}`, names: value.names,
-      defaultDays: value.defaultDays, requiresBalance: value.requiresBalance ?? true, actorId, ip });
+      defaultDays: value.defaultDays, requiresBalance: value.requiresBalance ?? true, actorId, ip, authorize });
     if (result.status === 201) auth.logAuthEvent("leave_type_created", request, { actorId: current.session.user.id, typeId: result.type.id });
     sendJson(response, result.status, result.type ? { type: result.type } :
       { error: result.status === 409 ? "Leave type already exists" : "Leave type limit reached" });

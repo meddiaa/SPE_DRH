@@ -4,7 +4,7 @@ This list tracks agreed remaining work. Add other tasks as they are confirmed.
 
 ## Persistence and security
 
-- [x] Split RH navigation into Career Management (civil/initial/current) and Career Progression (three histories and additional workbook records).
+- [x] Split RH navigation into independent Career Management (civil/initial/current), Career Progression (only grade/senior-position/senior-function histories) and Professional Record (additional workbook records and termination reasons) menus.
 - [x] Add employee-linked qualifications, training/retraining, special situations and end-of-employment records, with database references, encrypted corrections, retained revisions and transactional audits.
 - [x] Add a read-only employment-termination reasons list from the supplied workbook. Preserve its distinction from senior-function termination reasons.
 - [ ] Obtain DRH approval of the extracted education/certificate/training/special-situation/termination options and translated labels, required fields and date safeguards. Keep the source dropdown/date anomalies documented in [workbook supplements](career-supplements-workbook.md).
@@ -22,7 +22,7 @@ This list tracks agreed remaining work. Add other tasks as they are confirmed.
 - [ ] Establish protected keyring custody/backup and an audited historical re-encryption procedure. Preserve the original blind-index key and all keys needed by existing ciphertext; test a full infrastructure restore.
 - [ ] Approve the personnel current-state reconciliation policy before synchronizing legacy directory/decisions and encrypted workbook snapshots. See [personnel sources](personnel-authority.md).
 
-- [x] Persist form options/geography, employee profiles, existing payroll reads, audit activity and login quotas; verify restart behavior and access boundaries.
+- [x] Persist form options/geography, employee profiles, audit activity and login quotas; verify restart behavior and access boundaries.
 - [x] Retire self-registration and administrative account approval while preserving existing accounts and historical records. Confirm the ministry's employee/account association policy before implementing its replacement.
 - [x] Add durable actor-scoped document/leave retry keys, fixed-template leave durations, conversion outside database locks and session/permission revalidation before issuance commits.
 - [x] Provide an administrator audit feed with actor, action, outcome, local timestamps, server-side filters and pagination; record minimized authorization denials.
@@ -32,7 +32,6 @@ This list tracks agreed remaining work. Add other tasks as they are confirmed.
 - [ ] Configure ministry SSO/MFA and HTTPS, approve network/proxy settings and replace local demo credentials before deployment.
 - [ ] Separate migration/runtime database principals, independently retain audit logs, and test encrypted storage/backups/key restoration.
 - [ ] Approve retention and capacity limits for durable submission keys, audit events and archived account applications. Expired retry keys must not be removed before the ministry's retry/reconciliation window; historical personnel and issuance evidence must remain recoverable under the approved retention policy.
-- [ ] Complete payroll calculation, controlled payroll edits and approved payslip delivery. Current payroll integration reads existing records only.
 - [ ] Confirm official document templates/signing, personnel sources, retention rules and operational monitoring.
 
 See [the persistence map](data-persistence.md) and [security review](security-review.md) for exact scope.
@@ -113,4 +112,7 @@ See [ministry paper workflows and security boundaries](ministry-papers.md).
 
 - [x] Retire the standalone no-login presentation server and its launch command. Keep synthetic fixtures under the automated test lifecycle; preserve authenticated portal access and saved database records.
 - [x] Update [the HTML developer guide](project-documentation.html) with current role workflows, administrator account creation, editable document revisions, career supplements, API/storage/function maps and explicit remaining limitations. Remove retired presentation launch instructions.
-- [ ] Finish and verify the broader security audit already in progress; draft regressions and optional authorization hooks are not a completed remediation.
+- [x] Reproduce and fix the earlier authorization/session/custom-template regressions, register their tests and map implemented controls to OWASP guidance. See [the OWASP review](reviews/2026-10-21-owasp-review.md) for exact evidence and limitations.
+- [ ] Complete ministry deployment approval: institutional authentication/MFA or an approved local-password reset/first-login-change process; HTTPS/proxy policy; independent audit retention/alerting; least-privilege identities; protected backups/key custody and recovery; session/capacity policy. An OWASP code review is not production certification.
+
+- [x] Retire Payroll and Help navigation, APIs and dedicated code; revoke payroll access and provide audited cleanup of verified empty payroll tables while preserving historical data.

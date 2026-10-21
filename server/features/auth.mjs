@@ -24,11 +24,11 @@ export async function createAuthFeature({ logger, db }) {
   const logAuthEvent = (event, request, fields = {}) => logger(JSON.stringify({
     timestamp: new Date().toISOString(), event, remoteAddress: request.socket.remoteAddress || "unknown", ...fields
   }));
-  const getSession = async (request, connection = db) => {
+  const getSession = async (request, connection = db, { lock = false } = {}) => {
     const token = sessionCookieValue(parseCookies(request.headers.cookie), sessionCookieName);
     if (!token) return null;
     const key = hashSessionToken(token);
-    const current = await readSession(connection, key);
+    const current = await readSession(connection, key, { lock });
     const pathname = new URL(request.url || "/", "http://localhost").pathname;
     if (current?.activityTouchDue && !(request.method === "GET" && pathname === "/api/notifications")) {
       await touchSession(connection, key);
@@ -106,17 +106,34 @@ export async function createAuthFeature({ logger, db }) {
       }
       const sessionToken = newToken();
       const csrfToken = newToken();
-      await inTransaction(db, async connection => {
+      const accepted = await inTransaction(db, async connection => {
+        // Keep session -> account lock ordering consistent with business mutations.
+        if (currentSession) await connection.execute("SELECT token_hash FROM portal_sessions WHERE token_hash = ? FOR UPDATE", [currentSession.key]);
+        await connection.execute("SELECT user_id FROM users WHERE user_id = ? FOR UPDATE", [account.userId]);
+        const fresh = await findAccount(connection, normalizedUsername, { lock: true });
+        // Password hashing happens outside the transaction. A concurrent password,
+        // status or identity-link change invalidates the earlier verification.
+        if (!fresh || fresh.userId !== account.userId || fresh.accountStatus !== "ACTIVE" ||
+            fresh.encodedHash !== account.encodedHash || fresh.employeeId !== account.employeeId) {
+          await appendAudit(connection, { userId: fresh?.userId || null, action: "LOGIN", entityType: "USER",
+            entityId: fresh?.userId || null, ip, status: "FAILED", description: "Login rejected" });
+          return null;
+        }
         await clearRateLimit(connection, "LOGIN_ACCOUNT", accountQuotaKey);
         if (currentSession) await removeSession(connection, currentSession.key);
         await saveSession(connection, hashSessionToken(sessionToken), account.userId, csrfToken, Date.now() + SESSION_TTL_MS);
         await connection.execute("UPDATE users SET last_login = UTC_TIMESTAMP() WHERE user_id = ?", [account.userId]);
         await appendAudit(connection, { userId: account.userId, action: "LOGIN", entityType: "USER", entityId: account.userId, ip, description: "Login success" });
+        return fresh;
       });
-      logAuthEvent("login_success", request, { actorId: account.user.id, role: account.user.role });
+      if (!accepted) {
+        logAuthEvent("login_invalid_credentials", request);
+        sendJson(response, 401, { error: "Invalid username or password" }); return true;
+      }
+      logAuthEvent("login_success", request, { actorId: accepted.user.id, role: accepted.user.role });
       appendCookies(response, [cookie(request, sessionCookieName, sessionToken, { maxAge: Math.floor(SESSION_TTL_MS / 1000) }),
         cookie(request, csrfCookieName, csrfToken, { maxAge: Math.floor(SESSION_TTL_MS / 1000) })]);
-      sendJson(response, 200, { user: account.user, csrfToken }); return true;
+      sendJson(response, 200, { user: accepted.user, csrfToken }); return true;
     }
     if (pathname === "/api/auth/logout") {
       if (request.method !== "POST") { sendJson(response, 405, { error: "Method not allowed" }, { Allow: "POST" }); return true; }

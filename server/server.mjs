@@ -19,7 +19,6 @@ import { createCareerSupplementsFeature } from "./features/career-supplements.mj
 import { createCareerExportsFeature } from "./features/career-exports.mjs";
 import { createCareerReferencesFeature } from "./features/career-references.mjs";
 import { createFormReferencesFeature } from "./features/form-references.mjs";
-import { createPayrollFeature } from "./features/payroll.mjs";
 import { createEmployeeProfileFeature } from "./features/profile.mjs";
 import { createActivityFeature } from "./features/activity.mjs";
 import { createPersonnelProtection } from "./lib/personnel-protection.mjs";
@@ -86,7 +85,6 @@ export async function createPortalServer({
   const careerExports = createCareerExportsFeature(auth, db, protection);
   const careerReferences = createCareerReferencesFeature(auth, db);
   const formReferences = createFormReferencesFeature(auth, db);
-  const payroll = createPayrollFeature(auth, db);
   const profile = createEmployeeProfileFeature(auth, db);
   const activity = createActivityFeature(auth, db);
   const handleAccess = createAccessHandler(auth, db);
@@ -135,7 +133,6 @@ export async function createPortalServer({
       if (await careerSupplements.handle(request, response, url.pathname)) return;
       if (await careerReferences.handle(request, response, url.pathname)) return;
       if (await formReferences.handle(request, response, url.pathname)) return;
-      if (await payroll.handle(request, response, url.pathname)) return;
       if (await profile.handle(request, response, url.pathname)) return;
       if (await activity.handle(request, response, url.pathname)) return;
       if (await personnel.handle(request, response, url.pathname)) return;

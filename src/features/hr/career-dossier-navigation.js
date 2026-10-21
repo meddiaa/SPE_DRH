@@ -1,3 +1,4 @@
+import { setCareerMenuForPage } from "../../ui/navigation.js";
 import { canPage, hasPermission } from "../../app/access.js";
 import { careerRecordSections } from "./career-record-api.js";
 import { careerHistoryPages } from "./career-history-api.js";
@@ -30,8 +31,7 @@ export function createCareerDossierNavigation({ state, records, history, supplem
     const toSupplement = Object.hasOwn(careerSupplementPages, page);
     if (!Object.hasOwn(careerRecordSections, page) && !Object.hasOwn(careerHistoryPages, page) && !toSupplement) return false;
     if (toSupplement && !supplements) return false;
-    state.careerMenuOpen = Object.hasOwn(careerRecordSections, page);
-    state.careerProgressionMenuOpen = !state.careerMenuOpen;
+    setCareerMenuForPage(state, page);
     state.menuOpen = false;
     if (toSupplement) {
       if (fromSupplement) await supplements.openLinked(page, employeeId);

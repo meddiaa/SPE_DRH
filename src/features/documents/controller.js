@@ -223,7 +223,7 @@ export function createDocumentController({ state, flash, draw }) {
       state.documentSubmitError = "documentRequestsUnavailable";
       draw(); return;
     }
-    if (status === "issued" && request.templateKey) {
+    if (status === "issued" && (request.templateKey || request.customTemplate)) {
       if (request.templateReviewRequired && !state.paperReviewConfirmed) {
         state.documentSubmitError = "paperReviewConfirmationRequired";
         draw(); return;
@@ -244,7 +244,7 @@ export function createDocumentController({ state, flash, draw }) {
     try {
       result = await apiRequest(`/api/document-requests/${id}/${action}`, { method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken },
-        body: JSON.stringify(status === "issued" && request.templateKey ? {
+        body: JSON.stringify(status === "issued" && (request.templateKey || request.customTemplate) ? {
           paperData: state.paperIssueDraft || {}, ...(request.templateReviewRequired ? { templateReviewConfirmed: true } : {})
         } : reason ? { reason } : {}) });
     } catch { /* handled by the shared failure branch below */ }

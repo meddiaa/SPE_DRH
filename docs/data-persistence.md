@@ -1,6 +1,6 @@
 # Database persistence map
 
-The authenticated portal uses the configured MySQL database for saved business records. The separate presentation server uses fictional fixtures and has no database or writable APIs. Save/Confirm makes fields durable; unsaved drafts remain temporary and are not stored in browser storage.
+The authenticated portal uses the configured MySQL database for saved business records. Automated UI tests use isolated fictional fixtures; there is no standalone presentation launch. Save/Confirm makes fields durable; unsaved drafts remain temporary and are not stored in browser storage.
 
 | Data | Tables |
 | --- | --- |
@@ -16,7 +16,6 @@ The authenticated portal uses the configured MySQL database for saved business r
 | Document catalog, requests, issuance and PDF bytes | `document_catalog_types`, `document_requests`, `documents`, `document_files`, `attestations` |
 | Leave types, requests, balances and yearly charges | `leave_types`, `leave_type_catalog`, `leave_requests`, `leave_balances`, `leave_request_charges` |
 | Career decisions and personnel imports | `career_events`, `personnel_import_batches`, import source columns |
-| Payroll periods, amounts, elements and payslip metadata | Existing `payroll_periods`, `payroll_records`, `payroll_elements`, `payslips` |
 | Workflow and audit history | `workflow_actions`, `audit_logs` |
 | Transactional minimal audit export evidence | `audit_export_outbox` |
 
@@ -24,8 +23,8 @@ Migration 011 imports the current form/geography baseline into typed, versioned 
 
 Migration 013 adds durable security quotas. Historical migrations are not rewritten. Run `npm.cmd run db:migrate` before starting updated code. Existing records are preserved.
 
-Passwords remain salted scrypt hashes, session tokens remain hashed, and sensitive career payloads/reasons remain encrypted. Profile identity comes exclusively from the verified session. Payroll needs the HR role and permission; salary amounts load only on detail. Sensitive reads commit a minimized audit entry before delivery.
+Passwords remain salted scrypt hashes, session tokens remain hashed, and sensitive career payloads/reasons remain encrypted. Profile identity comes exclusively from the verified session. Sensitive reads commit a minimized audit entry before delivery.
 
-Payroll currently reads saved records. Salary calculations, payroll-entry workflows and payslip-file downloads still need implementation/approved rules. Notifications, official signing/templates and institutional SSO remain separate work. UI translations, form definitions, validation code and fixed security policy belong in code; credentials and encryption keys belong in protected configuration.
+Payroll and Help are retired. Help had no dedicated storage; guarded cleanup removes only empty obsolete payroll tables and preserves populated historical records. Notifications, official signing/templates and institutional SSO remain separate work. UI translations, form definitions, validation code and fixed security policy belong in code; credentials and encryption keys belong in protected configuration.
 
 Account applications are historical only: no signup/review API or UI remains. Migration 018 stores document/leave submission idempotency keys in `request_idempotency`; migration 019 removes the retired account-review grant. Empty obsolete tables can be inspected using `npm.cmd run db:cleanup`. Populated tables and all migration/audit history are preserved.

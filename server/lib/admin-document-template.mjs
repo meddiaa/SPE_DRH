@@ -40,7 +40,7 @@ export async function buildAdminDocument(template, values, { convert = convertWo
   const rtl = template.language === "ar";
   const paragraph = (text, title = false) => `<w:p><w:pPr>${rtl ? '<w:bidi/>' : ''}<w:jc w:val="${title ? "center" : rtl ? "right" : "left"}"/><w:spacing w:after="160"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>${rtl ? '<w:rtl/>' : ''}${title ? '<w:b/><w:bCs/>' : ''}<w:sz w:val="${title ? "32" : "26"}"/><w:szCs w:val="${title ? "32" : "26"}"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>`;
   const body = paragraph(filled.title, true) + filled.body.split("\n").map(line => paragraph(line)).join("") + section;
-  archive["word/document.xml"] = strToU8(xml.replace(/<w:body\b[^>]*>[\s\S]*?<\/w:body>/u, `<w:body>${body}</w:body>`));
+  archive["word/document.xml"] = strToU8(xml.replace(/<w:body\b[^>]*>[\s\S]*?<\/w:body>/u, () => `<w:body>${body}</w:body>`));
   const letterhead = await readMinistryLetterhead();
   const docx = applyMinistryLetterhead(Buffer.from(zipSync(archive, { level: 6 })), letterhead);
   const pdf = await convert(docx);

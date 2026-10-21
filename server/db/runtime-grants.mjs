@@ -6,12 +6,12 @@ export function runtimeGrants({ database, user, host = "localhost", tables }) {
       !["localhost", "127.0.0.1"].includes(host) || !Array.isArray(tables)) throw new Error("Invalid runtime principal");
   const principal = `'${user}'@'${host}'`;
   const readOnly = new Set(["schema_migrations", "roles", "permissions", "role_permissions",
-    "positions", "grades", "directions", "payroll_periods", "payroll_records", "payroll_elements", "payslips",
+    "positions", "grades", "directions",
     "active_form_reference_version", "account_applications", "career_supplement_reference_snapshots", "active_career_supplement_reference_snapshot"]);
   const appendOnly = new Set(["audit_logs", "document_files", "career_events", "personnel_import_batches", "leave_request_charges", "user_roles", "user_profiles"]);
   return tables.map(table => {
     if (!/^[A-Za-z0-9_]{1,64}$/u.test(table)) throw new Error("Invalid table identifier");
-    if (table === "audit_export_outbox") return null;
+    if (["audit_export_outbox", "payroll_periods", "payroll_records", "payroll_elements", "payslips"].includes(table)) return null;
     const privileges = readOnly.has(table) || table.startsWith("form_reference_") ? "SELECT" :
       table === "users" ? "SELECT, INSERT, UPDATE (last_login)" :
       appendOnly.has(table) || table.endsWith("_revisions") || table.startsWith("career_reference_") ? "SELECT, INSERT" :

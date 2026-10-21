@@ -49,6 +49,8 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.careerChoosePageSize = 25;
     state.careerChooseTotal = 0;
     state.careerMenuOpen = false;
+    state.careerProgressionMenuOpen = false;
+    state.careerProfessionalMenuOpen = false;
     state.careerSectionMode = "list";
     state.careerActionConfirmation = null;
     state.careerActionBaseline = null;
@@ -106,6 +108,9 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.documentRequestDetails = {};
     state.paperIssueDraft = {};
     state.paperReviewConfirmed = false;
+    state.confirmAction = null;
+    state.rejectReason = "";
+    state.search = "";
     state.manualSignatureTarget = null;
     state.manualSignatureBusy = false;
     state.manualSignatureError = false;
@@ -153,9 +158,6 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.selectedId = null;
     state.careerSearch = "";
     state.careerSelectedEmployeeId = null;
-    state.payrollSearch = "";
-    state.payrollPeriod = "";
-    state.payrollSelectedRecordId = null;
     state.page = "login";
     window.history.replaceState(null, "", "/");
   }

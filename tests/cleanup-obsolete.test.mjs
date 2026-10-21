@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cleanupObsoleteTables, parseCleanupArgs } from "../server/db/cleanup-obsolete.mjs";
+import { cleanupObsoleteTables, parseCleanupArgs, obsoleteTableAllowlist } from "../server/db/cleanup-obsolete.mjs";
 
 function fakeDb({ exists = true, rows = 0, rowsAfterLock = rows, foreignKeys = [] } = {}) {
   const calls = [];
@@ -29,11 +29,43 @@ function fakeDb({ exists = true, rows = 0, rowsAfterLock = rows, foreignKeys = [
 }
 
 test("cleanup CLI defaults to dry run and apply requires the exact allowlist", () => {
-  assert.deepEqual(parseCleanupArgs([]), { apply: false, tables: ["account_applications"] });
+  assert.deepEqual(parseCleanupArgs([]), { apply: false, tables: [...obsoleteTableAllowlist] });
   assert.deepEqual(parseCleanupArgs(["--apply", "--allow=account_applications"]), { apply: true, tables: ["account_applications"] });
   for (const args of [["--apply"], ["--apply", "--allow=account_applications,account_applications"],
     ["--apply", "--allow=audit_logs"], ["--allow=schema_migrations"], ["--force"]]) {
     assert.throws(() => parseCleanupArgs(args));
+  }
+});
+
+test("retired payroll cleanup understands dependencies and never deletes populated tables", async () => {
+  const tables = ["payslips", "payroll_elements", "payroll_records", "payroll_periods"];
+  assert.deepEqual(parseCleanupArgs([`--allow=${tables.join(",")}`]).tables, tables);
+  const references = { payslips: "payroll_records", payroll_elements: "payroll_records", payroll_records: "payroll_periods" };
+  for (const populated of [false, true]) {
+    const remaining = new Set(tables), drops = [];
+    const db = { async query(sql) {
+      if (sql === "SELECT DATABASE() AS schema_name") return [[{ schema_name: "fixture" }]];
+      const count = /^SELECT COUNT\(\*\) AS total FROM `([a-z_]+)`$/u.exec(sql);
+      if (count) return [[{ total: populated && count[1] === "payroll_records" ? 1 : 0 }]];
+      if (sql.startsWith("LOCK TABLES") || sql === "UNLOCK TABLES") return [[]];
+      const drop = /^DROP TABLE `([a-z_]+)`$/u.exec(sql);
+      if (drop) {
+        assert.ok(!Object.entries(references).some(([child, parent]) => parent === drop[1] && remaining.has(child)));
+        drops.push(drop[1]); remaining.delete(drop[1]); return [[]];
+      }
+      throw new Error(`Unexpected SQL: ${sql}`);
+    }, async execute(sql, params) {
+      if (sql.startsWith("INSERT INTO audit_logs")) return [{}];
+      if (sql.includes("table_name = 'schema_migrations'")) return [[{ total: 1 }]];
+      if (sql.includes("table_type = 'BASE TABLE'")) return [[{ total: remaining.has(params[1]) ? 1 : 0 }]];
+      if (sql.includes("key_column_usage")) return [Object.entries(references)
+        .filter(([child, parent]) => parent === params[1] && remaining.has(child))
+        .map(([child]) => ({ table_name: child, table_schema: "fixture", constraint_name: "fixture_fk" }))];
+      throw new Error(`Unexpected execute: ${sql}`);
+    }, async getConnection() { return { query: db.query, execute: db.execute, release() {} }; } };
+    const result = await cleanupObsoleteTables(db, { tables: [...tables].reverse(), apply: true });
+    assert.deepEqual(drops, populated ? [] : tables);
+    assert.deepEqual(result.applied, drops);
   }
 });
 

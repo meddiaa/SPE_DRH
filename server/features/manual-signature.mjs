@@ -1,4 +1,5 @@
 import { denyRequest } from "../lib/security-events.mjs";
+import { mutationAuthorizer } from "../lib/authorization.mjs";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { recordManualSignature } from "../db/manual-signature.mjs";
@@ -23,7 +24,8 @@ export function createManualSignatureFeature(auth, db) {
       sendJson(response, 400, { error: "Confirm the physical signature and DRH stamp" }); return true;
     }
     const result = await recordManualSignature(db, { entityType: match[1] === "document-requests" ? "DOCUMENT_REQUEST" : "LEAVE_REQUEST",
-      id, userId: current.session.userId, ip: request.socket.remoteAddress || null });
+      id, userId: current.session.userId, ip: request.socket.remoteAddress || null,
+      authorize: mutationAuthorizer(auth, request, current, "documents.issue") });
     sendJson(response, result.status, result.status === 200 ? { recorded: true } : { error: "Paper unavailable or already confirmed" });
     return true;
   } };

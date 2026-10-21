@@ -3,7 +3,8 @@ import { hasPermission } from "../../app/access.js";
 import { accountInputErrors, templateInputErrors, documentTemplateFields } from "../../shared/admin-management.js";
 
 const empty = () => ({ mode: "", loading: false, busy: false, error: "", fields: [], confirm: false, discard: false,
-  draft: {}, baseline: "", employees: [], selected: null, q: "", page: 1, total: 0, typeId: "", version: 0, reason: "" });
+  draft: {}, baseline: "", employees: [], selected: null, q: "", page: 1, total: 0, accountStep: 1,
+  passwordVisible: false, passwordGenerated: false, typeId: "", version: 0, reason: "" });
 export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog, request = apiRequest }) {
   let generation = 0, password = "", confirmationPassword = "";
   const current = () => state.adminManagement;
@@ -17,9 +18,10 @@ export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog,
     if (data.mode === "account") {
       if (value("username") !== undefined) data.draft.username = value("username");
       if (value("role") !== undefined) data.draft.role = value("role");
-      if (value("employeeId") !== undefined) data.selected = data.employees.find(item => String(item.id) === value("employeeId")) ||
-        (String(data.selected?.id) === value("employeeId") ? data.selected : null);
-      if (value("password") !== undefined) password = value("password");
+      if (value("password") !== undefined) {
+        if (password !== value("password")) data.passwordGenerated = false;
+        password = value("password");
+      }
       if (value("confirmPassword") !== undefined) confirmationPassword = value("confirmPassword");
     } else {
       for (const [key, name] of [["language", "templateLanguage"], ["title", "templateTitle"], ["body", "templateBody"]]) {
@@ -28,8 +30,37 @@ export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog,
       if (value("reason") !== undefined) data.reason = value("reason");
     }
   }
+  function selectEmployee(id) {
+    const data = current();
+    if (!allowed("users.manage") || data.mode !== "account" || data.accountStep !== 1 || data.loading || data.busy || data.confirm || data.discard) return;
+    const selected = data.employees.find(person => String(person.id) === String(id));
+    if (!selected) return;
+    if (data.selected?.id !== selected.id) {
+      password = ""; confirmationPassword = ""; data.passwordVisible = false; data.passwordGenerated = false;
+      if (!data.draft.username || data.draft.username === `agent.${data.selected?.id}`) data.draft.username = `agent.${selected.id}`;
+    }
+    data.selected = selected; data.accountStep = 2; data.fields = []; data.error = ""; draw();
+  }
+  function restoreCredentials(form) {
+    const data = current();
+    if (!form || !allowed("users.manage") || data.mode !== "account" || data.accountStep !== 2 || data.confirm || data.discard) return;
+    const input = name => form.elements?.namedItem?.(name) ?? form.elements?.[name];
+    if (input("password")) input("password").value = password;
+    if (input("confirmPassword")) input("confirmPassword").value = confirmationPassword;
+  }
+  function generatePassword() {
+    const data = current();
+    if (!allowed("users.manage") || data.mode !== "account" || data.accountStep !== 2 || data.busy || data.confirm || data.discard) return;
+    try {
+      const bytes = globalThis.crypto.getRandomValues(new Uint8Array(24));
+      password = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+      confirmationPassword = password; data.passwordGenerated = true; data.passwordVisible = true;
+      data.fields = data.fields.filter(field => !["password", "confirmPassword"].includes(field)); data.error = "";
+    } catch { data.error = "failed"; }
+    draw();
+  }
   async function loadEmployees(page = 1, q = current().q) {
-    if (!allowed("users.manage") || current().mode !== "account" || current().busy) return;
+    if (!allowed("users.manage") || current().mode !== "account" || current().accountStep !== 1 || current().busy || current().discard) return;
     const data = current(), epoch = state.authEpoch, serial = ++generation;
     data.loading = true; data.page = page; data.q = String(q).trim().slice(0, 100); data.error = ""; draw();
     try {
@@ -64,6 +95,7 @@ export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog,
     if (!data.mode || data.busy || data.loading || data.confirm || data.discard) return;
     capture(form); data.error = "";
     if (data.mode === "account") {
+      if (data.accountStep !== 2 || !data.selected) return;
       data.draft.username = data.draft.username.trim().toLowerCase();
       data.fields = accountInputErrors({ ...data.draft, password, employeeId: data.selected?.id,
         expectedCivilVersion: data.selected?.civilVersion });
@@ -74,8 +106,11 @@ export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog,
       data.reason = data.reason.trim();
       if (data.reason.length < 5 || data.reason.length > 500 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(data.reason)) data.fields.push("reason");
     }
-    if (data.fields.length) { data.error = "invalid"; password = ""; confirmationPassword = ""; }
-    else data.confirm = true;
+    if (data.fields.length) {
+      data.error = "invalid";
+      if (data.fields.includes("password")) { password = ""; data.passwordGenerated = false; }
+      if (data.fields.includes("password") || data.fields.includes("confirmPassword")) confirmationPassword = "";
+    } else { data.confirm = true; data.passwordVisible = false; }
     draw();
   }
   async function save() {
@@ -109,14 +144,23 @@ export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog,
     input.dispatchEvent(new Event("input", { bubbles: true })); input.focus({ preventScroll: true });
   }
   return { reset, capture, review, save, close, dirty, loadEmployees, openAccount, openTemplate, insertToken,
+    selectEmployee, restoreCredentials, generatePassword,
     handle(action, target, form) {
       if (!action.startsWith("management-") && action !== "edit-document-template" && action !== "create-user-account") return false;
       if (action === "create-user-account") void openAccount();
       else if (action === "edit-document-template") void openTemplate(target.dataset.id);
       else if (action === "management-close") { capture(form); close(); }
       else if (action === "management-discard" && current().discard && !current().busy) { reset(); draw(); }
-      else if (action === "management-back" && !current().busy) { current().confirm = false; password = ""; confirmationPassword = ""; draw(); }
+      else if (action === "management-back" && !current().busy && !current().discard) { current().confirm = false; draw(); }
       else if (action === "management-save") void save();
+      else if (action === "management-select-employee") selectEmployee(target.dataset.id);
+      else if (action === "management-change-employee" && current().mode === "account" && !current().busy && !current().confirm && !current().discard) {
+        capture(form); current().accountStep = 1; current().passwordVisible = false; void loadEmployees(current().page);
+      }
+      else if (action === "management-generate-password") { capture(form); generatePassword(); }
+      else if (action === "management-toggle-password" && current().mode === "account" && !current().busy && !current().confirm && !current().discard) {
+        capture(form); current().passwordVisible = !current().passwordVisible; draw();
+      }
       else if (action === "management-employees-page") { capture(form); void loadEmployees(Number(target.dataset.page)); }
       return true;
     } };

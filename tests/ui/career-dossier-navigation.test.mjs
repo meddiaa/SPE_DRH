@@ -32,7 +32,8 @@ test("new workbook sections navigate with the same civil employee and return to 
     assert.equal(await navigation.openLinked(page, "12"), true);
     assert.equal(state.careerSupplements.employee.id, 12);
     assert.equal(state.careerMenuOpen, false);
-    assert.equal(state.careerProgressionMenuOpen, true);
+    assert.equal(state.careerProgressionMenuOpen, false);
+    assert.equal(state.careerProfessionalMenuOpen, true);
     assert.equal(careerListDestination(state), page);
     assert.match(render(state), new RegExp(`data-action="page-return"[^>]*data-page="${page}"`, "u"));
   }

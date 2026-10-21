@@ -13,7 +13,7 @@ import { refreshCareerComputedControls } from "../features/hr/career-calculation
 import { createCareerSectionController, isCareerList } from "../features/hr/career-section-controller.js";
 import { createCareerActionConfirmation, careerFormHasUnsavedChanges } from "../features/hr/career-action-confirmation.js";
 import { restorePageLocation, rememberPageLocation } from "../app/location.js";
-import { focusFormStep, focusCareerMenu, createWorkspaceScrolling } from "../ui/navigation.js";
+import { focusFormStep, focusCareerMenu, setCareerMenuForPage, toggleCareerMenu, careerMenuActions, createWorkspaceScrolling } from "../ui/navigation.js";
 import { updatePaperDetail, validatePaperDetails } from "../features/documents/paper-fields.js";
 import { isValidLeaveDateRange } from "../features/leaves/employee-request-controller.js";
 
@@ -22,8 +22,7 @@ const workspaceScrolling = createWorkspaceScrolling({ root: app });
 const initialRole = location.hash.slice(1).split("/")[0];
 let state = presentationState(presentationRoles.includes(initialRole) ? initialRole : "employee", readLanguagePreference());
 state.page = restorePageLocation(state, location.hash, true);
-state.careerMenuOpen = careerSectionPages.has(state.page) || state.page === "careers";
-state.careerProgressionMenuOpen = !!careerHistoryPages[state.page] || !!careerSupplementPages[state.page] || state.page === "careerTerminationReasons";
+setCareerMenuForPage(state, state.page);
 if (isCareerList(state)) loadPresentationPersonnel(state);
 let civilStatus = createCivilStatusController({ state, draw });
 let administrativeStatus = createAdministrativeStatusController({ state, draw });
@@ -73,8 +72,7 @@ function go(page) {
     state.employeeLeaveError = "";
   }
   careerSections.reset();
-  state.careerMenuOpen = careerSectionPages.has(page) || page === "careers";
-  state.careerProgressionMenuOpen = !!careerHistoryPages[page] || !!careerSupplementPages[page] || page === "careerTerminationReasons";
+  setCareerMenuForPage(state, page);
   if (!state.careerMenuOpen) state.careerWorkbookContext = {};
   state.page = page;
   if (isCareerList(state)) loadPresentationPersonnel(state);
@@ -252,7 +250,7 @@ app.addEventListener("click", event => {
   if (!target) return;
   const { action } = target.dataset;
   if (state.careerActionConfirmation && !["career-action-cancel", "career-action-confirm"].includes(action)) return;
-  if (["language", "menu", "toggle-career-menu", "toggle-career-progression-menu"].includes(action)) {
+  if (["language", "menu", ...Object.keys(careerMenuActions)].includes(action)) {
     careerSections.capture(app.querySelector("#civil-status-form, #administrative-status-form"));
   }
   if (action === "career-action-cancel") {
@@ -268,13 +266,12 @@ app.addEventListener("click", event => {
   } else if (action === "menu") {
     state.menuOpen = !state.menuOpen;
     draw();
-  } else if (["toggle-career-menu", "toggle-career-progression-menu"].includes(action)) {
+  } else if (Object.hasOwn(careerMenuActions, action)) {
     if (state.role !== "hr" || !canPage(state, "careers")) return;
-    const progression = action === "toggle-career-progression-menu";
-    if (progression) { state.careerProgressionMenuOpen = !state.careerProgressionMenuOpen; state.careerMenuOpen = false; }
-    else { state.careerMenuOpen = !state.careerMenuOpen; state.careerProgressionMenuOpen = false; }
+    const section = careerMenuActions[action];
+    toggleCareerMenu(state, section);
     draw();
-    focusCareerMenu(app, progression ? "progression" : "management");
+    focusCareerMenu(app, section);
   } else if (action === "career-new-record") {
     careerSections.begin(target.dataset.section);
   } else if (action === "civil-status-edit") {
@@ -346,12 +343,6 @@ app.addEventListener("click", event => {
       state.employeeLeaveError = "";
       draw(true);
     }
-  } else if (action === "payroll-open" && state.role === "hr") {
-    state.payrollSelectedRecordId = target.dataset.recordId;
-    draw();
-  } else if (action === "payroll-back" && state.role === "hr") {
-    state.payrollSelectedRecordId = null;
-    draw();
   } else {
     const destinations = {
       dashboard: "dashboard", "new-request": "newRequest", "leave-request": "leaveRequest",

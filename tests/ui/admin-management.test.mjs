@@ -19,6 +19,7 @@ function setup(request) {
 test("account creation requires review, binds the selected civil version and keeps passwords out of rendered confirmation", async () => {
   const { state, controller, calls } = setup();
   await controller.openAccount(); await controller.save(); assert.equal(calls.length, 1);
+  controller.selectEmployee("7");
   const password = "Synthetic-secret-123456";
   controller.review(form({ username: "User@Test.Example", role: "hr", employeeId: "7", password, confirmPassword: password }));
   assert.equal(state.adminManagement.confirm, true);
@@ -32,6 +33,7 @@ test("account creation requires review, binds the selected civil version and kee
 });
 test("invalid account fields and mismatch prevent writes without wiping identity", async () => {
   const { state, controller, calls } = setup(); await controller.openAccount();
+  controller.selectEmployee("7");
   controller.review(form({ username: "employee@test.example", role: "employee", employeeId: "7", password: "short", confirmPassword: "different" }));
   assert.equal(state.adminManagement.confirm, false);
   assert.deepEqual(state.adminManagement.fields, ["password", "confirmPassword"]);
@@ -65,4 +67,106 @@ test("template editor escapes text and has translated field labels and direction
     assert.ok(html.includes(managementLabel(lang, "templateBody")));
     assert.match(html, new RegExp(`dir="${lang === "ar" ? "rtl" : "ltr"}"`, "u"));
   }
+});
+
+test("account wizard starts with searchable employee cards and rejects unlisted identities", async () => {
+  const { state, controller } = setup(); await controller.openAccount();
+  const html = adminManagementDialog(state);
+  assert.match(html, /management-select-employee/u);
+  assert.match(html, /Synthetic Person/u);
+  assert.doesNotMatch(html, /name="password"|name="employeeId"/u);
+  controller.selectEmployee("999");
+  assert.equal(state.adminManagement.selected, null);
+  assert.equal(state.adminManagement.accountStep, 1);
+  controller.review(form({ username: "test", role: "admin", password: "Synthetic-password-1234", confirmPassword: "Synthetic-password-1234" }));
+  assert.equal(state.adminManagement.confirm, false);
+});
+
+test("selected employee advances to credentials with editable suggested username and translated roles", async () => {
+  const { state, controller } = setup(); await controller.openAccount(); controller.selectEmployee("7");
+  assert.equal(state.adminManagement.accountStep, 2);
+  assert.equal(state.adminManagement.draft.username, "agent.7");
+  for (const lang of ["ar", "fr", "en"]) {
+    state.lang = lang;
+    const html = adminManagementDialog(state);
+    assert.match(html, /Synthetic Person/u);
+    assert.ok(html.includes(managementLabel(lang, "roleEmployeeDescription")));
+    assert.ok(html.includes(managementLabel(lang, "generatePassword")));
+    assert.match(html, /aria-current="step"/u);
+  }
+});
+
+test("generated passwords stay private, restore into fields, survive review/back and clear on reset", async () => {
+  const { state, controller, calls } = setup(); await controller.openAccount(); controller.selectEmployee("7");
+  controller.generatePassword();
+  const fields = form({ password: "", confirmPassword: "" });
+  controller.restoreCredentials(fields);
+  const secret = fields.elements.password.value;
+  assert.ok(secret.length >= 24);
+  assert.equal(fields.elements.confirmPassword.value, secret);
+  assert.ok(!JSON.stringify(state).includes(secret));
+  assert.ok(!adminManagementDialog(state).includes(secret));
+  controller.review(form({ username: "custom.login", role: "hr", password: secret, confirmPassword: secret }));
+  assert.equal(state.adminManagement.confirm, true);
+  controller.handle("management-back", {}, null);
+  controller.restoreCredentials(fields);
+  assert.equal(fields.elements.password.value, secret);
+  assert.equal(state.adminManagement.draft.username, "custom.login");
+  controller.review(form({ username: "custom.login", role: "hr", password: secret, confirmPassword: secret }));
+  await controller.save();
+  assert.equal(JSON.parse(calls[1].options.body).password, secret);
+  fields.elements.password.value = ""; controller.restoreCredentials(fields);
+  assert.equal(fields.elements.password.value, "");
+});
+
+test("only invalid password inputs are cleared and changing employee clears the credential draft", async () => {
+  const { state, controller } = setup(); await controller.openAccount(); controller.selectEmployee("7");
+  const secret = "Synthetic-password-123456";
+  controller.review(form({ username: "?", role: "employee", password: secret, confirmPassword: secret }));
+  const fields = form({ password: "", confirmPassword: "" }); controller.restoreCredentials(fields);
+  assert.equal(fields.elements.password.value, secret);
+  assert.deepEqual(state.adminManagement.fields, ["username"]);
+  controller.handle("management-change-employee", {}, null);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(state.adminManagement.accountStep, 1);
+  state.adminManagement.employees.push({ ...person, id: 8, employeeNumber: "TEST-8" });
+  controller.selectEmployee("8"); controller.restoreCredentials(fields);
+  assert.equal(fields.elements.password.value, "");
+  assert.equal(fields.elements.confirmPassword.value, "");
+  assert.equal(state.adminManagement.selected.id, 8);
+});
+
+test("account conflicts preserve credentials through review/back and discard needs explicit confirmation", async () => {
+  const { state, controller } = setup(async (_url, options) => options ? { ok: false, status: 409, body: { error: "ACCOUNT_EXISTS" } } :
+    { ok: true, body: { employees: [person], total: 1 } });
+  await controller.openAccount(); controller.selectEmployee("7");
+  const secret = "Synthetic-password-123456";
+  controller.review(form({ username: "custom.login", role: "employee", password: secret, confirmPassword: secret }));
+  await controller.save();
+  assert.equal(state.adminManagement.error, "duplicate");
+  controller.handle("management-back", {}, null);
+  const fields = form({ password: "", confirmPassword: "" }); controller.restoreCredentials(fields);
+  assert.equal(fields.elements.password.value, secret);
+  controller.close(); assert.equal(state.adminManagement.discard, true);
+  controller.close(); assert.equal(state.adminManagement.discard, false);
+  fields.elements.password.value = ""; controller.restoreCredentials(fields);
+  assert.equal(fields.elements.password.value, secret);
+  controller.close(); controller.handle("management-discard", {}, null);
+  fields.elements.password.value = ""; controller.restoreCredentials(fields);
+  assert.equal(state.adminManagement.mode, "");
+  assert.equal(fields.elements.password.value, "");
+});
+
+test("search and reselecting the same employee preserve the credential draft", async () => {
+  const { state, controller } = setup(); await controller.openAccount(); controller.selectEmployee("7");
+  const secret = "Synthetic-password-123456";
+  controller.capture(form({ username: "chosen.login", role: "hr", password: secret, confirmPassword: secret }));
+  controller.handle("management-change-employee", {}, null);
+  await controller.loadEmployees(1, "Synthetic");
+  controller.selectEmployee("7");
+  const fields = form({ password: "", confirmPassword: "" }); controller.restoreCredentials(fields);
+  assert.equal(fields.elements.password.value, secret);
+  assert.equal(fields.elements.confirmPassword.value, secret);
+  assert.equal(state.adminManagement.draft.username, "chosen.login");
+  assert.equal(state.adminManagement.draft.role, "hr");
 });

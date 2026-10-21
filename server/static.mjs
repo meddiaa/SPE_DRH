@@ -14,8 +14,6 @@ const PUBLIC_FILES = new Map([
   ["/src/shared/algeria-geography-data.js", "src/shared/algeria-geography-data.js"],
   ["/src/demo/data.js", "src/demo/data.js"],
   ["/src/demo/ministry-catalog.js", "src/demo/ministry-catalog.js"],
-  ["/src/demo/payroll.js", "src/demo/payroll.js"],
-  ["/src/features/hr/payroll-controller.js", "src/features/hr/payroll-controller.js"],
   ["/src/features/employee/profile-controller.js", "src/features/employee/profile-controller.js"],
   ["/src/features/activity/controller.js", "src/features/activity/controller.js"],
   ["/src/features/activity/views.js", "src/features/activity/views.js"],

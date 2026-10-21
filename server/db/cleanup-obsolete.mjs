@@ -1,10 +1,11 @@
 import { fileURLToPath } from "node:url";
-import { databaseConfig, openDatabase } from "./mysql.mjs";
+import { migrationDatabaseConfig, openDatabase } from "./mysql.mjs";
 import { appendAudit } from "./audit.mjs";
 
 // Only add tables here after removing every runtime/test reference and confirming the schema
 // history entry is obsolete. The command still verifies that each table is empty and unreferenced.
-export const obsoleteTableAllowlist = Object.freeze(["account_applications"]);
+// Children precede parents; never disable foreign-key checks for cleanup.
+export const obsoleteTableAllowlist = Object.freeze(["account_applications", "payslips", "payroll_elements", "payroll_records", "payroll_periods"]);
 const protectedTables = new Set(["schema_migrations", "audit_logs", "employee_career_record_revisions",
   "employee_career_history_revisions"]);
 
@@ -44,25 +45,38 @@ export async function inspectObsoleteTable(pool, table) {
     WHERE table_schema = ? AND table_name = ? AND table_type = 'BASE TABLE'`, [schema, table]);
   if (Number(tableRows[0]?.total) === 0) return { table, exists: false, rows: 0, inboundForeignKeys: [] };
   const [countRows] = await pool.query(`SELECT COUNT(*) AS total FROM \`${table}\``);
-  const [foreignKeys] = await pool.execute(`SELECT table_name, constraint_name FROM information_schema.key_column_usage
+  const [foreignKeys] = await pool.execute(`SELECT table_schema AS dependency_schema, table_name AS dependency_table,
+      constraint_name AS dependency_constraint FROM information_schema.key_column_usage
     WHERE referenced_table_schema = ? AND referenced_table_name = ?
-      AND table_schema = ? AND table_name <> ? ORDER BY table_name, constraint_name`, [schema, table, schema, table]);
+      AND NOT (table_schema = ? AND table_name = ?) ORDER BY table_schema, table_name, constraint_name`, [schema, table, schema, table]);
   return { table, exists: true, rows: Number(countRows[0]?.total) || 0,
-    inboundForeignKeys: foreignKeys.map(row => ({ table: row.table_name, constraint: row.constraint_name })) };
+    inboundForeignKeys: foreignKeys.map(row => {
+      const dependencySchema = row.dependency_schema ?? row.table_schema;
+      return { table: row.dependency_table ?? row.table_name, constraint: row.dependency_constraint ?? row.constraint_name,
+        ...(dependencySchema && dependencySchema !== schema ? { schema: dependencySchema } : {}) };
+    }) };
 }
 
 export async function cleanupObsoleteTables(pool, { tables = [], apply = false, log = () => {} } = {}) {
   if (!Array.isArray(tables) || tables.some(table => !obsoleteTableAllowlist.includes(table) || protectedTables.has(table)) ||
       new Set(tables).size !== tables.length) throw new Error("Cleanup table list is not allowlisted");
   const before = [];
-  for (const table of tables) before.push(await inspectObsoleteTable(pool, table));
-  const blocked = before.filter(item => item.exists && (item.rows !== 0 || item.inboundForeignKeys.length));
+  for (const table of [...tables].sort((a, b) => obsoleteTableAllowlist.indexOf(a) - obsoleteTableAllowlist.indexOf(b))) {
+    before.push(await inspectObsoleteTable(pool, table));
+  }
+  const blocked = before.filter(item => item.exists && (item.rows !== 0 ||
+    item.inboundForeignKeys.some(key => key.schema || !tables.includes(key.table))));
   if (apply && blocked.length) return { applied: [], blocked, inspected: before };
   if (!apply) return { applied: [], blocked, inspected: before };
   const applied = [];
   const newlyBlocked = [];
   for (const item of before) {
     if (!item.exists) continue;
+    // Every inbound dependency must actually have been removed, not merely
+    // requested. A populated/concurrently written child keeps its parent safe.
+    const current = await inspectObsoleteTable(pool, item.table);
+    if (!current.exists) continue;
+    if (current.rows !== 0 || current.inboundForeignKeys.length) { newlyBlocked.push(current); continue; }
     const connection = await pool.getConnection();
     let lockHeld = false;
     let startAudited = false;
@@ -116,7 +130,7 @@ export async function cleanupObsoleteTables(pool, { tables = [], apply = false, 
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const options = parseCleanupArgs(process.argv.slice(2));
-  const pool = await openDatabase(databaseConfig());
+  const pool = await openDatabase(migrationDatabaseConfig());
   try {
     const result = await cleanupObsoleteTables(pool, { ...options, log: entry => console.log(JSON.stringify(entry)) });
     console.log(JSON.stringify({ mode: options.apply ? "apply" : "dry-run", ...result }));

@@ -1,5 +1,7 @@
 # Security and capacity remediation
 
+Latest code review: [21 October OWASP review and remediation](reviews/2026-10-21-owasp-review.md), with current transaction/session fixes, registered regressions and fresh full-suite/concurrency evidence. The dated results below describe the earlier remediation.
+
 Started 19 October; verification continued on 20 October 2026 (Africa/Algiers). This follows the [diagnostic review](reviews/2026-10-19-code-review.md) and [presentation cleanup](presentation-cleanup.md). Tests use synthetic records in disposable databases, never load-test the personnel database. A checked application item does not certify the ministry deployment.
 
 ## Work order

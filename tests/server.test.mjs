@@ -303,7 +303,7 @@ test("demo accounts authenticate into server assigned roles and role routes enfo
     assert.equal(body.user.role, role);
     assert.equal(body.user.roleId, role);
     assert.ok(body.user.permissions.length > 0);
-    assert.equal(body.user.permissions.includes("payroll.view"), role === "hr");
+    assert.equal(body.user.permissions.includes("payroll.view"), false);
     assert.equal(body.user.displayName, role === "admin" ? "Administrator" : role === "hr" ? "Agent RH" : "Samira Benali");
     assert.equal(typeof body.csrfToken, "string");
 

@@ -1,4 +1,5 @@
 import { denyRequest, sendServiceFailure } from "../lib/security-events.mjs";
+import { mutationAuthorizer } from "../lib/authorization.mjs";
 import { sendJson, hasSameOrigin, readJsonBody } from "../lib/http.mjs";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { accountCandidates, createManagedAccount } from "../db/admin-accounts.mjs";
@@ -32,10 +33,7 @@ export function createAccessHandler(auth, db) {
       }
       try {
         const { status, ...body } = await createManagedAccount(db, parsed.value, { ...actor, passwordHash: auth.passwordHash,
-          authorize: async connection => {
-            const fresh = await auth.getSession(request, connection);
-            return fresh?.session.userId === actor.userId && fresh.session.user.role === "admin" && auth.hasPermission(fresh, "users.manage");
-          } });
+          authorize: mutationAuthorizer(auth, request, current, "users.manage") });
         sendJson(response, status, body);
       } catch (error) { sendServiceFailure(response, error); }
       return true;

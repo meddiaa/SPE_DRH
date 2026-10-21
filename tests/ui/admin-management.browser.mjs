@@ -3,22 +3,42 @@ import { withBrowser } from "../support/browser.mjs";
 
 export async function verifyAdminManagementBrowser({ base }) {
   await withBrowser(async ({ send, evaluate, waitFor, click }) => {
+    async function verifyWizardMobileLayout() {
+      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('.admin-management-dialog').scrollWidth<=document.querySelector('.admin-management-dialog').clientWidth"));
+      await send("Emulation.clearDeviceMetricsOverride");
+    }
     await send("Page.navigate", { url: base }); await waitFor("!!document.querySelector('#login-form')");
     await click('[data-lang="en"]');
     await evaluate("document.querySelector('#username').value='admin';document.querySelector('#password').value='admin';document.querySelector('#login-form').requestSubmit()");
     await waitFor("!!document.querySelector('[data-page=users][data-action=navigate]')");
     await click('[data-page="users"][data-action="navigate"]');
     await click('[data-action="create-user-account"]');
-    await waitFor("!!document.querySelector('#management-form')");
+    await waitFor("!!document.querySelector('.account-employee-card')");
+    await verifyWizardMobileLayout();
+    await evaluate("Array.from(document.querySelectorAll('.account-employee-card')).find(item=>item.textContent.includes('ADMIN-TEST-5')).querySelector('[data-action=management-select-employee]').click()");
+    await waitFor("!!document.querySelector('#management-form [name=password]')");
+    await click('[data-action="management-generate-password"]');
+    assert.ok(await evaluate("document.querySelector('#management-form').elements.password.value.length >= 24"));
+    await evaluate("window.syntheticGeneratedCredential = document.querySelector('#management-form').elements.password.value");
+    for (const language of ["ar", "fr", "en"]) {
+      await click(`[data-lang="${language}"]`);
+      assert.ok(await evaluate("document.querySelector('#management-form').elements.password.value===window.syntheticGeneratedCredential && document.querySelector('#management-form').elements.confirmPassword.value===window.syntheticGeneratedCredential"));
+      await verifyWizardMobileLayout();
+    }
+    await evaluate("delete window.syntheticGeneratedCredential");
     await evaluate(`(() => {
       const f=document.querySelector('#management-form');
-      f.elements.employeeId.value=Array.from(f.elements.employeeId.options).find(item=>item.textContent.includes('ADMIN-TEST-5')).value;
       f.elements.username.value='browser.employee@example.test'; f.elements.role.value='employee';
       f.elements.password.value='Synthetic-browser-password-1234!';f.elements.confirmPassword.value=f.elements.password.value;
       f.requestSubmit();
     })()`);
     await waitFor("!!document.querySelector('[data-action=management-save]')");
     assert.equal(await evaluate("document.querySelector('.admin-management-dialog').textContent.includes('Synthetic-browser-password')"), false);
+    await verifyWizardMobileLayout();
+    await click('[data-action="management-back"]');
+    assert.equal(await evaluate("document.querySelector('#management-form').elements.password.value"), "Synthetic-browser-password-1234!");
+    await evaluate("document.querySelector('#management-form').requestSubmit()");
     await click('[data-action="management-save"]');
     await waitFor("!document.querySelector('.admin-management-dialog') && document.querySelector('#user-results').textContent.includes('browser.employee@example.test')");
     await click('[data-page="documentCatalog"][data-action="navigate"]');
