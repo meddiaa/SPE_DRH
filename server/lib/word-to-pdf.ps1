@@ -61,6 +61,41 @@ public static class WordComBridge {
     }
     targetSection.PageSetup.HeaderDistance = sourceSection.PageSetup.HeaderDistance;
   }
+  public static void ReplaceLetterhead(object sourceObject, object targetObject) {
+    dynamic source = sourceObject;
+    dynamic target = targetObject;
+    dynamic sourceSection = source.Sections.Item(1);
+    dynamic sourceHeader = sourceSection.Headers.Item(1);
+    for (int sectionIndex = 1; sectionIndex <= target.Sections.Count; sectionIndex++) {
+      dynamic section = target.Sections.Item(sectionIndex);
+      section.PageSetup.DifferentFirstPageHeaderFooter = 0;
+      section.PageSetup.OddAndEvenPagesHeaderFooter = 0;
+      dynamic header = section.Headers.Item(1);
+      header.LinkToPrevious = false;
+      for (int index = header.Shapes.Count; index >= 1; index--) header.Shapes.Item(index).Delete();
+      header.Range.FormattedText = sourceHeader.Range.FormattedText;
+      // Word keeps a mandatory end paragraph when replacing a header story.
+      // Remove only the redundant paragraph; never trim any source content.
+      if ((string)header.Range.Text == (string)sourceHeader.Range.Text + "\r") {
+        dynamic redundant = header.Range.Duplicate;
+        redundant.Start = redundant.End - 2;
+        redundant.End = redundant.End - 1;
+        redundant.Delete();
+      }
+      if (sourceHeader.Range.Paragraphs.Count != header.Range.Paragraphs.Count || sourceHeader.Shapes.Count != header.Shapes.Count)
+        throw new InvalidOperationException("Uploaded header layout could not be copied (paragraphs " + sourceHeader.Range.Paragraphs.Count + "/" + header.Range.Paragraphs.Count + ", shapes " + sourceHeader.Shapes.Count + "/" + header.Shapes.Count + ")");
+      for (int index = 1; index <= sourceHeader.Range.Paragraphs.Count; index++)
+        header.Range.Paragraphs.Item(index).Format = sourceHeader.Range.Paragraphs.Item(index).Format;
+      CopyRangeFont(sourceHeader.Range, header.Range);
+      for (int index = 1; index <= sourceHeader.Shapes.Count; index++) {
+        dynamic shape = sourceHeader.Shapes.Item(index);
+        if (shape.Type == 17 && shape.TextFrame.HasText != 0)
+          CopyRangeFont(shape.TextFrame.TextRange, header.Shapes.Item(index).TextFrame.TextRange);
+      }
+      section.PageSetup.HeaderDistance = sourceSection.PageSetup.HeaderDistance;
+      section.PageSetup.TopMargin = Math.Max((float)section.PageSetup.TopMargin, (float)sourceSection.PageSetup.TopMargin);
+    }
+  }
   public static void ExportPdf(object document, string path) {
     dynamic doc = document;
     doc.ExportAsFixedFormat(
@@ -157,6 +192,14 @@ try {
   $inputStream = $null
   $headerHash = [System.Security.Cryptography.SHA256]::Create()
   $copyLetterheadContext = $false
+  $uploadedLetterheadPath = Join-Path $job 'letterhead-source.docx'
+  $hasUploadedLetterhead = Test-Path -LiteralPath $uploadedLetterheadPath -PathType Leaf
+  if ($hasUploadedLetterhead) {
+    $uploadedHashPath = Join-Path $job 'letterhead-source.sha256'
+    $expectedUploadedHash = [System.IO.File]::ReadAllText($uploadedHashPath).Trim()
+    if ($expectedUploadedHash -notmatch '^[a-f0-9]{64}$' -or
+        (Get-FileHash -LiteralPath $uploadedLetterheadPath -Algorithm SHA256).Hash -ne $expectedUploadedHash) { throw 'Uploaded letterhead integrity failure' }
+  }
   try {
     $sourceArchive = [System.IO.Compression.ZipFile]::OpenRead($letterheadPath)
     $inputArchive = [System.IO.Compression.ZipFile]::OpenRead($inputPath)
@@ -216,7 +259,13 @@ try {
 
   $document = [WordComBridge]::OpenReadOnly($word, $inputPath)
   $document.UpdateStylesOnOpen = $false
-  if ($copyLetterheadContext) {
+  if ($hasUploadedLetterhead) {
+    $letterheadDocument = [WordComBridge]::OpenReadOnly($word, $uploadedLetterheadPath)
+    [WordComBridge]::ReplaceLetterhead($letterheadDocument, $document)
+    $letterheadDocument.Close(0)
+    [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($letterheadDocument)
+    $letterheadDocument = $null
+  } elseif ($copyLetterheadContext) {
     $letterheadDocument = [WordComBridge]::OpenReadOnly($word, $letterheadPath)
     [WordComBridge]::CopyLetterheadContext($letterheadDocument, $document)
     $letterheadDocument.Close(0)

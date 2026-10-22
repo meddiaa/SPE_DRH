@@ -4,6 +4,7 @@ import { inTransaction } from "./mysql.mjs";
 import { appendAudit, appendWorkflow } from "./audit.mjs";
 import { buildMinistryPaper } from "../lib/ministry-paper.mjs";
 import { buildAdminDocument } from "../lib/admin-document-template.mjs";
+import { readActiveLetterhead } from "./document-letterhead.mjs";
 import { documentTemplateFrom } from "./document-templates.mjs";
 import { documentTemplateValues, missingTemplateIssueFields } from "./document-template-values.mjs";
 import { fillDocumentText } from "../../src/shared/admin-management.js";
@@ -165,12 +166,14 @@ async function documentIssueSnapshot(db, id) {
     WHERE employee_id = ? AND section IN ('initial', 'current', 'civil') ORDER BY section FOR UPDATE`, [row.employee_id]);
   const [employeeRows] = await db.execute(`SELECT e.recruitment_date, g.grade_name FROM employees e
     LEFT JOIN grades g ON g.grade_id = e.grade_id WHERE e.employee_id = ? FOR UPDATE`, [row.employee_id]);
-  return { row, versions, employee: employeeRows[0] || {} };
+  return { row, versions, employee: employeeRows[0] || {}, letterhead: await readActiveLetterhead(db) };
 }
 
 function documentIssueFingerprint(snapshot) {
   const { row, versions, employee } = snapshot;
-  return JSON.stringify({ requestId: row.document_request_id, status: row.status, employeeId: row.employee_id,
+  return JSON.stringify({ letterheadRevisionId: snapshot.letterhead?.id || null,
+    letterheadSha256: snapshot.letterhead?.contentSha256 || null,
+    requestId: row.document_request_id, status: row.status, employeeId: row.employee_id,
     documentType: row.document_type, protectedDetails: row.protected_details, issuedDocumentId: row.issued_document_id,
     templateKey: row.template_key, templateReviewRequired: row.template_review_required, requestFields: row.request_fields,
     templateRevisionId: row.template_revision_id, templateSha256: row.template_sha256,
@@ -203,7 +206,7 @@ export async function captureDocumentIssue(db, { id, paperData = {}, templateRev
     return { status: 400, error: "Required personnel fields unavailable" };
   }
   const fingerprint = documentIssueFingerprint(snapshot);
-  return { row, versions, employee, fingerprint, fingerprintHash: createHash("sha256").update(fingerprint).digest("hex"),
+  return { row, versions, employee, letterhead: snapshot.letterhead, fingerprint, fingerprintHash: createHash("sha256").update(fingerprint).digest("hex"),
     employeeId: Number(row.employee_id), paperData, details, identity, customTemplate, customValues };
 }
 
@@ -218,10 +221,11 @@ async function issueDocumentRequest(pool, { id, paperData = {}, templateReviewCo
   const { row, paperData: finalPaperData, details, identity, fingerprint } = captured;
   const reference = `DEM-${String(id).padStart(6, "0")}`;
   let pdf;
-  try { pdf = captured.customTemplate ? await buildAdminDocument(captured.customTemplate, captured.customValues, { convert: paperConverter }) :
+  const renderOptions = { convert: paperConverter, letterheadOverride: captured.letterhead };
+  try { pdf = captured.customTemplate ? await buildAdminDocument(captured.customTemplate, captured.customValues, renderOptions) :
     row.template_key ? await buildMinistryPaper({ ...finalPaperData, grade: finalPaperData.rank,
     templateKey: row.template_key, reference, ...identity, employeeNumber: row.employee_number,
-    issuedAt: new Date().toISOString(), details }, { convert: paperConverter }) :
+    issuedAt: new Date().toISOString(), details }, renderOptions) :
     await demoPdf({ reference, employeeName: `${row.first_name} ${row.last_name}`,
       employeeNumber: row.employee_number, typeName: row.type_name }); }
   catch (error) {

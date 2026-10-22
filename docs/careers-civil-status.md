@@ -6,6 +6,14 @@ The Career Management parent only expands/collapses three translated sidebar sec
 
 Normal authenticated RH users can now save and modify all three sections in MySQL, linked by employee ID. Matricules are generated automatically. Encrypted payloads, version checks and audited revisions are described in [career-record-persistence.md](career-record-persistence.md). Presentation remains unsaved.
 
+## Consulting a person from Employees
+
+Opening an Employees directory row now reads the same employee's encrypted civil, initial-recruitment and current snapshots. The relationship already exists through `employee_id`; the missing connection was the directory detail projection, which previously queried only legacy `employees` columns. The fixed detail view displays the three sections read only, using shared form definitions and pinned reference labels. Saved civil/contact values, recruitment date and current grade/position populate the overview; employees without a saved section retain legacy fallback values and an explicit missing-section message.
+
+The server revalidates HR authority and reads all sections inside the transaction that commits the dossier-read audit. It decrypts with employee/section/version context, excludes payloads from audits and blocks delivery when protection, decryption or the required audit fails. Directory lists remain limited; no plaintext synchronization, new tables, migration or name-based matching is needed. Returning preserves the search/page and removes the protected detail from view and working state.
+
+The Employees dossier also consults the saved grade, senior-position and senior-function histories for that same employee. These show dated, expandable records using the existing history field definitions and read-only field renderer. Each kind starts with up to 50 entries plus an explicit total; previous/next controls read subsequent audited pages. All civil/administrative/history sections in Employees have no Add, Edit, Save or Delete actions, including for RH users who can manage records in the dedicated modules. Legacy career decisions are shown separately only when present.
+
 ## Workbook mapping
 
 Source: sheet `الحالة المدنية`. Only cell labels, validation choices, and the internal-code formula were read; macros were not executed. Workbook samples are not included in the application.

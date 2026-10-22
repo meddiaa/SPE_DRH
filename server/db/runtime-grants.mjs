@@ -14,6 +14,7 @@ export function runtimeGrants({ database, user, host = "localhost", tables }) {
     if (!/^[A-Za-z0-9_]{1,64}$/u.test(table)) throw new Error("Invalid table identifier");
     if (["audit_export_outbox", "payroll_periods", "payroll_records", "payroll_elements", "payslips"].includes(table)) return null;
     const privileges = table === "paper_job_queue_control" ? "SELECT, UPDATE (converter_owner_token, converter_safe_after)" :
+      table === "ministry_letterhead_state" ? "SELECT, UPDATE (active_revision_id)" :
       readOnly.has(table) || table.startsWith("form_reference_") ? "SELECT" :
       table === "users" ? "SELECT, INSERT, UPDATE (last_login)" :
       appendOnly.has(table) || table.endsWith("_revisions") || table.startsWith("career_reference_") ? "SELECT, INSERT" :

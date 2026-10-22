@@ -1,13 +1,16 @@
-import { denyRequest } from "../lib/security-events.mjs";
+import { denyRequest, sendServiceFailure } from "../lib/security-events.mjs";
 import { sendJson } from "../lib/http.mjs";
 import { inTransaction } from "../db/mysql.mjs";
 import { appendAudit } from "../db/audit.mjs";
 import { getPersonnelDossier, listPersonnel } from "../db/personnel.mjs";
+import { readCareerRecords } from "../db/career-records.mjs";
+import { readCareerHistoryPage } from "../db/career-history.mjs";
+import { careerHistoryKinds } from "../../src/shared/career-history.js";
 
 const EMPLOYMENT_STATUSES = new Set(["ACTIVE", "SUSPENDED", "ON_LEAVE", "RETIRED", "TERMINATED"]);
 const hasInvalidText = (value, maximum) => value.length > maximum || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value);
 
-export function createPersonnelFeature(auth, pool) {
+export function createPersonnelFeature(auth, pool, protection) {
   async function handle(request, response, pathname) {
     const list = pathname === "/api/hr/employees";
     const detail = /^\/api\/hr\/employees\/(\d+)$/u.exec(pathname);
@@ -44,13 +47,38 @@ export function createPersonnelFeature(auth, pool) {
     }
     const id = Number(detail[1]);
     if (!Number.isSafeInteger(id) || id < 1) { sendJson(response, 404, { error: "Not found" }); return true; }
-    const employee = await inTransaction(pool, async db => {
-      const dossier = await getPersonnelDossier(db, id);
-      if (dossier) await appendAudit(db, { userId, action: "READ", entityType: "EMPLOYEE",
-        entityId: id, ip, description: "RH personnel dossier read" });
-      return dossier;
-    });
-    sendJson(response, employee ? 200 : 404, employee ? { employee } : { error: "Not found" });
+    if (!protection) { sendJson(response, 503, { error: "Employee dossier unavailable" }); return true; }
+    try {
+      const result = await inTransaction(pool, async db => {
+        const fresh = await auth.getSession(request, db, { lock: true });
+        if (!fresh || fresh.key !== current.key || fresh.session.userId !== userId ||
+            fresh.session.user.role !== "hr" || !auth.hasPermission(fresh, "employees.view")) {
+          return { status: 403, error: "Forbidden" };
+        }
+        const employee = await getPersonnelDossier(db, id);
+        if (!employee) return { status: 404, error: "Not found" };
+        const career = await readCareerRecords(db, id, protection);
+        if (career.status !== 200) return { status: career.status, error: "Employee dossier unavailable" };
+        employee.career = { records: career.records, links: career.links,
+          references: career.references, formReferences: career.formReferences };
+        const history = { references: career.references };
+        for (const kind of careerHistoryKinds) {
+          const page = await readCareerHistoryPage(db, { employeeId: id, kind }, protection, history.references);
+          if (page.status !== 200) return { status: page.status, error: "Employee dossier unavailable" };
+          history.references = page.references;
+          history[kind] = { entries: page.entries, page: page.page, pageSize: page.pageSize, total: page.total };
+        }
+        employee.careerHistory = history;
+        await appendAudit(db, { userId, action: "READ", entityType: "EMPLOYEE",
+          entityId: id, ip, description: "RH personnel dossier and linked career records/history read",
+          newValues: { civilVersion: career.links.civilVersion, initialVersion: career.links.initialVersion,
+            currentVersion: career.links.currentVersion, history: Object.fromEntries(careerHistoryKinds.map(kind =>
+              [kind, { page: history[kind].page, total: history[kind].total,
+                entries: history[kind].entries.map(entry => ({ id: entry.id, version: entry.version })) }])) } });
+        return { status: 200, employee };
+      });
+      sendJson(response, result.status, result.employee ? { employee: result.employee } : { error: result.error });
+    } catch (error) { sendServiceFailure(response, error, "Employee dossier unavailable"); }
     return true;
   }
   return { handle };

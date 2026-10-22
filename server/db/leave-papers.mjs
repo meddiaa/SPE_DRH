@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { inTransaction } from "./mysql.mjs";
 import { appendAudit, appendWorkflow } from "./audit.mjs";
+import { readActiveLetterhead } from "./document-letterhead.mjs";
 import { getLeaveRequest } from "./leave-requests.mjs";
 import { buildMinistryPaper } from "../lib/ministry-paper.mjs";
 import { notifyPaperReady } from "./paper-notifications.mjs";
@@ -27,12 +28,14 @@ async function leaveIssueSnapshot(db, id) {
     WHERE ch.leave_request_id = ? ORDER BY ch.year FOR UPDATE`, [row.employee_id, row.balance_type_id, id]);
   const [existing] = await db.execute("SELECT document_id FROM leave_request_documents WHERE leave_request_id = ?", [id]);
   if (existing.length) return { status: 409, error: "Paper already issued" };
-  return { row, versions, employee: employeeRows[0] || {}, balanceSnapshot };
+  return { row, versions, employee: employeeRows[0] || {}, balanceSnapshot, letterhead: await readActiveLetterhead(db) };
 }
 
 function leaveIssueFingerprint(snapshot) {
   const { row, versions, employee, balanceSnapshot } = snapshot;
-  return JSON.stringify({ request: [row.leave_request_id, row.status, row.employee_id, row.leave_type_id,
+  return JSON.stringify({ letterheadRevisionId: snapshot.letterhead?.id || null,
+    letterheadSha256: snapshot.letterhead?.contentSha256 || null,
+    request: [row.leave_request_id, row.status, row.employee_id, row.leave_type_id,
     row.start_date, row.end_date, row.requested_days, row.reason, row.protected_details, row.requires_balance,
     row.balance_type_id, row.type_id, row.template_key, row.template_review_required, row.request_fields,
     row.name_en, row.name_ar, row.type_name, row.employee_number, row.first_name, row.last_name],
@@ -76,7 +79,7 @@ export async function issueLeavePaper(pool, { id, paperData = {}, templateReview
   let pdf;
   try { pdf = await buildMinistryPaper({ ...finalPaperData, grade: finalPaperData.rank, templateKey: row.template_key, reference,
     ...identity, employeeNumber: row.employee_number, startDate, endDate, days, remainingBalance,
-    issuedAt: new Date().toISOString(), details }, { convert: paperConverter }); }
+    issuedAt: new Date().toISOString(), details }, { convert: paperConverter, letterheadOverride: captured.letterhead }); }
   catch (error) {
     if (["ERR_MINISTRY_TEMPLATE_FIELDS", "ERR_MINISTRY_TEMPLATE_PROVISIONAL"].includes(error.code)) return { status: 400, error: "Verify source template fields and duration" };
     if (error.code?.startsWith("WORD_PDF_")) return { status: 503, error: "Paper conversion unavailable" };

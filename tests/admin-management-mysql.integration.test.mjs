@@ -7,6 +7,7 @@ import { unzipSync, strFromU8 } from "fflate";
 import { migrate } from "../server/db/migrate.mjs";
 import { createPortalServer } from "../server/server.mjs";
 import { createPersonnelProtection } from "../server/lib/personnel-protection.mjs";
+import { readMinistryLetterhead } from "../server/lib/ministry-letterhead.mjs";
 
 const config = { host: process.env.TEST_DB_HOST, port: Number(process.env.TEST_DB_PORT || 3306),
   user: process.env.TEST_DB_USER, password: process.env.TEST_DB_PASSWORD };
@@ -18,10 +19,13 @@ test("admin provisioning and versioned template issuance are authorized, audited
   assert.match(schema, /^spe_admin_test_[a-f0-9]{20}$/u);
   const root = await mysql.createConnection(config);
   const protection = createPersonnelProtection({ PERSONNEL_ENCRYPTION_KEY: randomBytes(32).toString("base64") });
-  let pool, server, base, renderedXml = "";
+  let pool, server, base, renderedXml = "", renderedHeader = "", renderedLetterheadSource, duringConversion = null;
   const converter = async docx => {
     renderedXml = strFromU8(unzipSync(docx)["word/document.xml"]);
-    return Buffer.from(`%PDF-1.4\n${createHash("sha256").update(renderedXml).digest("hex")}`);
+    renderedHeader = strFromU8(unzipSync(docx)["word/header2.xml"]);
+    renderedLetterheadSource = docx.letterheadSource;
+    if (duringConversion) { const action = duringConversion; duringConversion = null; await action(); }
+    return Buffer.from(`%PDF-1.4\n${createHash("sha256").update(docx).digest("hex")}`);
   };
   async function start() {
     server = await createPortalServer({ database: pool, seedDemo: true, personnelProtection: protection, paperConverter: converter, logger() {} });
@@ -48,6 +52,13 @@ test("admin provisioning and versioned template issuance are authorized, audited
     const result = await call(actor, "POST", "/api/auth/login", { username, password });
     assert.equal(result.status, 200, JSON.stringify(result.body)); actor.csrfToken = result.body.csrfToken; actor.user = result.body.user; return actor;
   }
+  async function upload(actor, docx, version, overrides = {}) {
+    return fetch(`${base}/api/admin/document-letterhead`, { method: "PUT", body: docx,
+      headers: { ...headersFor(actor), Origin: base, "X-CSRF-Token": actor.csrfToken,
+        "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "X-Letterhead-Name": encodeURIComponent("synthetic-letterhead.docx"),
+        "X-Letterhead-Reason": encodeURIComponent("Synthetic uploaded design"), "X-Letterhead-Version": String(version), ...overrides } });
+  }
   try {
     await root.query(`CREATE DATABASE \`${schema}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
     pool = mysql.createPool({ ...config, database: schema, timezone: "Z", connectionLimit: 8 });
@@ -65,7 +76,7 @@ test("admin provisioning and versioned template issuance are authorized, audited
         (employee_id, section, version, encrypted_payload, updated_by_user_id) VALUES (?, ?, 1, ?, ?)`,
       [id, section, protection.encrypt(data, { employeeId: id, section, version: 1 }), actor.user_id]);
     }
-    const strongPassword = "Synthetic-test-password-1234!";
+    const strongPassword = "use a phrase";
     const account = (index, role = "employee") => ({ username: `provisioned${index}@example.test`, password: strongPassword,
       employeeId: employeeIds[index], expectedCivilVersion: 1, role });
     const template = { language: "fr", title: "Attestation de travail", body: "Revision one : {{employeeName}}\n{{rank}}\n{{employmentStart}}\n{{outgoingNumber}} {{deliveryDate}}" };
@@ -75,7 +86,30 @@ test("admin provisioning and versioned template issuance are authorized, audited
       assert.equal((await call(denied, "PUT", "/api/admin/document-types/workVisaAttestation/template", { template, expectedVersion: 0, reason: "Synthetic update" })).status, 403);
     }
     assert.equal((await call(admin, "POST", "/api/admin/users", account(0), { "X-CSRF-Token": "wrong" })).status, 403);
+    const letterheadPath = "/api/admin/document-letterhead";
+    const originalLetterhead = await call(admin, "GET", letterheadPath);
+    assert.equal(originalLetterhead.status, 200);
+    assert.equal(originalLetterhead.body.letterhead.version, 0);
+    const heading = { ...originalLetterhead.body.letterhead.content, ministryLatin: "SYNTHETIC SHARED MINISTRY" };
+    const uploadedSource = (await readMinistryLetterhead()).original;
+    for (const denied of [hr, other]) {
+      assert.equal((await upload(denied, uploadedSource, 0)).status, 403);
+      assert.equal((await fetch(`${base}${letterheadPath}/source`, { headers: headersFor(denied) })).status, 403);
+    }
+    assert.equal((await upload(admin, uploadedSource, 0, { "X-CSRF-Token": "wrong" })).status, 403);
+    assert.equal((await upload(admin, Buffer.from("not a Word file"), 0)).status, 400);
+    for (const denied of [hr, other]) {
+      assert.equal((await call(denied, "GET", letterheadPath)).status, 403);
+      assert.equal((await call(denied, "PUT", letterheadPath, { content: heading, expectedVersion: 0, reason: "Synthetic publication" })).status, 403);
+    }
+    assert.equal((await call(admin, "PUT", letterheadPath, { content: heading, expectedVersion: 0, reason: "Synthetic publication" }, { "X-CSRF-Token": "wrong" })).status, 403);
+    assert.equal((await call(admin, "PUT", letterheadPath, { content: heading, expectedVersion: 0, reason: "Synthetic publication" })).status, 200);
+    assert.equal((await call(admin, "PUT", letterheadPath, { content: heading, expectedVersion: 0, reason: "Stale publication" })).status, 409);
+    for (const content of [{ ...heading, ministryLatin: "<script>" }, { ...heading, republicAr: "" }, { ...heading, ministryLatin: "X".repeat(181) }, { ...heading, unknown: "not allowed" }]) {
+      assert.equal((await call(admin, "PUT", letterheadPath, { content, expectedVersion: 1, reason: "Invalid publication" })).status, 400);
+    }
     assert.equal((await call(admin, "POST", "/api/admin/users", { ...account(0), password: "short" })).status, 400);
+    assert.equal((await call(admin, "POST", "/api/admin/users", { ...account(0), password: "a".repeat(11) })).status, 400);
     assert.equal((await call(admin, "POST", "/api/admin/users", { ...account(0), expectedCivilVersion: 99 })).status, 409);
     const candidates = await call(admin, "GET", "/api/admin/users/employees?q=ADMIN-TEST&page=1");
     assert.equal(candidates.body.employees.length, 5);
@@ -135,9 +169,52 @@ test("admin provisioning and versioned template issuance are authorized, audited
       }
     }
     assert.match(renderedXml, /Revision one/u); assert.doesNotMatch(renderedXml, /Revision two/u);
+    assert.match(renderedHeader, /SYNTHETIC SHARED MINISTRY/u);
     assert.match(renderedXml, /Person1 Synthetic/u); assert.match(renderedXml, /Engineer/u); assert.match(renderedXml, /01\/01\/2010/u);
     assert.equal((await call(other, "GET", `/api/document-requests/${requestId}/download`)).status, 404);
     const downloaded = await call(person, "GET", `/api/document-requests/${requestId}/download`); assert.equal(downloaded.status, 200);
+    assert.equal((await call(admin, "PUT", letterheadPath, { content: { ...heading, ministryLatin: "SYNTHETIC SECOND HEADER" }, expectedVersion: 1, reason: "Synthetic later publication" })).status, 200);
+    assert.deepEqual((await call(person, "GET", `/api/document-requests/${requestId}/download`)).body, downloaded.body);
+    for (const action of ["take", "approve"]) assert.equal((await call(hr, "POST", `/api/document-requests/${latest.body.request.id}/${action}`, {})).status, 200);
+    const leave = await call(person, "POST", "/api/leave-requests", { typeId: "ministryBirth",
+      startDate: "2095-06-01", endDate: "2095-06-03", details: { eventDate: "2025-05-31" } });
+    assert.equal(leave.status, 201);
+    const leaveId = leave.body.request.id;
+    assert.equal((await call(hr, "POST", `/api/leave-requests/${leaveId}/approve`, {})).status, 200);
+    const leavePaper = { paperData: { rank: "مهندس دولة", appointmentDecisionNumber: "SYNTHETIC-1",
+      appointmentDecisionDate: "2010-01-01", appointmentEffectiveDate: "2010-01-02" } };
+    let queuedLeave;
+    duringConversion = async () => {
+      queuedLeave = await call(hr, "POST", `/api/leave-requests/${leaveId}/issue`, leavePaper);
+      assert.equal(queuedLeave.status, 202);
+      assert.equal((await call(admin, "PUT", letterheadPath, { content: { ...heading, ministryLatin: "SYNTHETIC THIRD HEADER" }, expectedVersion: 2, reason: "Changed during conversion" })).status, 200);
+    };
+    const interrupted = await call(hr, "POST", `/api/document-requests/${latest.body.request.id}/issue`, {});
+    assert.equal(interrupted.status, 202);
+    assert.equal((await waitForPaperJob(() => call(hr, "GET", `/api/paper-jobs/${interrupted.body.job.id}`))).status, "failed");
+    assert.equal((await call(person, "GET", `/api/document-requests/${latest.body.request.id}/download`)).status, 404);
+    assert.equal((await waitForPaperJob(() => call(hr, "GET", `/api/paper-jobs/${queuedLeave.body.job.id}`))).status, "failed");
+    assert.equal((await call(person, "GET", `/api/leave-requests/${leaveId}/download`)).status, 404);
+    const retry = await call(hr, "POST", `/api/document-requests/${latest.body.request.id}/issue`, {});
+    assert.equal(retry.status, 202);
+    assert.equal((await waitForPaperJob(() => call(hr, "GET", `/api/paper-jobs/${retry.body.job.id}`))).status, "succeeded");
+    assert.match(renderedHeader, /SYNTHETIC THIRD HEADER/u);
+    duringConversion = async () => {
+      assert.equal((await call(admin, "PUT", letterheadPath, { content: { ...heading, ministryLatin: "SYNTHETIC LEAVE HEADER" }, expectedVersion: 3, reason: "Changed during leave conversion" })).status, 200);
+    };
+    const staleLeave = await call(hr, "POST", `/api/leave-requests/${leaveId}/issue`, leavePaper);
+    assert.equal(staleLeave.status, 202);
+    assert.equal((await waitForPaperJob(() => call(hr, "GET", `/api/paper-jobs/${staleLeave.body.job.id}`))).status, "failed");
+    assert.equal((await call(person, "GET", `/api/leave-requests/${leaveId}/download`)).status, 404);
+    const retryLeave = await call(hr, "POST", `/api/leave-requests/${leaveId}/issue`, leavePaper);
+    assert.equal(retryLeave.status, 202);
+    assert.equal((await waitForPaperJob(() => call(hr, "GET", `/api/paper-jobs/${retryLeave.body.job.id}`))).status, "succeeded");
+    assert.match(renderedHeader, /SYNTHETIC LEAVE HEADER/u);
+    const [[leaveAudit]] = await pool.execute("SELECT new_values FROM audit_logs WHERE entity_type = 'LEAVE_REQUEST' AND entity_id = ? AND action_type = 'GENERATE_DOCUMENT'", [leaveId]);
+    const provenance = typeof leaveAudit.new_values === "string" ? JSON.parse(leaveAudit.new_values) : leaveAudit.new_values;
+    assert.equal(provenance.sourceTemplate.letterheadRevisionVersion, 4);
+    await assert.rejects(pool.execute("UPDATE ministry_letterhead_revisions SET version = 99"));
+    await assert.rejects(pool.execute("DELETE FROM ministry_letterhead_revisions"));
     await assert.rejects(pool.execute("UPDATE document_template_revisions SET body = 'tampered' WHERE type_id = ?", [typeId]));
     await assert.rejects(pool.execute("DELETE FROM document_template_revisions WHERE type_id = ?", [typeId]));
     await pool.query(`CREATE TRIGGER admin_audit_failure BEFORE INSERT ON audit_logs FOR EACH ROW
@@ -147,15 +224,48 @@ test("admin provisioning and versioned template issuance are authorized, audited
       const [[count]] = await pool.execute("SELECT COUNT(*) AS total FROM users WHERE employee_id = ?", [employeeIds[4]]); assert.equal(Number(count.total), 0);
       assert.equal((await call(admin, "PUT", templatePath, { template, expectedVersion: 2, reason: "Audited replacement" })).status, 500);
       const [[countVersions]] = await pool.execute("SELECT COUNT(*) AS total FROM document_template_revisions WHERE type_id = ?", [typeId]); assert.equal(Number(countVersions.total), 2);
+      assert.equal((await call(admin, "PUT", letterheadPath, { content: heading, expectedVersion: 4, reason: "Synthetic failed publication" })).status, 500);
+      assert.equal((await upload(admin, uploadedSource, 4)).status, 500);
+      const [[headerVersions]] = await pool.query("SELECT COUNT(*) AS total FROM ministry_letterhead_revisions");
+      assert.equal(Number(headerVersions.total), 4);
     } finally { await pool.query("DROP TRIGGER admin_audit_failure"); }
     await stop(); await start();
     const again = await login(account(0).username, strongPassword); assert.equal(again.user.role, "employee");
     const savedTemplate = await call(admin, "GET", templatePath); assert.equal(savedTemplate.body.template.version, 2);
+    const savedLetterhead = await call(admin, "GET", letterheadPath);
+    assert.equal(savedLetterhead.body.letterhead.version, 4);
+    assert.equal(savedLetterhead.body.letterhead.content.ministryLatin, "SYNTHETIC LEAVE HEADER");
     const restartedCatalog = await call(again, "GET", "/api/document-types");
     assert.ok(restartedCatalog.body.types.some(type => type.id === typeId && type.active), "custom types survive restart");
     assert.deepEqual((await call(again, "GET", `/api/document-requests/${requestId}/download`)).body, downloaded.body);
     const [audits] = await pool.query("SELECT old_values, new_values, description FROM audit_logs");
     assert.doesNotMatch(JSON.stringify(audits), new RegExp(strongPassword, "u"));
+    const publishedUpload = await upload(admin, uploadedSource, 4);
+    assert.equal(publishedUpload.status, 200);
+    const uploadedMetadata = (await publishedUpload.json()).letterhead;
+    assert.equal(uploadedMetadata.format, "docx");
+    assert.equal(uploadedMetadata.version, 5);
+    assert.equal(uploadedMetadata.fileName, "synthetic-letterhead.docx");
+    assert.equal(uploadedMetadata.docx, undefined, "metadata does not expose private DOCX bytes");
+    assert.equal((await upload(admin, uploadedSource, 4)).status, 409);
+    const sourceDownload = await fetch(`${base}${letterheadPath}/source`, { headers: headersFor(admin) });
+    assert.equal(sourceDownload.status, 200);
+    const retainedSource = Buffer.from(await sourceDownload.arrayBuffer());
+    const retainedParts = unzipSync(retainedSource);
+    assert.ok(retainedParts["word/header1.xml"]);
+    assert.ok(!retainedParts["docProps/core.xml"]);
+    await stop(); await start();
+    const restartedUpload = await call(admin, "GET", letterheadPath);
+    assert.equal(restartedUpload.body.letterhead.version, 5);
+    assert.equal(restartedUpload.body.letterhead.fileName, "synthetic-letterhead.docx");
+    const withUploadedHeader = await call(person, "POST", "/api/document-requests", { typeId });
+    assert.equal(withUploadedHeader.status, 201);
+    for (const action of ["take", "approve"]) assert.equal((await call(hr, "POST", `/api/document-requests/${withUploadedHeader.body.request.id}/${action}`, {})).status, 200);
+    const uploadedJob = await call(hr, "POST", `/api/document-requests/${withUploadedHeader.body.request.id}/issue`, {});
+    assert.equal(uploadedJob.status, 202);
+    assert.equal((await waitForPaperJob(() => call(hr, "GET", `/api/paper-jobs/${uploadedJob.body.job.id}`))).status, "succeeded");
+    assert.deepEqual(renderedLetterheadSource, retainedSource, "issuance passes the retained uploaded header into the converter");
+    assert.deepEqual((await call(again, "GET", `/api/document-requests/${requestId}/download`)).body, downloaded.body);
     if (process.env.ADMIN_MANAGEMENT_BROWSER === "1") {
       const { verifyAdminManagementBrowser } = await import("./ui/admin-management.browser.mjs");
       await verifyAdminManagementBrowser({ base });

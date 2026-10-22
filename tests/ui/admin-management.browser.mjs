@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { withBrowser } from "../support/browser.mjs";
 
 export async function verifyAdminManagementBrowser({ base }) {
@@ -29,7 +30,7 @@ export async function verifyAdminManagementBrowser({ base }) {
       await evaluate("Array.from(document.querySelectorAll('.account-employee-card')).find(item=>item.textContent.includes('ADMIN-TEST-5')).querySelector('[data-action=management-select-employee]').click()");
       await waitFor("!!document.querySelector('#management-form [name=password]')");
       await click('[data-action="management-generate-password"]');
-      assert.ok(await evaluate("document.querySelector('#management-form').elements.password.value.length >= 24"));
+      assert.ok(await evaluate("/^[A-Za-z0-9_-]{20}$/.test(document.querySelector('#management-form').elements.password.value)"));
       await evaluate("window.syntheticGeneratedCredential = document.querySelector('#management-form').elements.password.value");
       for (const language of ["ar", "fr", "en"]) {
         await click(`[data-lang="${language}"]`);
@@ -106,6 +107,30 @@ export async function verifyAdminManagementBrowser({ base }) {
       await waitFor("!!document.querySelector('[name=templateBody]')");
       assert.equal(await evaluate("document.querySelector('[name=templateBody]').value"), "Updated: {{employeeName}}");
       await click('[data-action="management-close"]'); await waitFor("!document.querySelector('.admin-management-dialog')");
+      await click('[data-action="edit-shared-letterhead"]');
+      await waitFor("!!document.querySelector('[name=letterheadFile]')");
+      const { root } = await send("DOM.getDocument");
+      const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: "#management-letterheadFile" });
+      await send("DOM.setFileInputFiles", { nodeId, files: [fileURLToPath(new URL("../../assets/Entête Courriers Structures_Ar_Eng.docx", import.meta.url))] });
+      await evaluate("document.querySelector('[name=letterheadFile]').dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[name=reason]').value='Shared heading approved for testing';document.querySelector('[name=reason]').dispatchEvent(new Event('input',{bubbles:true}))");
+      for (const language of ["ar", "fr", "en"]) {
+        await click(`[data-lang="${language}"]`);
+        assert.ok(await evaluate("document.querySelector('.admin-management-dialog').textContent.includes('Courriers Structures_Ar_Eng.docx')"));
+        await verifyWizardMobileLayout();
+      }
+      await evaluate("document.querySelector('#management-form').requestSubmit()");
+      await waitFor("!!document.querySelector('.shared-letterhead-preview')");
+      assert.ok(await evaluate("document.querySelector('.shared-letterhead-preview').textContent.includes('Courriers Structures_Ar_Eng.docx')"));
+      await click('[data-action="management-back"]');
+      assert.ok(await evaluate("document.querySelector('.admin-management-dialog').textContent.includes('Courriers Structures_Ar_Eng.docx')"));
+      await evaluate("document.querySelector('#management-form').requestSubmit()");
+      await click('[data-action="management-save"]');
+      await waitFor("!document.querySelector('.admin-management-dialog')");
+      await click('[data-action="edit-shared-letterhead"]');
+      await waitFor("!!document.querySelector('[name=letterheadFile]') && document.querySelector('.admin-management-dialog').textContent.includes('Courriers Structures_Ar_Eng.docx')");
+      await click('[data-action="management-close"]');
+      await waitFor("!document.querySelector('.admin-management-dialog')");
+      await click('[data-lang="en"]');
       await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
       assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth"));
     });

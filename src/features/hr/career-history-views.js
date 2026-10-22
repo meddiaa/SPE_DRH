@@ -10,6 +10,10 @@ const label = (s, value) => typeof value === "object" && value ? value[s.lang] ?
 const valueText = value => value === undefined || value === null || value === "" ? "—" : String(value);
 const action = (s, key, name, attrs = "", style = "secondary") => button(h(t(s.lang, key)), `career-history-${name}`, style, attrs);
 
+export function careerHistoryReadOnlyField(s, field, value) {
+  return `<div><dt>${h(label(s, field.label))}</dt><dd><bdi${field.type === "date" || field.type === "number" ? ' dir="ltr"' : ""}>${field.type === "date" && value ? `<time datetime="${h(value)}">${h(value)}</time>` : h(valueText(value))}</bdi></dd></div>`;
+}
+
 function identity(s, employee) {
   return careerEmployeeIdentity(s, employee);
 }
@@ -41,7 +45,7 @@ function fieldView(s, kind, field, references, readOnly) {
   const value = String(data.draft[field.name] ?? "");
   const id = `career-history-field-${field.name}`;
   const error = data.errors[field.name];
-  if (readOnly) return `<div><dt>${h(label(s, field.label))}</dt><dd><bdi>${h(valueText(value))}</bdi></dd></div>`;
+  if (readOnly) return careerHistoryReadOnlyField(s, field, value);
   const locked = field.readonly || field.calculated;
   const attrs = `id="${id}" name="${h(field.name)}" ${data.busy ? "disabled" : ""} ${field.required ? 'aria-required="true"' : ""} ${error ? `aria-invalid="true" aria-describedby="${id}-error"` : ""}`;
   const options = field.type === "select" ? historyReferenceOptions(kind, field.name, references) : [];

@@ -50,7 +50,7 @@ export function activityEntityLabel(lang, type) {
   const category = type === "SECURITY_EVENT" ? "security" : type === "ACTIVITY_FEED" ? "activity" :
     /^(USER|ACCOUNT|REGISTRATION)/u.test(type) ? "account" :
       /^(EMPLOYEE|CAREER)/u.test(type) ? "career" :
-        /^(DOCUMENT|PAPER_NOTIFICATION)/u.test(type) ? "documents" :
+        /^(DOCUMENT|PAPER_NOTIFICATION|MINISTRY_LETTERHEAD)/u.test(type) ? "documents" :
           /^LEAVE/u.test(type) ? "leave" :
             /^(PERSONNEL|DIRECTION)/u.test(type) ? "personnel" :
               /^(FORM_REFERENCE|CAREER_REFERENCE|DOCUMENT_TYPE|LEAVE_TYPE)/u.test(type) ? "references" : "generic";

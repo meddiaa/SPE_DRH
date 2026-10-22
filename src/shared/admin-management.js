@@ -1,10 +1,11 @@
 export const accountRoles = Object.freeze(["employee", "hr", "admin"]);
+export const accountPasswordPolicy = Object.freeze({ minLength: 12, maxLength: 128, generatedLength: 20 });
 
 export function accountInputErrors(input) {
   const errors = [];
   if (!input || typeof input !== "object" || Array.isArray(input)) return ["username", "password", "employeeId", "role"];
   if (typeof input.username !== "string" || !/^[a-z0-9][a-z0-9._@+-]{2,99}$/u.test(input.username)) errors.push("username");
-  if (typeof input.password !== "string" || [...input.password].length < 16 || input.password.length > 128 ||
+  if (typeof input.password !== "string" || [...input.password].length < accountPasswordPolicy.minLength || input.password.length > accountPasswordPolicy.maxLength ||
       /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(input.password)) errors.push("password");
   if (!accountRoles.includes(input.role)) errors.push("role");
   if (!Number.isSafeInteger(input.employeeId) || input.employeeId < 1 ||

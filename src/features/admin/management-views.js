@@ -1,8 +1,16 @@
 import { t } from "../../shared/i18n.js";
 import { h, button, dialogCloseButton, formStepper } from "../../ui/components.js";
-import { documentTemplateFields, accountRoles } from "../../shared/admin-management.js";
+import { documentTemplateFields, accountRoles, accountPasswordPolicy } from "../../shared/admin-management.js";
 import { managementLabel as label } from "./management-labels.js";
 import { hasPermission } from "../../app/access.js";
+
+function letterheadPreview(state, data) {
+  return `<div class="shared-letterhead-preview"><p><strong>${h(label(state.lang, "letterheadFile"))}</strong></p><p><bdi>${h(data.uploadName || "")}</bdi></p></div>`;
+}
+
+function letterheadEditor(state, data) {
+  return `<p>${h(label(state.lang, "letterheadScope"))}</p><p><a class="button button--secondary" href="/api/admin/document-letterhead/source" download="ministry-letterhead.docx">${h(label(state.lang, "downloadLetterhead"))}</a>${data.currentFileName ? ` <bdi>${h(data.currentFileName)}</bdi>` : ""}</p><div class="field"><label for="management-letterheadFile">${h(label(state.lang, "letterheadFile"))} *</label><input id="management-letterheadFile" name="letterheadFile" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"${data.fields.includes("letterheadFile") ? ' aria-invalid="true"' : ""} aria-describedby="letterhead-upload-help"><p class="help-text" id="letterhead-upload-help">${h(label(state.lang, "letterheadUploadHelp"))}</p>${data.uploadName ? `<p><bdi>${h(data.uploadName)}</bdi></p>` : ""}</div>`;
+}
 
 function accountWizardFields(state, feedback, cancel) {
   const data = state.adminManagement, lang = state.lang;
@@ -14,7 +22,7 @@ function accountWizardFields(state, feedback, cancel) {
   const input = (name, type, caption, extra = "") => `<div class="field"><label for="management-${name}">${h(caption)} *</label><input id="management-${name}" name="${name}" type="${type}" required${data.fields.includes(name) ? ' aria-invalid="true"' : ""} ${extra}></div>`;
   const roles = { employee: "roleEmployeeDescription", hr: "roleHrDescription", admin: "roleAdminDescription" };
   const roleOptions = `<fieldset class="account-role-options"><legend>${t(lang, "role")} *</legend>${accountRoles.map(role => `<label class="account-role-option"><input type="radio" name="role" value="${role}"${role === data.draft.role ? " checked" : ""} required><span><strong>${t(lang, role)}</strong><span>${h(label(lang, roles[role]))}</span></span></label>`).join("")}</fieldset>`;
-  return `${identity}<form id="management-form" novalidate>${roleOptions}${input("username", "text", t(lang, "username"), `value="${h(data.draft.username)}" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" dir="ltr"`)}<div class="button-row account-password-actions">${button(label(lang, "generatePassword"), "management-generate-password", "secondary")}${button(t(lang, data.passwordVisible ? "hidePassword" : "showPassword"), "management-toggle-password", "secondary", `aria-pressed="${data.passwordVisible}" aria-controls="management-password management-confirmPassword"`)}</div><div class="form-grid">${input("password", data.passwordVisible ? "text" : "password", label(lang, "password"), 'minlength="16" maxlength="128" autocomplete="new-password" dir="ltr" spellcheck="false"')}${input("confirmPassword", data.passwordVisible ? "text" : "password", label(lang, "confirmPassword"), 'maxlength="128" autocomplete="new-password" dir="ltr" spellcheck="false"')}</div>${data.passwordGenerated ? `<p class="account-password-notice" role="status">${h(label(lang, "generatedPassword"))}</p>` : ""}${feedback}<div class="button-row"><button type="submit" class="button button--primary">${h(label(lang, "review"))}</button>${cancel}</div></form>`;
+  return `${identity}<form id="management-form" novalidate>${roleOptions}${input("username", "text", t(lang, "username"), `value="${h(data.draft.username)}" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" dir="ltr"`)}<div class="button-row account-password-actions">${button(label(lang, "generatePassword"), "management-generate-password", "secondary")}${button(t(lang, data.passwordVisible ? "hidePassword" : "showPassword"), "management-toggle-password", "secondary", `aria-pressed="${data.passwordVisible}" aria-controls="management-password management-confirmPassword"`)}</div><div class="form-grid">${input("password", data.passwordVisible ? "text" : "password", label(lang, "password"), `minlength="${accountPasswordPolicy.minLength}" maxlength="${accountPasswordPolicy.maxLength}" autocomplete="new-password" dir="ltr" spellcheck="false"`)}${input("confirmPassword", data.passwordVisible ? "text" : "password", label(lang, "confirmPassword"), `maxlength="${accountPasswordPolicy.maxLength}" autocomplete="new-password" dir="ltr" spellcheck="false"`)}</div>${data.passwordGenerated ? `<p class="account-password-notice" role="status">${h(label(lang, "generatedPassword"))}</p>` : ""}${feedback}<div class="button-row"><button type="submit" class="button button--primary">${h(label(lang, "review"))}</button>${cancel}</div></form>`;
 }
 
 export function templateEditorFields(state, template, errors = []) {
@@ -31,21 +39,22 @@ export function adminManagementDialog(state) {
   const lang = state.lang;
   const close = dialogCloseButton(state, "management-close", data.busy);
   const cancel = button(t(lang, "cancel"), "management-close", "danger", data.busy ? "disabled" : "");
-  let title = label(lang, data.mode === "account" ? "createAccount" : "template");
+  let title = label(lang, data.mode === "account" ? "createAccount" : data.mode === "letterhead" ? "letterhead" : "template");
   const feedback = data.error ? `<p class="form-error" role="alert">${h(label(lang, data.error))}</p>` : "";
   let content;
   if (data.discard) {
     title = label(lang, "discardTitle");
     content = `<p>${h(label(lang, "discardText"))}</p><div class="button-row">${button(t(lang, "confirm"), "management-discard", "success")}${cancel}</div>`;
   } else if (data.confirm) {
-    title = label(lang, data.mode === "account" ? "confirmAccount" : "confirmTemplate");
+    title = label(lang, data.mode === "account" ? "confirmAccount" : data.mode === "letterhead" ? "confirmLetterhead" : "confirmTemplate");
     content = data.mode === "account" ? `<dl class="detail-grid"><div><dt>${t(lang, "identity")}</dt><dd>${h(data.selected?.displayName)} · <bdi>${h(data.selected?.employeeNumber)}</bdi></dd></div><div><dt>${t(lang, "username")}</dt><dd><bdi>${h(data.draft.username)}</bdi></dd></div><div><dt>${t(lang, "role")}</dt><dd>${t(lang, data.draft.role)}</dd></div></dl>` :
+      data.mode === "letterhead" ? `<p>${h(label(lang, "letterheadScope"))}</p>${letterheadPreview(state, data)}` :
       `<h3>${h(data.draft.title)}</h3><div class="document-text-preview" dir="${data.draft.language === "ar" ? "rtl" : "ltr"}">${h(data.draft.body)}</div>`;
     content += `${feedback}<div class="button-row">${button(t(lang, "confirm"), "management-save", "success", data.busy ? "disabled" : "")}${button(t(lang, "back"), "management-back", "primary", data.busy ? "disabled" : "")}${cancel}</div>`;
   } else if (data.loading) content = `<p role="status">${t(lang, "checkingSession")}</p>${cancel}`;
   else if (data.mode === "account") {
     content = accountWizardFields(state, feedback, cancel);
-  } else content = `<form id="management-form" novalidate>${templateEditorFields(state, data.draft, data.fields)}<div class="field"><label for="management-reason">${h(label(lang, "reason"))} *</label><textarea id="management-reason" name="reason" minlength="5" maxlength="500" required${data.fields.includes("reason") ? ' aria-invalid="true"' : ""}>${h(data.reason)}</textarea></div>${feedback}<div class="button-row"><button type="submit" class="button button--primary">${h(label(lang, "review"))}</button>${cancel}</div></form>`;
+  } else content = `<form id="management-form" novalidate>${data.mode === "letterhead" ? letterheadEditor(state, data) : templateEditorFields(state, data.draft, data.fields)}<div class="field"><label for="management-reason">${h(label(lang, "reason"))} *</label><textarea id="management-reason" name="reason" minlength="5" maxlength="500" required${data.fields.includes("reason") ? ' aria-invalid="true"' : ""}>${h(data.reason)}</textarea></div>${feedback}<div class="button-row"><button type="submit" class="button button--primary">${h(label(lang, "review"))}</button>${cancel}</div></form>`;
   const progress = data.mode === "account" && !data.discard ? formStepper(state, data.confirm ? 3 : data.accountStep,
     [label(lang, "chooseEmployee"), label(lang, "accountCredentials"), label(lang, "accountReview")],
     { className: "account-stepper", label: label(lang, "accountSteps") }) : "";

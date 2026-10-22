@@ -45,10 +45,11 @@ function publicEntry(row, protection, employeeId, kind) {
     updatedBy: Number(row.updated_by_user_id ?? row.actor_user_id) };
 }
 
-async function referenceBundle(db, rows) {
-  const active = await getActiveCareerReferences(db);
+async function referenceBundle(db, rows, existing = null) {
+  const active = existing?.active || await getActiveCareerReferences(db);
   if (!active) return null;
-  const snapshots = new Map([[active.id, active]]);
+  const snapshots = new Map((existing?.snapshots || []).map(snapshot => [snapshot.id, snapshot]));
+  snapshots.set(active.id, active);
   for (const row of rows) {
     const id = Number(row.reference_version_id);
     if (!snapshots.has(id)) {
@@ -60,22 +61,30 @@ async function referenceBundle(db, rows) {
   return { active, snapshots: [...snapshots.values()] };
 }
 
+// The authorized caller owns the surrounding transaction and read audit.
+export async function readCareerHistoryPage(db, { employeeId, kind, page = 1 }, protection, existingReferences = null) {
+  if (!positive(employeeId) || !kinds.has(kind) || !positive(page) || page > 100000) return { status: 400, error: "Invalid career history" };
+  const [counts] = await db.execute(`SELECT COUNT(*) AS total FROM employee_career_history_entries WHERE employee_id = ? AND kind = ?`, [employeeId, kind]);
+  const pageSize = 50;
+  const [rows] = await db.execute(`SELECT id, version, encrypted_payload, reference_version_id, civil_version,
+    created_at, updated_at, updated_by_user_id FROM employee_career_history_entries
+    WHERE employee_id = ? AND kind = ? ORDER BY event_date ASC, id ASC LIMIT ? OFFSET ?`, [employeeId, kind, pageSize, (page - 1) * pageSize]);
+  const references = await referenceBundle(db, rows, existingReferences);
+  if (!references) return { status: 503, error: "Career references unavailable" };
+  const entries = rows.map(row => publicEntry(row, protection, employeeId, kind));
+  return { status: 200, entries, references, page, pageSize, total: Number(counts[0].total) };
+}
+
 export async function getCareerHistory(pool, { employeeId, kind, page = 1, userId, ip }, protection) {
   if (!positive(employeeId) || !kinds.has(kind) || !positive(page) || page > 100000) return { status: 400, error: "Invalid career history" };
   return inTransaction(pool, async db => {
     const civil = await civilEmployee(db, employeeId, protection);
     if (!civil) return { status: 404, error: "Civil employee not found" };
-    const [counts] = await db.execute(`SELECT COUNT(*) AS total FROM employee_career_history_entries WHERE employee_id = ? AND kind = ?`, [employeeId, kind]);
-    const pageSize = 50;
-    const [rows] = await db.execute(`SELECT id, version, encrypted_payload, reference_version_id, civil_version,
-      created_at, updated_at, updated_by_user_id FROM employee_career_history_entries
-      WHERE employee_id = ? AND kind = ? ORDER BY event_date ASC, id ASC LIMIT ? OFFSET ?`, [employeeId, kind, pageSize, (page - 1) * pageSize]);
-    const references = await referenceBundle(db, rows);
-    if (!references) return { status: 503, error: "Career references unavailable" };
-    const entries = rows.map(row => publicEntry(row, protection, employeeId, kind));
+    const history = await readCareerHistoryPage(db, { employeeId, kind, page }, protection);
+    if (history.status !== 200) return history;
     await appendAudit(db, { userId, ip, action: "READ", entityType: "CAREER_HISTORY", entityId: employeeId,
-      description: "RH career history read", newValues: { kind, page, entries: entries.map(entry => ({ id: entry.id, version: entry.version })) } });
-    return { status: 200, ...civil, entries, references, page, pageSize, total: Number(counts[0].total) };
+      description: "RH career history read", newValues: { kind, page, entries: history.entries.map(entry => ({ id: entry.id, version: entry.version })) } });
+    return { ...history, ...civil };
   });
 }
 

@@ -1,17 +1,18 @@
 import { apiRequest } from "../../api/request.js";
 import { hasPermission } from "../../app/access.js";
-import { accountInputErrors, templateInputErrors, documentTemplateFields } from "../../shared/admin-management.js";
+import { accountInputErrors, accountPasswordPolicy, templateInputErrors, documentTemplateFields } from "../../shared/admin-management.js";
+import { letterheadUploadMaxBytes } from "../../shared/document-letterhead.js";
 
 const empty = () => ({ mode: "", loading: false, busy: false, error: "", fields: [], confirm: false, discard: false,
   draft: {}, baseline: "", employees: [], selected: null, q: "", page: 1, total: 0, accountStep: 1,
   passwordVisible: false, passwordGenerated: false, typeId: "", version: 0, reason: "" });
 export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog, request = apiRequest }) {
-  let generation = 0, password = "", confirmationPassword = "";
+  let generation = 0, password = "", confirmationPassword = "", letterheadFile = null;
   const current = () => state.adminManagement;
   const allowed = permission => state.signedIn && state.role === "admin" && !state.presentationMode && hasPermission(state, permission);
-  function reset() { generation++; password = ""; confirmationPassword = ""; state.adminManagement = empty(); }
+  function reset() { generation++; password = ""; confirmationPassword = ""; letterheadFile = null; state.adminManagement = empty(); }
   reset();
-  const dirty = () => !!current()?.mode && (!!password || !!current().reason || !!current().selected || JSON.stringify(current().draft) !== current().baseline);
+  const dirty = () => !!current()?.mode && (!!letterheadFile || !!password || !!current().reason || !!current().selected || JSON.stringify(current().draft) !== current().baseline);
   function capture(form) {
     if (!form || !current().mode || current().busy || current().confirm || current().discard) return;
     const data = current(), value = key => form.elements?.namedItem?.(key)?.value ?? form.elements?.[key]?.value;
@@ -24,6 +25,11 @@ export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog,
       }
       if (value("confirmPassword") !== undefined) confirmationPassword = value("confirmPassword");
     } else {
+      if (data.mode === "letterhead") {
+        const input = form.elements?.namedItem?.("letterheadFile") ?? form.elements?.letterheadFile;
+        const selected = input?.files?.[0];
+        if (selected) { letterheadFile = selected; data.uploadName = selected.name; data.uploadSize = selected.size; }
+      }
       for (const [key, name] of [["language", "templateLanguage"], ["title", "templateTitle"], ["body", "templateBody"]]) {
         if (value(name) !== undefined) data.draft[key] = value(name);
       }
@@ -52,8 +58,10 @@ export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog,
     const data = current();
     if (!allowed("users.manage") || data.mode !== "account" || data.accountStep !== 2 || data.busy || data.confirm || data.discard) return;
     try {
-      const bytes = globalThis.crypto.getRandomValues(new Uint8Array(24));
-      password = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+      const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+      const bytes = globalThis.crypto.getRandomValues(new Uint8Array(accountPasswordPolicy.generatedLength));
+      // 256 is divisible by 64, so each character is selected without modulo bias.
+      password = Array.from(bytes, byte => alphabet[byte & 63]).join("");
       confirmationPassword = password; data.passwordGenerated = true; data.passwordVisible = true;
       data.fields = data.fields.filter(field => !["password", "confirmPassword"].includes(field)); data.error = "";
     } catch { data.error = "failed"; }
@@ -76,16 +84,17 @@ export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog,
     reset(); Object.assign(current(), { mode: "account", draft: { username: "", role: "employee" } });
     current().baseline = JSON.stringify(current().draft); await loadEmployees();
   }
-  async function openTemplate(typeId) {
+  async function openTemplate(typeId, shared = false) {
     if (!allowed("catalog.manage")) return;
     reset(); const data = current(), epoch = state.authEpoch, serial = generation;
-    Object.assign(data, { mode: "template", typeId, loading: true }); draw();
+    Object.assign(data, { mode: shared ? "letterhead" : "template", typeId, loading: true }); draw();
     try {
-      const result = await request(`/api/admin/document-types/${encodeURIComponent(typeId)}/template`);
+      const result = await request(shared ? "/api/admin/document-letterhead" : `/api/admin/document-types/${encodeURIComponent(typeId)}/template`);
       if (generation !== serial || current() !== data || state.authEpoch !== epoch || !allowed("catalog.manage")) return;
-      if (!result.ok || !result.body?.template) throw Error("unavailable");
-      const template = result.body.template;
-      data.draft = { language: template.language, title: template.title, body: template.body };
+      const template = shared ? result.body?.letterhead : result.body?.template;
+      if (!result.ok || !template || !Number.isSafeInteger(template.version)) throw Error("unavailable");
+      data.draft = shared ? {} : { language: template.language, title: template.title, body: template.body };
+      if (shared) { data.currentFileName = template.fileName || ""; data.currentFormat = template.format || "text"; }
       data.version = template.version; data.baseline = JSON.stringify(data.draft);
     } catch { if (generation === serial && current() === data) data.error = "failed"; }
     finally { if (generation === serial && current() === data) { data.loading = false; draw(); } }
@@ -101,8 +110,13 @@ export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog,
         expectedCivilVersion: data.selected?.civilVersion });
       if (password !== confirmationPassword) data.fields.push("confirmPassword");
     } else {
-      data.draft.title = data.draft.title.trim();
-      data.fields = templateInputErrors(data.draft);
+      if (data.mode === "letterhead") {
+        data.fields = !letterheadFile || !/\.docx$/iu.test(letterheadFile.name || "") || !Number.isSafeInteger(letterheadFile.size) ||
+          letterheadFile.size < 22 || letterheadFile.size > letterheadUploadMaxBytes ? ["letterheadFile"] : [];
+      } else {
+        data.draft.title = data.draft.title.trim();
+        data.fields = templateInputErrors(data.draft);
+      }
       data.reason = data.reason.trim();
       if (data.reason.length < 5 || data.reason.length > 500 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(data.reason)) data.fields.push("reason");
     }
@@ -119,11 +133,13 @@ export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog,
     data.busy = true; data.error = ""; draw();
     try {
       const payload = data.mode === "account" ? { ...data.draft, password, employeeId: data.selected.id,
-        expectedCivilVersion: data.selected.civilVersion } : { template: data.draft, expectedVersion: data.version, reason: data.reason };
-      const result = await request(data.mode === "account" ? "/api/admin/users" : `/api/admin/document-types/${encodeURIComponent(data.typeId)}/template`,
-        { method: data.mode === "account" ? "POST" : "PUT", headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken }, body: JSON.stringify(payload) });
+        expectedCivilVersion: data.selected.civilVersion } : { [data.mode === "letterhead" ? "content" : "template"]: data.draft, expectedVersion: data.version, reason: data.reason };
+      const upload = data.mode === "letterhead";
+      const result = await request(data.mode === "account" ? "/api/admin/users" : data.mode === "letterhead" ? "/api/admin/document-letterhead" : `/api/admin/document-types/${encodeURIComponent(data.typeId)}/template`,
+        { method: data.mode === "account" ? "POST" : "PUT", headers: { "Content-Type": upload ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/json", "X-CSRF-Token": state.csrfToken,
+          ...(upload ? { "X-Letterhead-Name": encodeURIComponent(letterheadFile.name), "X-Letterhead-Version": String(data.version), "X-Letterhead-Reason": encodeURIComponent(data.reason) } : {}) }, body: upload ? letterheadFile : JSON.stringify(payload) });
       if (generation !== serial || state.authEpoch !== epoch || current() !== data) return;
-      if (!result.ok) { data.error = result.status === 409 ? result.body?.error === "ACCOUNT_EXISTS" ? "duplicate" : "conflict" : "failed"; return; }
+      if (!result.ok) { data.error = result.status === 409 ? result.body?.error === "ACCOUNT_EXISTS" ? "duplicate" : "conflict" : upload && [400, 413, 415].includes(result.status) ? "uploadInvalid" : "failed"; return; }
       const account = data.mode === "account";
       reset(); if (account) await reloadUsers(); else await reloadCatalog();
     } catch { if (generation === serial && current() === data) data.error = "failed"; }
@@ -146,9 +162,10 @@ export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog,
   return { reset, capture, review, save, close, dirty, loadEmployees, openAccount, openTemplate, insertToken,
     selectEmployee, restoreCredentials, generatePassword,
     handle(action, target, form) {
-      if (!action.startsWith("management-") && action !== "edit-document-template" && action !== "create-user-account") return false;
+      if (!action.startsWith("management-") && !["edit-document-template", "create-user-account", "edit-shared-letterhead"].includes(action)) return false;
       if (action === "create-user-account") void openAccount();
       else if (action === "edit-document-template") void openTemplate(target.dataset.id);
+      else if (action === "edit-shared-letterhead") void openTemplate("", true);
       else if (action === "management-close") { capture(form); close(); }
       else if (action === "management-discard" && current().discard && !current().busy) { reset(); draw(); }
       else if (action === "management-back" && !current().busy && !current().discard) { current().confirm = false; draw(); }

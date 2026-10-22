@@ -109,6 +109,8 @@ html[dir="rtl"] .brand { direction: rtl; }
 .brand__logo { grid-column: 3; grid-row: 1; }
 
 .document-text-preview { white-space: pre-wrap; overflow-wrap: anywhere; padding: 18px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); max-height: 360px; overflow-y: auto; line-height: 1.8; }
+.shared-letterhead-preview { padding: 20px; border: 1px solid var(--border); border-top: 3px solid var(--hr-green-dark); border-radius: 6px; text-align: center; overflow-wrap: anywhere; }
+.shared-letterhead-preview p { margin: 8px 0; }
 .template-token-help { margin-block: 16px; }
 .template-token-help summary { color: var(--institutional-blue); cursor: pointer; font-weight: 700; }
 .template-token-help .button-row { margin-top: 12px; flex-wrap: wrap; }
@@ -546,6 +548,12 @@ tbody tr:hover { background: #fbfcfd; }
 .identity-card p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 .career-record-heading { align-items: center; margin: 18px 0 15px; }
 .career-record-heading span { color: var(--muted); font-size: 13px; }
+.employee-career-section > summary { display: list-item; color: var(--hr-green-dark); cursor: pointer; padding: 6px 0; }
+.employee-career-section > summary h2 { display: inline; margin: 0; font-size: 20px; }
+.employee-career-section > .civil-status-group:first-of-type { margin-top: 18px; }
+.personnel-history-entry { border: 1px solid var(--border); border-radius: 6px; margin-top: 14px; padding: 14px; }
+.personnel-history-entry > summary { cursor: pointer; color: var(--hr-green-dark); overflow-wrap: anywhere; }
+.personnel-history-entry .detail-grid { margin-top: 14px; }
 .career-changes { display: grid; gap: 8px; margin: 10px 0; font-size: 13px; }
 .career-change { display: grid; grid-template-columns: minmax(90px, .55fr) minmax(0, 1.6fr); gap: 10px; }
 .career-change dt { font-weight: 700; }

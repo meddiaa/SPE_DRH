@@ -64,7 +64,6 @@ export async function createPortalServer({
   const catalog = createCatalogFeature(auth, db);
   const documentTemplates = createDocumentTemplatesFeature(auth, db);
   const leaves = createLeaveFeature(auth, db);
-  const personnel = createPersonnelFeature(auth, db);
   const careers = createCareerFeature(auth, db);
   // An unavailable key disables only the protected dossier API. Never fall back
   // to plaintext or generate a replacement key that would orphan saved records.
@@ -77,6 +76,7 @@ export async function createPortalServer({
     }
   }
   const paperJobs = createPaperJobQueue(db, { protection, paperConverter, logger });
+  const personnel = createPersonnelFeature(auth, db, protection);
   const documents = createDocumentFeature(auth, db, protection, paperConverter, paperJobs);
   const leaveRequests = createLeaveRequestFeature(auth, db, protection, paperConverter, paperJobs);
   const notifications = createNotificationFeature(auth, db);

@@ -628,6 +628,8 @@ function handleActionClick(event, confirmed = false) {
     void employees.openEmployee(target.dataset.employeeId);
   } else if (action === "employee-back") {
     employees.backToList();
+  } else if (action === "employee-history-page") {
+    if (/^[1-9]\d*$/u.test(target.dataset.page || "")) void employees.loadHistoryPage(target.dataset.kind, Number(target.dataset.page));
   } else if (action === "employee-page") {
     if (!/^\d+$/u.test(target.dataset.page || "")) return;
     void employees.loadEmployees(Number(target.dataset.page));

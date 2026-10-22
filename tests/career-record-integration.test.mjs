@@ -107,6 +107,18 @@ test("three records share one employee, calculations are trusted, authorized civ
   assert.equal(current.status, 201, JSON.stringify(current.body));
   assert.notEqual(String(current.body.record.data.gradeCategory), "999");
   assert.notEqual(String(current.body.record.data.gradeIndex), "999999");
+  const personnel = await request(`/api/hr/employees/${id}`);
+  assert.equal(personnel.status, 200);
+  assert.equal(personnel.body.employee.career?.links.employeeId, id,
+    "Employees must read the same employee's encrypted career dossier");
+  for (const [section, saved] of [["civil", created], ["initial", initial], ["current", current]]) {
+    assert.equal(personnel.body.employee.career.records[section].version, 1);
+    assert.deepEqual(personnel.body.employee.career.records[section].data, saved.body.record.data);
+  }
+  const directory = await request(`/api/hr/employees?q=${code}`);
+  assert.equal(directory.status, 200);
+  assert.equal(directory.body.employees.find(item => item.id === id)?.career, undefined);
+  assert.ok(!JSON.stringify(directory.body).includes(civilData(1).nin));
   for (const section of ["civil", "initial", "current"]) {
     const list = await request(`${apiRoot}?section=${section}&internalCode=${code}`);
     assert.equal(list.status, 200);
@@ -138,6 +150,11 @@ test("three records share one employee, calculations are trusted, authorized civ
     assert.ok(!JSON.stringify(row).includes(civilData(1).nin));
     assert.ok(!JSON.stringify(row).includes(civilData(1).address));
   }
+  if (process.env.PERSONNEL_DOSSIER_BROWSER === "1") {
+    const { verifyPersonnelDossierBrowser } = await import("./ui/personnel-dossier.browser.mjs");
+    await verifyPersonnelDossierBrowser(baseUrl, { id, code, civil: created.body.record.data,
+      initial: initial.body.record.data, current: current.body.record.data });
+  }
   await new Promise(resolve => server.close(resolve));
   await pool.end();
   const config = { host: process.env.TEST_DB_HOST || "127.0.0.1", port: Number(process.env.TEST_DB_PORT || 3306),
@@ -155,6 +172,11 @@ test("three records share one employee, calculations are trusted, authorized civ
   assert.equal(loaded.body.records.current.data.seniorFunctionCategory, "ه/1");
   for (const section of ["initial", "current"]) assert.equal(loaded.body.records[section].data.seniorFunctionIndex, 5272);
   assert.equal(loaded.body.links.employeeId, id);
+  const reopened = await request(`/api/hr/employees/${id}`);
+  assert.equal(reopened.body.employee.career.records.civil.data.nin, civilData(1).nin);
+  const [[readAudit]] = await pool.execute(`SELECT COUNT(*) AS total FROM audit_logs
+    WHERE action_type = 'READ' AND entity_type = 'EMPLOYEE' AND entity_id = ?`, [id]);
+  assert.equal(Number(readAudit.total), process.env.PERSONNEL_DOSSIER_BROWSER === "1" ? 3 : 2);
   const history = await request(`/api/hr/employees/${id}/career-records/history`);
   assert.equal(history.status, 200);
 });
@@ -246,6 +268,12 @@ test("civil corrections preserve employee linkage and counter, refresh administr
   assert.equal(changed.status, 200, JSON.stringify(changed.body));
   assert.equal(changed.body.employee.internalCode, `${originalCode.slice(0, 6)}040011`);
   assert.equal(changed.body.employee.employeeNumber, changed.body.employee.internalCode);
+  const personnel = await request(`/api/hr/employees/${id}`);
+  assert.equal(personnel.body.employee.career.records.civil.data.firstNameLatin, "Nadia");
+  assert.equal(personnel.body.employee.career.records.civil.data.birthDate, "2004-02-29");
+  assert.equal(personnel.body.employee.career.records.initial.data.firstName, "Nadia");
+  assert.equal(personnel.body.employee.career.records.initial.data.internalCode, changed.body.employee.internalCode);
+  assert.equal(personnel.body.employee.career.records.current, null);
   const detail = await request(`/api/hr/employees/${id}/career-records`);
   assert.equal(detail.body.records.initial.version, 1);
   assert.equal(detail.body.records.initial.data.firstName, "Nadia");
@@ -296,11 +324,48 @@ test("moving encrypted payloads between employees is rejected without a successf
     const rejected = await request(`/api/hr/employees/${secondId}/career-records`);
     assert.equal(rejected.status, 500);
     assert.deepEqual(rejected.body, { error: "Internal server error" });
+      const personnel = await request(`/api/hr/employees/${secondId}`);
+      assert.equal(personnel.status, 500);
+      assert.deepEqual(personnel.body, { error: "Employee dossier unavailable" });
+      const [[invalidRead]] = await pool.execute(`SELECT COUNT(*) AS total FROM audit_logs
+        WHERE entity_type = 'EMPLOYEE' AND action_type = 'READ' AND entity_id = ?`, [secondId]);
+      assert.equal(Number(invalidRead.total), 0);
     const [after] = await pool.execute("SELECT COUNT(*) AS count FROM audit_logs WHERE action_type = 'READ' AND entity_type = 'CAREER_RECORDS' AND entity_id = ?", [secondId]);
     assert.equal(after[0].count, before[0].count);
   } finally {
     await pool.execute("UPDATE employee_career_records SET encrypted_payload = ? WHERE employee_id = ? AND section = 'civil'", [secondPayload, secondId]);
   }
+});
+
+test("Employees detail reads are employee-bound, audited and blocked by audit failure", async () => {
+  const first = await request(`${apiRoot}/civil`, { data: { data: civilData(81), expectedVersion: 0 } });
+  const second = await request(`${apiRoot}/civil`, { data: { data: civilData(82), expectedVersion: 0 } });
+  assert.equal(first.status, 201);
+  assert.equal(second.status, 201);
+  const firstId = first.body.employee.id, secondId = second.body.employee.id;
+  for (const [id, index] of [[firstId, 81], [secondId, 82]]) {
+    for (const session of [null, admin, employee])
+      assert.equal((await request(`/api/hr/employees/${id}`, { session })).status, session ? 403 : 401);
+    const read = await request(`/api/hr/employees/${id}`);
+    assert.equal(read.status, 200);
+    assert.equal(read.body.employee.career.links.employeeId, id);
+    assert.equal(read.body.employee.career.records.civil.data.nin, civilData(index).nin);
+    assert.equal(read.body.employee.career.records.initial, null);
+    assert.equal(read.body.employee.career.records.current, null);
+  }
+  const [before] = await pool.execute("SELECT * FROM audit_logs WHERE entity_type = 'EMPLOYEE' AND entity_id = ?", [firstId]);
+  assert.ok(!JSON.stringify(before).includes(civilData(81).nin));
+  assert.ok(!JSON.stringify(before).includes(civilData(81).address));
+  await pool.query(`CREATE TRIGGER block_linked_personnel_audit BEFORE INSERT ON audit_logs FOR EACH ROW
+    BEGIN IF NEW.entity_type = 'EMPLOYEE' AND NEW.action_type = 'READ' THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Synthetic audit outage'; END IF; END`);
+  try {
+    const rejected = await request(`/api/hr/employees/${firstId}`);
+    assert.equal(rejected.status, 500);
+    assert.deepEqual(rejected.body, { error: "Employee dossier unavailable" });
+    const [after] = await pool.execute("SELECT * FROM audit_logs WHERE entity_type = 'EMPLOYEE' AND entity_id = ?", [firstId]);
+    assert.equal(after.length, before.length);
+  } finally { await pool.query("DROP TRIGGER block_linked_personnel_audit"); }
 });
 
 test("birth hierarchy and single children are enforced before writes and persist through audited corrections", async () => {

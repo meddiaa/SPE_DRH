@@ -5,7 +5,7 @@ import test from "node:test";
 import { unzipSync, strFromU8 } from "fflate";
 import { readMinistryTemplate, fillTemplateXml, fillMinistryDocx } from "../server/lib/ministry-docx.mjs";
 import { buildMinistryPaper, prepareMinistryDocx, nextCalendarDay } from "../server/lib/ministry-paper.mjs";
-import { readMinistryLetterhead, applyMinistryLetterhead } from "../server/lib/ministry-letterhead.mjs";
+import { readMinistryLetterhead, applyMinistryLetterhead, defaultLetterheadContent } from "../server/lib/ministry-letterhead.mjs";
 
 const manifest = JSON.parse(await readFile(new URL("../server/templates/ministry/fields.json", import.meta.url), "utf8"));
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -120,6 +120,25 @@ test("source-language validation blocks wrong-script identity and linguistic fie
     { code: "ERR_MINISTRY_TEMPLATE_FIELDS" });
   await assert.rejects(prepareMinistryDocx({ ...sample, templateKey: "sick-leave", doctorName: "Test Doctor" }),
     { code: "ERR_MINISTRY_TEMPLATE_FIELDS" });
+});
+
+test("shared published headings apply to every complete ministry paper without altering its body or other package parts", async () => {
+  const source = await readMinistryLetterhead();
+  const letterheadOverride = { id: 3, version: 2, sourceSha256: source.metadata.letterheadSha256,
+    content: { ...defaultLetterheadContent(source), ministryLatin: "SYNTHETIC SHARED HEADING" } };
+  for (const [templateKey, specification] of Object.entries(manifest.templates)) {
+    if (specification.usable === false) continue;
+    const input = { ...sample, templateKey, ...(templateKey === "visa-attestation" ? { grade: "Ingénieur" } : {}),
+      ...(templateKey === "maternity-leave" ? { days: 150 } : {}) };
+    const original = unzipSync((await prepareMinistryDocx(input)).docx);
+    const changed = await prepareMinistryDocx(input, { letterheadOverride });
+    const parts = unzipSync(changed.docx);
+    assert.deepEqual(Object.keys(parts).sort(), Object.keys(original).sort());
+    for (const name of Object.keys(original)) if (name !== "word/header2.xml") assert.deepEqual(parts[name], original[name], `${templateKey}: ${name}`);
+    assert.match(strFromU8(parts["word/header2.xml"]), /SYNTHETIC SHARED HEADING/u);
+    assert.equal(changed.metadata.letterheadRevisionId, 3);
+    assert.match(changed.metadata.letterheadContentSha256, /^[a-f0-9]{64}$/u);
+  }
 });
 
 test("all new papers use the supplied letterhead, exact logo and header fonts, preserving the entire body except filled blanks", async () => {

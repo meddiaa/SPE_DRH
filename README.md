@@ -127,7 +127,7 @@ Admin **Historique** provides action, result, local-date and actor/reference sea
 
 ## Administrator provisioning and editable document text
 
-Administrators can create employee-linked Employee, HR and Admin accounts, and create/edit versioned document text with automatic dossier fields. All saves require confirmation and server authorization/audit. Original Word templates and existing issued PDFs are preserved. Run migration **027** using the separate migration identity and review the updated runtime grants before restarting. See [administrator account and template management](docs/admin-account-and-template-management.md).
+Administrators can create employee-linked Employee, HR and Admin accounts, and create/edit versioned document text with automatic dossier fields. All saves require confirmation and server authorization/audit. Original Word templates and existing issued PDFs are preserved. Run migrations through **031** using the separate migration identity and review updated runtime grants before restarting. **Document catalog -> Shared letterhead** accepts a complete DOCX header design (up to 4 MiB), including its fonts, logo and layout, for future Word-generated ministry documents and leave papers. Private extraction, version checks and audited confirmation preserve original assets and issued PDFs. See [administrator account and template management](docs/admin-account-and-template-management.md).
 
 ## Retired Payroll and Help modules
 

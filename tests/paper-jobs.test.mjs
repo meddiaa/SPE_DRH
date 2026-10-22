@@ -94,6 +94,7 @@ test("paper queue returns the same active job and enforces its configured backlo
       if (sql.includes("FROM document_requests r") && sql.includes("FOR UPDATE")) return [[rowFor(values[0])]];
       if (sql.includes("FROM employee_career_records")) return [[]];
       if (sql.includes("SELECT e.recruitment_date, g.grade_name")) return [[{}]];
+      if (sql.startsWith("SELECT active_revision_id FROM ministry_letterhead_state")) return [[{ active_revision_id: null }]];
       if (sql.startsWith("SELECT * FROM paper_jobs WHERE kind")) return [jobs.filter(job => job.kind === values[0] && job.request_id === values[1])];
       if (sql.startsWith("SELECT control_id FROM paper_job_queue_control")) return [[{ control_id: 1 }]];
       if (sql.includes("SELECT job_id FROM paper_jobs") && sql.includes("status IN ('queued', 'running', 'retrying')")) {

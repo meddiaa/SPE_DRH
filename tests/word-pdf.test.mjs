@@ -59,6 +59,26 @@ test("invalid input and invalid converter output fail closed with stable error c
   await assert.rejects(converter(DOCX), error => error.code === "WORD_PDF_INVALID_OUTPUT");
 });
 
+test("uploaded letterhead bytes and checksum reach only the prepared private conversion job", async () => {
+  const { createHash } = await import("node:crypto");
+  const source = Buffer.from("synthetic private letterhead source");
+  const input = Buffer.from(DOCX);
+  Object.defineProperty(input, "letterheadSource", { value: source });
+  let directory;
+  const convert = createWordPdfConverter({ runner: async context => {
+    directory = context.jobDirectory;
+    if (context.action === "prepare") {
+      assert.deepEqual(await readdir(directory), []);
+    } else if (context.action === "convert") {
+      assert.deepEqual(await readFile(join(directory, "letterhead-source.docx")), source);
+      assert.equal(await readFile(join(directory, "letterhead-source.sha256"), "utf8"), createHash("sha256").update(source).digest("hex"));
+      await writeFile(context.outputPath, PDF, { flag: "wx" });
+    }
+  } });
+  assert.deepEqual(await convert(input), PDF);
+  await assert.rejects(readFile(join(directory, "letterhead-source.docx")), { code: "ENOENT" });
+});
+
 test("a hanging Office runner times out, is cleaned up, and reports no input content", async () => {
   const parent = await mkdtemp(join(tmpdir(), "word-pdf-timeout-test-"));
   let cleanupCalled = false;

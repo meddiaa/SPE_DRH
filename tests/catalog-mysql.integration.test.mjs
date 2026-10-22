@@ -6,12 +6,63 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { listDocumentTypes, listLeaveTypes } from "../server/db/catalog.mjs";
+import { listDocumentTypes, listLeaveTypes, createDocumentType, createLeaveType } from "../server/db/catalog.mjs";
 import { migrate } from "../server/db/migrate.mjs";
 
 const config = { host: process.env.TEST_DB_HOST, port: Number(process.env.TEST_DB_PORT || 3306),
   user: process.env.TEST_DB_USER, password: process.env.TEST_DB_PASSWORD };
 const missing = ["host", "user", "password"].filter(key => config[key] === undefined);
+
+test("catalogs allow more than 100 retained types and enforce the larger 1000-entry boundary", {
+  skip: missing.length ? "Set TEST_DB_* for a disposable MySQL server" : false
+}, async () => {
+  const schemaName = `spe_test_catalog_limits_${randomUUID().replaceAll("-", "")}`;
+  assert.match(schemaName, /^spe_test_catalog_limits_[a-f0-9]{32}$/u);
+  const admin = await mysql.createConnection(config);
+  let pool;
+  try {
+    await admin.query(`CREATE DATABASE \`${schemaName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+    pool = mysql.createPool({ ...config, database: schemaName, timezone: "Z", connectionLimit: 4 });
+    await migrate(pool);
+    const [actor] = await pool.execute("INSERT INTO users (username, password_hash) VALUES (?, ?)",
+      ["catalog-limit-test", "test-only-placeholder"]);
+    const options = { actorId: actor.insertId, ip: "127.0.0.1", authorize: async () => true };
+    const names = suffix => ({ fr: `Synthetic ${suffix}`, en: `Synthetic ${suffix}`, ar: `Synthetic ${suffix}` });
+    let sequence = 0;
+    async function fillDocuments(total) {
+      const [[count]] = await pool.query("SELECT COUNT(*) AS total FROM document_catalog_types");
+      const rows = Array.from({ length: total - Number(count.total) }, () => {
+        const id = `fixture-doc-${++sequence}`; return [id, "autre", id, id, id];
+      });
+      if (rows.length) await pool.execute(`INSERT INTO document_catalog_types
+        (type_id, kind, name_fr, name_en, name_ar) VALUES ${rows.map(() => "(?,?,?,?,?)").join(",")}`, rows.flat());
+    }
+    async function fillLeaves(total) {
+      const [[count]] = await pool.query("SELECT COUNT(*) AS total FROM leave_type_catalog");
+      const rows = Array.from({ length: total - Number(count.total) }, () => `fixture-leave-${++sequence}`);
+      if (!rows.length) return;
+      await pool.execute(`INSERT INTO leave_types (name) VALUES ${rows.map(() => "(?)").join(",")}`, rows);
+      const [leaves] = await pool.execute(`SELECT leave_type_id, name FROM leave_types WHERE name IN (${rows.map(() => "?").join(",")})`, rows);
+      await pool.execute(`INSERT INTO leave_type_catalog (type_id, leave_type_id, name_en, name_ar)
+        VALUES ${leaves.map(() => "(?,?,?,?)").join(",")}`, leaves.flatMap(row => [row.name, row.leave_type_id, row.name, row.name]));
+    }
+    await fillDocuments(100); await fillLeaves(100);
+    assert.equal((await createDocumentType(pool, { ...options, id: "above-old-limit", kind: "autre", names: names("document 101") })).status, 201);
+    assert.equal((await createLeaveType(pool, { ...options, id: "above-old-limit", names: names("leave 101"), defaultDays: 3 })).status, 201);
+    await fillDocuments(999); await fillLeaves(999);
+    assert.equal((await createDocumentType(pool, { ...options, id: "at-new-limit", kind: "autre", names: names("document 1000") })).status, 201);
+    assert.equal((await createLeaveType(pool, { ...options, id: "at-new-limit", names: names("leave 1000"), defaultDays: 3 })).status, 201);
+    assert.equal((await createDocumentType(pool, { ...options, id: "over-new-limit", kind: "autre", names: names("document 1001") })).status, 503);
+    assert.equal((await createLeaveType(pool, { ...options, id: "over-new-limit", names: names("leave 1001"), defaultDays: 3 })).status, 503);
+    assert.equal((await listDocumentTypes(pool)).length, 1000);
+    assert.equal((await listLeaveTypes(pool)).length, 1000);
+    const [[audits]] = await pool.query("SELECT COUNT(*) AS total FROM audit_logs WHERE entity_type IN ('DOCUMENT_TYPE','LEAVE_TYPE') AND action_type='CREATE'");
+    assert.equal(Number(audits.total), 4);
+  } finally {
+    await pool?.end();
+    try { await admin.query(`DROP DATABASE IF EXISTS \`${schemaName}\``); } finally { await admin.end(); }
+  }
+});
 
 test("MySQL ministry catalog migration preserves history and resolves annual balances by stable source key", {
   skip: missing.length ? `set TEST_DB_${missing.map(key => key.toUpperCase()).join(", TEST_DB_")} to a disposable MySQL server; credentials need CREATE/DROP DATABASE; DB_NAME/DB_USER/DB_PASSWORD are never read` : false

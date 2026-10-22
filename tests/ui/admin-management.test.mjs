@@ -102,7 +102,7 @@ test("generated passwords stay private, restore into fields, survive review/back
   const fields = form({ password: "", confirmPassword: "" });
   controller.restoreCredentials(fields);
   const secret = fields.elements.password.value;
-  assert.ok(secret.length >= 24);
+  assert.match(secret, /^[A-Za-z0-9_-]{20}$/u);
   assert.equal(fields.elements.confirmPassword.value, secret);
   assert.ok(!JSON.stringify(state).includes(secret));
   assert.ok(!adminManagementDialog(state).includes(secret));
@@ -117,6 +117,51 @@ test("generated passwords stay private, restore into fields, survive review/back
   assert.equal(JSON.parse(calls[1].options.body).password, secret);
   fields.elements.password.value = ""; controller.restoreCredentials(fields);
   assert.equal(fields.elements.password.value, "");
+});
+
+test("account forms explain the 12-character minimum in every language and accept it through review", async () => {
+  const { state, controller, calls } = setup(); await controller.openAccount(); controller.selectEmployee("7");
+  for (const lang of ["ar", "fr", "en"]) {
+    state.lang = lang;
+    const html = adminManagementDialog(state);
+    assert.match(html, /id="management-password"[^>]*minlength="12"[^>]*maxlength="128"/u);
+    assert.ok(managementLabel(lang, "password").includes("12"));
+    assert.ok(!managementLabel(lang, "password").includes("16"));
+  }
+  const password = "use a phrase";
+  controller.review(form({ username: "shorter.login", role: "employee", password, confirmPassword: password }));
+  assert.equal(state.adminManagement.confirm, true);
+  assert.ok(!adminManagementDialog(state).includes(password));
+  await controller.save();
+  assert.equal(JSON.parse(calls[1].options.body).password, password);
+});
+
+test("shared letterhead uploads require review, version checks and preserve selected files on conflicts", async () => {
+  const content = { republicAr: "الجمهورية الجزائرية", republicLatin: "Republic of Algeria", ministryAr: "وزارة المحروقات", ministryLatin: "Ministry of Hydrocarbons" };
+  const { state, controller, calls } = setup(async (url, options) => {
+    calls.push({ url, options });
+    return options ? { ok: false, status: 409 } : { ok: true, body: { letterhead: { version: 4, content } } };
+  });
+  assert.equal(controller.handle("edit-shared-letterhead", {}, null), true);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  for (const lang of ["ar", "fr", "en"]) {
+    state.lang = lang;
+    assert.match(adminManagementDialog(state), /name="letterheadFile" type="file"/u);
+    assert.ok(!adminManagementDialog(state).includes("undefined"));
+  }
+  const file = new File([new Uint8Array(100)], "new-letterhead.docx");
+  const fields = form({ reason: "Approved shared correction" });
+  fields.elements.letterheadFile = { files: [file] };
+  controller.review(fields);
+  assert.equal(state.adminManagement.confirm, true);
+  assert.match(adminManagementDialog(state), /new-letterhead\.docx/u);
+  await controller.save();
+  assert.equal(calls[1].url, "/api/admin/document-letterhead");
+  assert.equal(calls[1].options.headers["X-Letterhead-Version"], "4");
+  assert.equal(calls[1].options.body, file);
+  assert.equal(state.adminManagement.error, "conflict");
+  assert.equal(state.adminManagement.uploadName, "new-letterhead.docx");
+  controller.close(); assert.equal(state.adminManagement.discard, true);
 });
 
 test("only invalid password inputs are cleared and changing employee clears the credential draft", async () => {

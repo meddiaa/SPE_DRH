@@ -1,5 +1,7 @@
 # Database persistence map
 
+The shared document/leave letterhead is stored in immutable `ministry_letterhead_revisions` with its active pointer in `ministry_letterhead_state` (migration 030). Publications retain actor, reason, time and checksum. Issued-file provenance records the selected revision/hash; updates do not rewrite existing PDFs or original assets. See [administrator template and letterhead management](admin-account-and-template-management.md).
+
 PDF issuance inputs and processing state now persist in `paper_jobs` (migration 029). `paper_job_queue_control` serializes admission and retains the converter safety barrier across worker loss. Encrypted payloads use the existing personnel key; final job success commits with the issued file, workflow, audit and ready notification. See [durable PDF generation](pdf-generation-queue.md).
 
 The authenticated portal uses the configured MySQL database for saved business records. Automated UI tests use isolated fictional fixtures; there is no standalone presentation launch. Save/Confirm makes fields durable; unsaved drafts remain temporary and are not stored in browser storage.

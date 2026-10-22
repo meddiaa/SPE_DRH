@@ -51,21 +51,22 @@ export function careerFormField(state, field, draft, prefix, now = new Date()) {
   return `<div class="field"><label for="${h(id)}">${h(field.label[lang])}${originallyRequired ? ` <span class="required-mark"${field.required ? "" : " hidden"} aria-label="${t(lang, "careerFormRequiredLabel")}">*</span>` : ""}</label>${input}${calculation}${error}</div>`;
 }
 
-export function careerReviewGroups(state, fields, groups, draft) {
+export function careerReviewGroups(state, fields, groups, draft, { headingLevel = 2, showCalculationHints = true } = {}) {
   const lang = langFor(state);
+  const heading = headingLevel === 3 ? "h3" : "h2";
   const byName = new Map(fields.map(field => [field.name, field]));
-  return groups.map(group => `<section class="civil-status-group civil-status-group--review"><h2 class="section-title">${h(group.title[lang])}</h2><dl class="detail-grid">${group.fields.map(name => {
+  return groups.map(group => `<section class="civil-status-group civil-status-group--review"><${heading} class="section-title">${h(group.title[lang])}</${heading}><dl class="detail-grid">${group.fields.map(name => {
     const original = byName.get(name);
     const field = state.page === "careerCivilStatus" ? resolveCivilStatusField(original, draft,
       state.careerWorkbookContext?.formReferences, { requireCatalog: !state.presentationMode }) : administrativeField(state, original);
     const raw = draft?.[name] ?? "";
     const selected = field.options?.find(option => option.value === raw ||
       normalizeWorkbookOption(option.value) === normalizeWorkbookOption(raw));
-    const value = selected?.label[lang] ?? (raw || (field.pending ? field.pendingLabel?.[lang] : ""));
-    const calculation = field.readonly && (!raw || state.careerCalculationErrors?.[field.name])
+    const value = selected?.label[lang] ?? (raw !== "" ? raw : (field.pending ? field.pendingLabel?.[lang] : ""));
+    const calculation = showCalculationHints && field.readonly && (raw === "" || state.careerCalculationErrors?.[field.name])
       ? careerCalculationHint(state, field, raw) : "";
     const hint = calculation ? `<small class="help-text">${h(calculation)}</small>` : "";
-    return `<div class="detail-item"><dt>${h(field.label[lang])}</dt><dd><bdi dir="${h(field.type === "select" ? lang === "ar" ? "rtl" : "ltr" : field.direction ?? "auto")}">${h(value || t(lang, "careerFormNotProvided"))}</bdi>${hint}</dd></div>`;
+    return `<div class="detail-item"><dt>${h(field.label[lang])}</dt><dd><bdi dir="${h(field.type === "select" ? lang === "ar" ? "rtl" : "ltr" : field.direction ?? "auto")}">${h(value === "" || value === undefined ? t(lang, "careerFormNotProvided") : value)}</bdi>${hint}</dd></div>`;
   }).join("")}</dl></section>`).join("");
 }
 

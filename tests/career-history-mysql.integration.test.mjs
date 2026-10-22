@@ -126,6 +126,17 @@ test("career histories persist exact workbook fields with ownership, concurrency
         assert.equal(history.body.entries.length > 0, employeeId === id, `${kind} must stay attached to its civil employee`);
       }
     }
+    const personnel = await call(hr, "GET", `/api/hr/employees/${id}`);
+    assert.equal(personnel.status, 200);
+    assert.equal(personnel.body.employee.careerHistory?.rank.total, 2,
+      "Employees must include saved archival history, not just legacy career_events");
+    for (const kind of ["rank", "senior-position", "senior-function"]) {
+      assert.ok(personnel.body.employee.careerHistory[kind].entries.length > 0);
+      assert.ok(personnel.body.employee.careerHistory[kind].entries.every(entry => entry.kind === kind));
+    }
+    const otherPersonnel = await call(hr, "GET", `/api/hr/employees/${otherId}`);
+    assert.equal(otherPersonnel.status, 200);
+    assert.equal(otherPersonnel.body.employee.careerHistory.rank.total, 0);
     const [[row]] = await pool.execute("SELECT encrypted_payload FROM employee_career_history_entries WHERE id = ?", [entryId]);
     assert.ok(!row.encrypted_payload.includes("CORRECTED"));
     assert.throws(() => protection.decrypt(row.encrypted_payload,
@@ -142,6 +153,9 @@ test("career histories persist exact workbook fields with ownership, concurrency
     try {
       const failedRead = await call(hr, "GET", `${path}?kind=rank`);
       assert.equal(failedRead.status, 500); assert.equal(JSON.stringify(failedRead.body).includes("CORRECTED"), false);
+      const failedDossier = await call(hr, "GET", `/api/hr/employees/${id}`);
+      assert.equal(failedDossier.status, 500);
+      assert.deepEqual(failedDossier.body, { error: "Employee dossier unavailable" });
       const failedSave = await call(hr, "POST", `${path}/rank`, payload({ ...rankData, decisionNo: "MUST-ROLL-BACK" }));
       assert.equal(failedSave.status, 500);
       const [[afterFailure]] = await pool.query("SELECT COUNT(*) AS total FROM employee_career_history_entries");
@@ -153,9 +167,25 @@ test("career histories persist exact workbook fields with ownership, concurrency
     const restored = await call(hr, "GET", `${path}?kind=rank`);
     assert.equal(restored.status, 200); assert.equal(restored.body.entries.length, 2);
     assert.equal(restored.body.entries.find(value => value.id === entryId).data.decisionNo, "CORRECTED");
+    const restoredDossier = await call(hr, "GET", `/api/hr/employees/${id}`);
+    assert.equal(restoredDossier.body.employee.careerHistory.rank.entries.find(value => value.id === entryId).data.decisionNo, "CORRECTED");
+    for (let index = 0; index < 49; index++) {
+      const pagedEntry = await call(hr, "POST", `${path}/rank`, payload({ ...rankData, decisionNo: `ARCHIVE-PAGE-${index}` }));
+      assert.equal(pagedEntry.status, 201);
+    }
+    const firstPage = await call(hr, "GET", `/api/hr/employees/${id}`);
+    assert.equal(firstPage.body.employee.careerHistory.rank.total, 51);
+    assert.equal(firstPage.body.employee.careerHistory.rank.entries.length, 50);
+    const secondPage = await call(hr, "GET", `${path}?kind=rank&page=2`);
+    assert.equal(secondPage.body.entries.length, 1);
+    assert.equal(secondPage.body.entries[0].data.decisionNo, "ARCHIVE-PAGE-48");
     if (process.env.CAREER_HISTORY_BROWSER === "1") {
       const { verifyHistoryBrowser } = await import("./ui/career-history.browser.mjs");
       await verifyHistoryBrowser({ base, employeeId: id });
+    }
+    if (process.env.PERSONNEL_DOSSIER_BROWSER === "1") {
+      const { verifyPersonnelHistoryBrowser } = await import("./ui/personnel-dossier.browser.mjs");
+      await verifyPersonnelHistoryBrowser(base, id);
     }
   } finally {
     await stop(); if (pool) await pool.end();

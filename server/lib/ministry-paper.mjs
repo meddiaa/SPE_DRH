@@ -26,7 +26,7 @@ export function nextCalendarDay(value) {
   return date.toISOString().slice(0, 10);
 }
 
-export async function prepareMinistryDocx(input) {
+export async function prepareMinistryDocx(input, { letterheadOverride = null } = {}) {
   const template = await readMinistryTemplate(input.templateKey);
   if (template.specification.usable === false) throw templateError("Source template is unfinished", "ERR_MINISTRY_TEMPLATE_PROVISIONAL");
   if (["birth-leave", "circumcision-leave", "marriage-leave", "death-leave"].includes(input.templateKey) && input.days !== 3) {
@@ -61,13 +61,13 @@ export async function prepareMinistryDocx(input) {
     Object.entries(template.specification.parts).map(([part, fields]) => [part,
       fields.filter(field => !["reference", "issuedAt"].includes(field.key))])) };
   const filled = fillMinistryDocx(template.original, specification, values);
-  const letterhead = await readMinistryLetterhead();
+  const letterhead = await readMinistryLetterhead(letterheadOverride);
   const docx = applyMinistryLetterhead(filled, letterhead);
   return { docx, metadata: { ...template.metadata, ...letterhead.metadata } };
 }
 
-export async function buildMinistryPaper(input, { convert = convertWordToPdf } = {}) {
-  const { docx, metadata } = await prepareMinistryDocx(input);
+export async function buildMinistryPaper(input, { convert = convertWordToPdf, letterheadOverride = null } = {}) {
+  const { docx, metadata } = await prepareMinistryDocx(input, { letterheadOverride });
   const pdf = await convert(docx);
   if (!Buffer.isBuffer(pdf) || pdf.length > 1048576 || !pdf.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
     throw templateError("Invalid rendered paper", "WORD_PDF_INVALID_OUTPUT");

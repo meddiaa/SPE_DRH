@@ -39,7 +39,7 @@ export function catalogResults(s) {
 
 export function documentCatalog(s) {
   const heading = pageHeading(t(s.lang, "documentCatalog"), t(s.lang, "catalogIntro"),
-    button(t(s.lang, "addDocumentType"), "show-catalog-form", "primary", s.catalogLoading ? "disabled" : ""));
+    `<div class="button-row">${!s.presentationMode && hasPermission(s, "catalog.manage") ? button(managementLabel(s.lang, "letterhead"), "edit-shared-letterhead", "secondary") : ""}${button(t(s.lang, "addDocumentType"), "show-catalog-form", "primary", s.catalogLoading ? "disabled" : "")}</div>`);
   if (s.catalogLoading) return heading + card(`<p role="status">${t(s.lang, "checkingSession")}</p>`);
   const draft = s.catalogDraft;
   const filters = `<div class="filters"><div class="field field--search"><label for="catalog-search">${t(s.lang, "search")}</label><input class="filter-input" id="catalog-search" type="search" value="${h(s.catalogSearch)}" placeholder="${t(s.lang, "catalogSearchHint")}"></div>

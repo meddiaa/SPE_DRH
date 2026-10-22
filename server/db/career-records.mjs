@@ -130,42 +130,51 @@ export async function listCareerRecords(pool, { section, q = "", name = "", inte
   });
 }
 
+// Caller owns authorization, transaction and read audit. Keep one projection for
+// the career forms, printable dossiers and Employees detail screen.
+export async function readCareerRecords(db, employeeId, protection) {
+  if (!Number.isSafeInteger(employeeId) || employeeId < 1) return { status: 404, error: "Not found" };
+  const employee = await employeeRow(db, employeeId);
+  if (!employee) return { status: 404, error: "Not found" };
+  const { rows, records } = await versionsWithData(db, employeeId, protection);
+  const active = await getActiveCareerReferences(db);
+  if (!active) return { status: 503, error: "Career references unavailable" };
+  const activeFormReferences = await getActiveFormReferenceCatalog(db);
+  if (!activeFormReferences) return { status: 503, error: "Form reference catalog unavailable" };
+  const snapshots = new Map([[active.id, active]]);
+  for (const section of ["initial", "current"]) {
+    const id = records[section]?.referenceVersionId;
+    if (id && !snapshots.has(id)) {
+      const snapshot = await getCareerReferenceSnapshot(db, id);
+      if (!snapshot) return { status: 503, error: "Career references unavailable" };
+      snapshots.set(id, snapshot);
+    }
+  }
+  const formSnapshots = new Map([[activeFormReferences.versionId, activeFormReferences]]);
+  for (const section of ["civil", "initial", "current"]) {
+    const id = records[section]?.formReferenceVersionId;
+    if (id && !formSnapshots.has(id)) {
+      const snapshot = await getFormReferenceCatalogById(db, id);
+      if (!snapshot) return { status: 503, error: "Form reference catalog unavailable" };
+      formSnapshots.set(snapshot.versionId, snapshot);
+    }
+  }
+  return { status: 200, employee: employeeView(employee), records, references: { active, snapshots: [...snapshots.values()] },
+    formReferences: { active: activeFormReferences, snapshots: [...formSnapshots.values()] },
+    links: links(employeeId, employee.internal_code, rows) };
+}
+
 export async function getCareerRecords(pool, { employeeId, userId, ip, authorize }, protection, output = null) {
   if (!Number.isSafeInteger(employeeId) || employeeId < 1) return { status: 404, error: "Not found" };
   return inTransaction(pool, async db => {
     if (authorize && !await authorize(db)) return { status: 403, error: "Forbidden" };
-    const employee = await employeeRow(db, employeeId);
-    if (!employee) return { status: 404, error: "Not found" };
-    const { rows, records } = await versionsWithData(db, employeeId, protection);
-    const active = await getActiveCareerReferences(db);
-    if (!active) return { status: 503, error: "Career references unavailable" };
-    const activeFormReferences = await getActiveFormReferenceCatalog(db);
-    if (!activeFormReferences) return { status: 503, error: "Form reference catalog unavailable" };
-    const snapshots = new Map([[active.id, active]]);
-    for (const section of ["initial", "current"]) {
-      const id = records[section]?.referenceVersionId;
-      if (id && !snapshots.has(id)) {
-        const snapshot = await getCareerReferenceSnapshot(db, id);
-        if (!snapshot) return { status: 503, error: "Career references unavailable" };
-        snapshots.set(id, snapshot);
-      }
-    }
-    const formSnapshots = new Map([[activeFormReferences.versionId, activeFormReferences]]);
-    for (const section of ["civil", "initial", "current"]) {
-      const id = records[section]?.formReferenceVersionId;
-      if (id && !formSnapshots.has(id)) {
-        const snapshot = await getFormReferenceCatalogById(db, id);
-        if (!snapshot) return { status: 503, error: "Form reference catalog unavailable" };
-        formSnapshots.set(snapshot.versionId, snapshot);
-      }
-    }
-    const dossier = { status: 200, employee: employeeView(employee), records, references: { active, snapshots: [...snapshots.values()] },
-      formReferences: { active: activeFormReferences, snapshots: [...formSnapshots.values()] },
-      links: links(employeeId, employee.internal_code, rows) };
+    const dossier = await readCareerRecords(db, employeeId, protection);
+    if (dossier.status !== 200) return dossier;
     if (output) {
       const body = await output.render(dossier);
       await auditRead(db, { userId, ip, entityType: "CAREER_DOSSIER_PRINT", employeeId, description: "RH saved career dossier prepared for printing",
-        details: { lang: output.lang, format: "html", versions: { civil: versionOf(rows.civil), initial: versionOf(rows.initial), current: versionOf(rows.current) },
+        details: { lang: output.lang, format: "html", versions: { civil: dossier.links.civilVersion,
+          initial: dossier.links.initialVersion, current: dossier.links.currentVersion },
           sha256: createHash("sha256").update(body).digest("hex") } });
       return { status: 200, body };
     }

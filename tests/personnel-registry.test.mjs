@@ -215,6 +215,34 @@ test("authorized HR registry reads return results and append the read audit in t
   assert.equal(queries[0].params[1], "ACTIVE");
 });
 
+test("employee detail fails closed without the personnel protection key", async () => {
+  const pool = { getConnection() { throw new Error("Must not read protected data"); } };
+  const feature = createPersonnelFeature(hrAuth(), pool, null);
+  const response = responseRecorder();
+  await feature.handle({ ...listRequest(), url: "/api/hr/employees/7" }, response, "/api/hr/employees/7");
+  assert.equal(response.statusCode, 503);
+  assert.deepEqual(JSON.parse(response.body), { error: "Employee dossier unavailable" });
+});
+
+test("revoked HR authority blocks the linked dossier before any personnel query", async () => {
+  let sessions = 0;
+  const operations = [];
+  const auth = { ...hrAuth(), async getSession() {
+    sessions += 1;
+    return sessions === 1 ? { key: "synthetic-session", session: { userId: 42, user: { role: "hr" } } } : null;
+  } };
+  const connection = { async beginTransaction() { operations.push("begin"); },
+    execute() { throw new Error("Must not read personnel after revocation"); },
+    async commit() { operations.push("commit"); }, async rollback() { operations.push("rollback"); },
+    release() { operations.push("release"); } };
+  const feature = createPersonnelFeature(auth, { async getConnection() { return connection; } }, {});
+  const response = responseRecorder();
+  await feature.handle({ ...listRequest(), url: "/api/hr/employees/7" }, response, "/api/hr/employees/7");
+  assert.equal(response.statusCode, 403);
+  assert.equal(sessions, 2);
+  assert.deepEqual(operations, ["begin", "commit", "release"]);
+});
+
 test("personnel import rejects a code owned by another employee and rolls back before inserts", async () => {
   const fixture = importMockPool([existingEmployee()]);
   const employeesCsv = `${employeeHeaders},internal_code\n${importEmployeeRow("MAT-NEW", "new@example.com")},KEEP-0017\n`;

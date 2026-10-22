@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtemp, lstat, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
@@ -110,7 +111,7 @@ export function createWordPdfConverter({ runner = defaultRunner, tempDirectory =
   const queue = [];
   let active = false;
 
-  async function processJob(buffer) {
+  async function processJob(buffer, letterheadSource) {
     let jobDirectory;
     try {
       jobDirectory = await mkdtemp(join(tempRoot, "spe-word-pdf-"));
@@ -139,6 +140,10 @@ export function createWordPdfConverter({ runner = defaultRunner, tempDirectory =
         error?.code === WORD_PDF_ERROR_CODES.CONVERTER_UNAVAILABLE ? "Microsoft Word conversion is unavailable" : "Microsoft Word conversion setup failed", error);
       }
       await writeFile(inputPath, buffer, { flag: "wx", mode: 0o600 });
+      if (letterheadSource) {
+        await writeFile(join(actualDirectory, "letterhead-source.docx"), letterheadSource, { flag: "wx", mode: 0o600 });
+        await writeFile(join(actualDirectory, "letterhead-source.sha256"), createHash("sha256").update(letterheadSource).digest("hex"), { flag: "wx", mode: 0o600 });
+      }
       try {
         await run("convert", timeoutMs);
       } catch (error) {
@@ -179,18 +184,21 @@ export function createWordPdfConverter({ runner = defaultRunner, tempDirectory =
       settle();
       pump();
     };
-    processJob(job.buffer).then(value => finish(() => job.resolve(value)), error => finish(() => job.reject(error)));
+    processJob(job.buffer, job.letterheadSource).then(value => finish(() => job.resolve(value)), error => finish(() => job.reject(error)));
   }
 
   return function convertWordToPdf(buffer) {
     if (!Buffer.isBuffer(buffer) || buffer.length < 1 || buffer.length > MAX_DOCX_BYTES) {
       return Promise.reject(codedError(WORD_PDF_ERROR_CODES.INVALID_INPUT, "The filled Word paper is invalid"));
     }
+    if (buffer.letterheadSource !== undefined && (!Buffer.isBuffer(buffer.letterheadSource) || buffer.letterheadSource.length < 22 || buffer.letterheadSource.length > 4 * 1024 * 1024)) {
+      return Promise.reject(codedError(WORD_PDF_ERROR_CODES.INVALID_INPUT, "The letterhead source is invalid"));
+    }
     if (active && queue.length >= maxQueue) {
       return Promise.reject(codedError(WORD_PDF_ERROR_CODES.QUEUE_FULL, "The paper conversion queue is busy"));
     }
     return new Promise((resolvePromise, reject) => {
-      queue.push({ buffer: Buffer.from(buffer), resolve: resolvePromise, reject });
+      queue.push({ buffer: Buffer.from(buffer), letterheadSource: buffer.letterheadSource ? Buffer.from(buffer.letterheadSource) : null, resolve: resolvePromise, reject });
       pump();
     });
   };
