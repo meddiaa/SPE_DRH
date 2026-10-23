@@ -1,4 +1,5 @@
 import { rolePages } from "../app/state.js";
+import { createTooltips } from "../ui/tooltips.js";
 import { canPage } from "../app/access.js";
 import { render } from "../views.js";
 import { t, readLanguagePreference, saveLanguagePreference } from "../shared/i18n.js";
@@ -18,6 +19,7 @@ import { updatePaperDetail, validatePaperDetails } from "../features/documents/p
 import { isValidLeaveDateRange } from "../features/leaves/employee-request-controller.js";
 
 const app = document.getElementById("app");
+const tooltips = createTooltips({ root: app });
 const workspaceScrolling = createWorkspaceScrolling({ root: app });
 const initialRole = location.hash.slice(1).split("/")[0];
 let state = presentationState(presentationRoles.includes(initialRole) ? initialRole : "employee", readLanguagePreference());
@@ -37,6 +39,7 @@ function draw(focusHeading = false) {
   document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
   document.title = `${t(state.lang, "portal")} · ${t(state.lang, "ministry")}`;
   app.innerHTML = render(state);
+  tooltips.sync(state.lang);
   workspaceScrolling.sync();
   const sidebar = app.querySelector(".sidebar__links");
   if (sidebar) sidebar.scrollTop = sidebarScroll;

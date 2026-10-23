@@ -1,5 +1,6 @@
 export const accountRoles = Object.freeze(["employee", "hr", "admin"]);
-export const accountPasswordPolicy = Object.freeze({ minLength: 12, maxLength: 128, generatedLength: 20 });
+export const accountPasswordPolicy = Object.freeze({ minLength: 10, maxLength: 128, generatedLength: 20 });
+export const documentTemplateLimits = Object.freeze({ titleCharacters: 150, bodyCharacters: 12000, requestBytes: 64 * 1024 });
 
 export function accountInputErrors(input) {
   const errors = [];
@@ -26,9 +27,9 @@ export function templateFields(body) {
 export function templateInputErrors(input) {
   const errors = [];
   if (!input || !["ar", "fr", "en"].includes(input.language)) errors.push("language");
-  if (typeof input?.title !== "string" || !input.title.trim() || input.title !== input.title.trim() || input.title.length > 150 ||
+  if (typeof input?.title !== "string" || !input.title.trim() || input.title !== input.title.trim() || input.title.length > documentTemplateLimits.titleCharacters ||
       /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]/u.test(input.title)) errors.push("title");
-  if (typeof input?.body !== "string" || !input.body.trim() || input.body.length > 4000 ||
+  if (typeof input?.body !== "string" || !input.body.trim() || input.body.length > documentTemplateLimits.bodyCharacters ||
       /[\u0000-\u0008\u000b-\u001f\u007f\p{Cf}\p{Zl}\p{Zp}<>]/u.test(input.body) ||
       /[{}]/u.test(input.body.replace(/\{\{[A-Za-z]+\}\}/gu, "")) ||
       templateFields(input.body).some(key => !documentTemplateFields.includes(key))) errors.push("body");

@@ -25,6 +25,12 @@ export function careerCalculationHint(state, field, value) {
   return copy[value ? "automatic" : "awaitingInput"][locale];
 }
 
+export function careerCalculationIsHelp(state, field, value) {
+  return value !== "" && value !== null && value !== undefined && !field.pending &&
+    !state.careerCalculationErrors?.[field.name] &&
+    !(field.name === "internalCode" && !state.careerWorkbookContext?.employeeId);
+}
+
 export function deriveCareerForm(state, page, draft) {
   const result = calculateCareerFields(page, draft, state.careerWorkbookContext ?? {});
   state.careerCalculationErrors = result.errors;
@@ -79,7 +85,13 @@ export function refreshCareerComputedControls(state, root) {
     }
     if (control && (field.readonly || field.disabled)) control.value = draft?.[field.name] ?? "";
     const hint = root.querySelector?.(`#${prefix}-${field.name}-calculation`);
-    if (hint) hint.textContent = careerCalculationHint(state, field, draft?.[field.name]);
+    if (hint) {
+      hint.textContent = careerCalculationHint(state, field, draft?.[field.name]);
+      const role = careerCalculationIsHelp(state, field, draft?.[field.name])
+        ? hint.classList?.contains("help-tip__content") ? "tooltip" : null : "status";
+      if (role && hint.getAttribute?.("role") !== role) hint.setAttribute?.("role", role);
+      else if (!role) hint.removeAttribute?.("role");
+    }
     const error = root.querySelector?.(`#${prefix}-${field.name}-error`);
     if (error) {
       const invalid = !!errors?.[field.name];

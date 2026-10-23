@@ -314,7 +314,7 @@ test("demo accounts authenticate into server assigned roles and role routes enfo
     assert.ok(csrfCookie);
     assert.ok(response.headers.getSetCookie().some(value => value.includes("HttpOnly") && value.startsWith("portal_session=")));
     assert.ok(response.headers.getSetCookie().some(value => value.includes("SameSite=Strict") && value.startsWith("portal_session=")));
-    assert.ok(response.headers.getSetCookie().some(value => value.includes("Max-Age=14400") && value.startsWith("portal_session=")));
+    assert.ok(response.headers.getSetCookie().some(value => value.includes("Max-Age=28800") && value.startsWith("portal_session=")));
     assert.equal(Object.hasOwn(body, "sessionToken"), false, "The authentication token is never returned as browser-readable JSON");
 
     const sessionResponse = await fetch(`${baseUrl}/api/auth/session`, {

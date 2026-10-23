@@ -76,7 +76,7 @@ test("real MySQL deadlines, rollback, idle expiry and notification polling", {
       const account = await findAccount(pool, "rh@example.com");
       const token = newToken(), key = hashSessionToken(token);
       await saveSession(pool, key, account.userId, newToken(), Date.now() + 3600000);
-      await pool.execute("UPDATE portal_sessions SET last_activity_at = UTC_TIMESTAMP(3) - INTERVAL 5 MINUTE WHERE token_hash = ?", [key]);
+      await pool.execute("UPDATE portal_sessions SET last_activity_at = UTC_TIMESTAMP(3) - INTERVAL 29 MINUTE WHERE token_hash = ?", [key]);
       auth = await createAuthFeature({ db: pool, logger() {} });
       const request = path => ({ method: "GET", url: path, headers: { cookie: `portal_session=${token}` } });
       const before = (await pool.execute("SELECT last_activity_at FROM portal_sessions WHERE token_hash = ?", [key]))[0][0].last_activity_at.getTime();
@@ -86,19 +86,18 @@ test("real MySQL deadlines, rollback, idle expiry and notification polling", {
       assert.ok(await auth.getSession(request("/api/hr/employees")));
       const touched = (await pool.execute("SELECT last_activity_at FROM portal_sessions WHERE token_hash = ?", [key]))[0][0].last_activity_at.getTime();
       assert.ok(touched > before);
-      await pool.execute("UPDATE portal_sessions SET last_activity_at = UTC_TIMESTAMP(3) - INTERVAL 16 MINUTE WHERE token_hash = ?", [key]);
+      await pool.execute("UPDATE portal_sessions SET last_activity_at = UTC_TIMESTAMP(3) - INTERVAL 31 MINUTE WHERE token_hash = ?", [key]);
       assert.equal(await auth.getSession(request("/api/notifications")), null);
       const fresh = await openDatabase({ ...config, database: name, timezone: "Z" });
       try { assert.equal(await readSession(fresh, key), null); } finally { await fresh.end(); }
       await pool.execute("UPDATE portal_sessions SET last_activity_at = UTC_TIMESTAMP(3), expires_at = UTC_TIMESTAMP(3) - INTERVAL 1 SECOND WHERE token_hash = ?", [key]);
       assert.equal(await readSession(pool, key), null);
-      // Also cap sessions issued before a policy change, even if their stored
-      // expires_at and browser cookie were originally valid for eight hours.
-      await pool.execute(`UPDATE portal_sessions SET created_at = UTC_TIMESTAMP(3) - INTERVAL 241 MINUTE,
+      // Also cap sessions with a stored deadline beyond the current policy.
+      await pool.execute(`UPDATE portal_sessions SET created_at = UTC_TIMESTAMP(3) - INTERVAL 481 MINUTE,
         last_activity_at = UTC_TIMESTAMP(3), expires_at = UTC_TIMESTAMP(3) + INTERVAL 4 HOUR WHERE token_hash = ?`, [key]);
       assert.equal(await readSession(pool, key), null);
     });
-    await t.test("TLS login sets a four-hour HttpOnly Strict Secure cookie and persists only the session hash", async () => {
+    await t.test("TLS login sets an eight-hour HttpOnly Strict Secure cookie and persists only the session hash", async () => {
       const csrf = newToken();
       const request = Readable.from([Buffer.from(JSON.stringify({ username: "rh@example.com", password: "rhrh" }))]);
       Object.assign(request, { method: "POST", url: "/api/auth/login", socket: { encrypted: true, remoteAddress: "192.0.2.10" },
@@ -111,14 +110,14 @@ test("real MySQL deadlines, rollback, idle expiry and notification polling", {
       assert.equal(await auth.handle(request, response, "/api/auth/login"), true);
       assert.equal(response.status, 200);
       const cookie = response.headers["Set-Cookie"].find(value => value.startsWith("portal_session="));
-      for (const attribute of ["HttpOnly", "Secure", "SameSite=Strict", "Max-Age=14400"]) assert.ok(cookie.includes(attribute));
+      for (const attribute of ["HttpOnly", "Secure", "SameSite=Strict", "Max-Age=28800"]) assert.ok(cookie.includes(attribute));
       const token = cookie.split(";", 1)[0].slice("portal_session=".length);
       assert.match(token, /^[A-Za-z0-9_-]{43}$/u);
       assert.ok(!response.body.includes(token));
       const [[stored]] = await pool.execute("SELECT token_hash, TIMESTAMPDIFF(SECOND, created_at, expires_at) AS ttl FROM portal_sessions WHERE token_hash = ?", [hashSessionToken(token)]);
       assert.equal(stored.token_hash, hashSessionToken(token));
       assert.notEqual(stored.token_hash, token);
-      assert.ok(stored.ttl >= 14390 && stored.ttl <= 14400);
+      assert.ok(stored.ttl >= 28790 && stored.ttl <= 28800);
     });
     await t.test("imported identifier prefixes reserve the high-water mark transactionally", async () => {
       const [employee] = await pool.execute(`INSERT INTO employees (employee_number, first_name, last_name, internal_code)

@@ -1,6 +1,6 @@
 import { t } from "../../shared/i18n.js";
 import { h, button, dialogCloseButton, formStepper } from "../../ui/components.js";
-import { documentTemplateFields, accountRoles, accountPasswordPolicy } from "../../shared/admin-management.js";
+import { documentTemplateFields, documentTemplateLimits, accountRoles, accountPasswordPolicy } from "../../shared/admin-management.js";
 import { managementLabel as label } from "./management-labels.js";
 import { hasPermission } from "../../app/access.js";
 
@@ -9,7 +9,7 @@ function letterheadPreview(state, data) {
 }
 
 function letterheadEditor(state, data) {
-  return `<p>${h(label(state.lang, "letterheadScope"))}</p><p><a class="button button--secondary" href="/api/admin/document-letterhead/source" download="ministry-letterhead.docx">${h(label(state.lang, "downloadLetterhead"))}</a>${data.currentFileName ? ` <bdi>${h(data.currentFileName)}</bdi>` : ""}</p><div class="field"><label for="management-letterheadFile">${h(label(state.lang, "letterheadFile"))} *</label><input id="management-letterheadFile" name="letterheadFile" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"${data.fields.includes("letterheadFile") ? ' aria-invalid="true"' : ""} aria-describedby="letterhead-upload-help"><p class="help-text" id="letterhead-upload-help">${h(label(state.lang, "letterheadUploadHelp"))}</p>${data.uploadName ? `<p><bdi>${h(data.uploadName)}</bdi></p>` : ""}</div>`;
+  return `<p data-help-tip>${h(label(state.lang, "letterheadScope"))}</p><p><a class="button button--secondary" href="/api/admin/document-letterhead/source" download="ministry-letterhead.docx">${h(label(state.lang, "downloadLetterhead"))}</a>${data.currentFileName ? ` <bdi>${h(data.currentFileName)}</bdi>` : ""}</p><div class="field"><label for="management-letterheadFile">${h(label(state.lang, "letterheadFile"))} *</label><input id="management-letterheadFile" name="letterheadFile" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"${data.fields.includes("letterheadFile") ? ' aria-invalid="true"' : ""} aria-describedby="letterhead-upload-help"><p class="help-text" id="letterhead-upload-help">${h(label(state.lang, "letterheadUploadHelp"))}</p>${data.uploadName ? `<p><bdi>${h(data.uploadName)}</bdi></p>` : ""}</div>`;
 }
 
 function accountWizardFields(state, feedback, cancel) {
@@ -29,7 +29,7 @@ export function templateEditorFields(state, template, errors = []) {
   const lang = state.lang;
   const field = (name, body) => `<div class="field"><label for="admin-${name}">${h(label(lang, name))} *</label>${body}${errors.includes(name.replace("template", "").toLowerCase()) ? `<p class="field-error">${h(label(lang, "invalid"))}</p>` : ""}</div>`;
   const invalid = name => errors.includes(name) ? ' aria-invalid="true"' : "";
-  return `${field("templateLanguage", `<select id="admin-templateLanguage" name="templateLanguage" required>${["ar", "fr", "en"].map(language => `<option value="${language}"${template.language === language ? " selected" : ""}>${{ar:"العربية",fr:"Français",en:"English"}[language]}</option>`).join("")}</select>`)}${field("templateTitle", `<input id="admin-templateTitle" name="templateTitle" maxlength="150" required value="${h(template.title)}"${invalid("title")}>`)}${field("templateBody", `<textarea id="admin-templateBody" name="templateBody" rows="12" maxlength="4000" required dir="${template.language === "ar" ? "rtl" : "ltr"}"${invalid("body")}>${h(template.body)}</textarea>`)}<details class="template-token-help"><summary>${h(label(lang, "tokens"))}</summary><div class="button-row">${documentTemplateFields.map(key => `<button type="button" class="button button--secondary" data-action="template-insert-field" data-key="${key}">${h(label(lang, key))}</button>`).join("")}</div></details>`;
+  return `${field("templateLanguage", `<select id="admin-templateLanguage" name="templateLanguage" required>${["ar", "fr", "en"].map(language => `<option value="${language}"${template.language === language ? " selected" : ""}>${{ar:"العربية",fr:"Français",en:"English"}[language]}</option>`).join("")}</select>`)}${field("templateTitle", `<input id="admin-templateTitle" name="templateTitle" maxlength="${documentTemplateLimits.titleCharacters}" required value="${h(template.title)}"${invalid("title")}>`)}${field("templateBody", `<textarea id="admin-templateBody" name="templateBody" rows="12" maxlength="${documentTemplateLimits.bodyCharacters}" required dir="${template.language === "ar" ? "rtl" : "ltr"}"${invalid("body")}>${h(template.body)}</textarea>`)}<details class="template-token-help"><summary>${h(label(lang, "tokens"))}</summary><div class="button-row">${documentTemplateFields.map(key => `<button type="button" class="button button--secondary" data-action="template-insert-field" data-key="${key}">${h(label(lang, key))}</button>`).join("")}</div></details>`;
 }
 
 export function adminManagementDialog(state) {

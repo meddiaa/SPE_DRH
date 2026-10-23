@@ -1,4 +1,5 @@
 import { t, readLanguagePreference, saveLanguagePreference } from "./shared/i18n.js";
+import { createTooltips } from "./ui/tooltips.js";
 import { render, queueResults } from "./views.js";
 import { createEmployeeProfileController } from "./features/employee/profile-controller.js";
 import { createActivityController } from "./features/activity/controller.js";
@@ -40,6 +41,7 @@ import { createActionConfirmation } from "./ui/action-confirmation.js";
 
 state.lang = readLanguagePreference();
 const app = document.getElementById("app");
+const tooltips = createTooltips({ root: app });
 const workspaceScrolling = createWorkspaceScrolling({ root: app });
 const menu = createMenuController({ state, root: app });
 let toastTimer;
@@ -197,6 +199,7 @@ function draw(focusHeading = false) {
   document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
   document.title = `${t(state.lang, "portal")} · ${t(state.lang, "ministry")}`;
   app.innerHTML = render(state);
+  tooltips.sync(state.lang);
   adminManagement.restoreCredentials(app.querySelector("#management-form"));
   workspaceScrolling.sync();
 

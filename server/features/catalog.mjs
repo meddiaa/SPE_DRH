@@ -5,7 +5,7 @@ import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { validLocalizedNames } from "../lib/catalog-validation.mjs";
 import { listDocumentTypes, createDocumentType, retireDocumentType } from "../db/catalog.mjs";
-import { templateInputErrors } from "../../src/shared/admin-management.js";
+import { templateInputErrors, documentTemplateLimits } from "../../src/shared/admin-management.js";
 
 const KINDS = new Set(["attestation", "certificat", "autre"]);
 
@@ -32,7 +32,7 @@ export function createCatalogFeature(auth, db) {
       if (result.status === 200) auth.logAuthEvent("document_type_retired", request, { actorId: current.session.user.id, typeId: retireId });
       sendJson(response, result.status, result.type ? { type: result.type } : { error: "Document type unavailable" }); return true;
     }
-    const parsed = await readJsonBody(request, 32 * 1024);
+    const parsed = await readJsonBody(request, documentTemplateLimits.requestBytes);
     if (parsed.error) { sendJson(response, parsed.error, { error: "Invalid JSON body" }); return true; }
     const value = parsed.value;
     if (Object.keys(value).some(key => !["kind", "names", "template"].includes(key)) || !Object.hasOwn(value, "kind") || !Object.hasOwn(value, "names") ||

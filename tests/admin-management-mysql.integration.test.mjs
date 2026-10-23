@@ -25,7 +25,9 @@ test("admin provisioning and versioned template issuance are authorized, audited
     renderedHeader = strFromU8(unzipSync(docx)["word/header2.xml"]);
     renderedLetterheadSource = docx.letterheadSource;
     if (duringConversion) { const action = duringConversion; duringConversion = null; await action(); }
-    return Buffer.from(`%PDF-1.4\n${createHash("sha256").update(docx).digest("hex")}`);
+    const pdf = Buffer.alloc(2 * 1024 * 1024);
+    pdf.write(`%PDF-1.4\n${createHash("sha256").update(docx).digest("hex")}`);
+    return pdf;
   };
   async function start() {
     server = await createPortalServer({ database: pool, seedDemo: true, personnelProtection: protection, paperConverter: converter, logger() {} });
@@ -76,7 +78,7 @@ test("admin provisioning and versioned template issuance are authorized, audited
         (employee_id, section, version, encrypted_payload, updated_by_user_id) VALUES (?, ?, 1, ?, ?)`,
       [id, section, protection.encrypt(data, { employeeId: id, section, version: 1 }), actor.user_id]);
     }
-    const strongPassword = "use a phrase";
+    const strongPassword = "safe demo!";
     const account = (index, role = "employee") => ({ username: `provisioned${index}@example.test`, password: strongPassword,
       employeeId: employeeIds[index], expectedCivilVersion: 1, role });
     const template = { language: "fr", title: "Attestation de travail", body: "Revision one : {{employeeName}}\n{{rank}}\n{{employmentStart}}\n{{outgoingNumber}} {{deliveryDate}}" };
@@ -109,7 +111,7 @@ test("admin provisioning and versioned template issuance are authorized, audited
       assert.equal((await call(admin, "PUT", letterheadPath, { content, expectedVersion: 1, reason: "Invalid publication" })).status, 400);
     }
     assert.equal((await call(admin, "POST", "/api/admin/users", { ...account(0), password: "short" })).status, 400);
-    assert.equal((await call(admin, "POST", "/api/admin/users", { ...account(0), password: "a".repeat(11) })).status, 400);
+    assert.equal((await call(admin, "POST", "/api/admin/users", { ...account(0), password: "a".repeat(9) })).status, 400);
     assert.equal((await call(admin, "POST", "/api/admin/users", { ...account(0), expectedCivilVersion: 99 })).status, 409);
     const candidates = await call(admin, "GET", "/api/admin/users/employees?q=ADMIN-TEST&page=1");
     assert.equal(candidates.body.employees.length, 5);
@@ -266,6 +268,14 @@ test("admin provisioning and versioned template issuance are authorized, audited
     assert.equal((await waitForPaperJob(() => call(hr, "GET", `/api/paper-jobs/${uploadedJob.body.job.id}`))).status, "succeeded");
     assert.deepEqual(renderedLetterheadSource, retainedSource, "issuance passes the retained uploaded header into the converter");
     assert.deepEqual((await call(again, "GET", `/api/document-requests/${requestId}/download`)).body, downloaded.body);
+    const longTemplate = { ...template, body: "م".repeat(12000) };
+    const largerType = await call(admin, "POST", "/api/admin/document-types", { kind: "autre",
+      names: { fr: "Texte long", en: "Long text", ar: "نص طويل" }, template: { ...longTemplate, language: "ar" } });
+    assert.equal(largerType.status, 201);
+    const largerPath = `/api/admin/document-types/${largerType.body.type.id}/template`;
+    assert.equal((await call(admin, "GET", largerPath)).body.template.body.length, 12000);
+    assert.equal((await call(admin, "PUT", largerPath, { template: { ...template, body: "x".repeat(12000) },
+      expectedVersion: 1, reason: "Synthetic larger text update" })).status, 200);
     if (process.env.ADMIN_MANAGEMENT_BROWSER === "1") {
       const { verifyAdminManagementBrowser } = await import("./ui/admin-management.browser.mjs");
       await verifyAdminManagementBrowser({ base });

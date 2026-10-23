@@ -1,3 +1,4 @@
+import { documentTemplateLimits } from "../../src/shared/admin-management.js";
 import { denyRequest, sendServiceFailure } from "../lib/security-events.mjs";
 import { mutationAuthorizer } from "../lib/authorization.mjs";
 import { safeTokenMatch } from "../lib/crypto.mjs";
@@ -43,7 +44,7 @@ export function createDocumentTemplatesFeature(auth, db) {
           mutationAuthorizer(auth, request, current, "catalog.manage"));
       }
       else {
-        const parsed = await readJsonBody(request, 32 * 1024);
+        const parsed = await readJsonBody(request, documentTemplateLimits.requestBytes);
         const allowed = shared ? ["content", "expectedVersion", "reason"] : ["template", "expectedVersion", "reason"];
         if (parsed.error || Object.keys(parsed.value).some(key => !allowed.includes(key)) || (!shared &&
             (!parsed.value.template || Object.keys(parsed.value.template).some(key => !["language", "title", "body"].includes(key))))) {

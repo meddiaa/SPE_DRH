@@ -6,6 +6,7 @@ import { careerRegisterColumns } from "../../src/features/hr/career-register-fie
 import { getActiveCareerReferences, getCareerReferenceSnapshot } from "./career-references.mjs";
 import { getActiveFormReferenceCatalog, getFormReferenceCatalogById } from "./form-references.mjs";
 
+const CAREER_EXPORT_LIMIT = 1000;
 const SECTIONS = new Set(["civil", "initial", "current"]);
 const statuses = new Set(["ACTIVE", "SUSPENDED", "ON_LEAVE", "RETIRED", "TERMINATED"]);
 const safeDate = value => value instanceof Date ? value.toISOString().slice(0, 10) : value ? String(value).slice(0, 10) : null;
@@ -88,8 +89,8 @@ export async function listCareerRecords(pool, { section, q = "", name = "", inte
     const [countRows] = await db.execute(`SELECT COUNT(*) AS total FROM employees e JOIN employee_career_records r ON ${where}`, args);
     // Output callers are internal server adapters, never request body options.
     // One transaction covers the filtered snapshot, generated file and audit.
-    if (output && Number(countRows[0].total) > 500) return { status: 409, error: "EXPORT_TOO_LARGE", limit: 500 };
-    const pageSize = output ? 500 : 25;
+    if (output && Number(countRows[0].total) > CAREER_EXPORT_LIMIT) return { status: 409, error: "EXPORT_TOO_LARGE", limit: CAREER_EXPORT_LIMIT };
+    const pageSize = output ? CAREER_EXPORT_LIMIT : 25;
     const rowLimit = output ? pageSize + 1 : pageSize;
     const offset = output ? 0 : (page - 1) * pageSize;
     const civilSelect = section === "civil" ? "" : ", c.encrypted_payload AS civil_payload, c.version AS civil_version, c.code_counter AS civil_counter";
@@ -99,7 +100,7 @@ export async function listCareerRecords(pool, { section, q = "", name = "", inte
       r.reference_version_id, r.form_reference_version_id${civilSelect}
       FROM employees e JOIN employee_career_records r ON ${where} ${civilJoin}
       ORDER BY e.last_name, e.first_name, e.employee_id LIMIT ? OFFSET ?`, [...args, rowLimit, offset]);
-    if (output && rows.length > 500) return { status: 409, error: "EXPORT_TOO_LARGE", limit: 500 };
+    if (output && rows.length > CAREER_EXPORT_LIMIT) return { status: 409, error: "EXPORT_TOO_LARGE", limit: CAREER_EXPORT_LIMIT };
     const employees = rows.map(row => {
       const data = protection.decrypt(row.encrypted_payload, contextFor(row.employee_id, section, row.version));
       const civilData = section === "civil" ? data : row.civil_payload

@@ -61,7 +61,7 @@ test("invalid input and invalid converter output fail closed with stable error c
 
 test("uploaded letterhead bytes and checksum reach only the prepared private conversion job", async () => {
   const { createHash } = await import("node:crypto");
-  const source = Buffer.from("synthetic private letterhead source");
+  const source = Buffer.alloc(5 * 1024 * 1024, 65);
   const input = Buffer.from(DOCX);
   Object.defineProperty(input, "letterheadSource", { value: source });
   let directory;

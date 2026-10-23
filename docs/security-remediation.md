@@ -32,7 +32,7 @@ Known saturation/timeout errors become generic 503 responses with Retry-After, i
 
 ### Sessions and authentication
 
-Migration 020 adds persisted inactivity timestamps. The subsequent ownership/cookie review tightened expiry to 15 minutes of inactivity and a four-hour absolute limit, including sessions created before the policy change. These values are centralized in `server/lib/session-policy.mjs` and still require ministry policy approval. Notification GET polling does not renew it; ordinary authenticated requests touch at most once per minute. An expired session cannot be resurrected by touching it, and live account/permission checks remain. See the [endpoint and session verification](reviews/2026-10-20-endpoint-session-security.md).
+Migration 020 adds persisted inactivity timestamps. The current requested usability policy allows 30 minutes of inactivity and an eight-hour absolute limit. The stored expiry of an existing session is not extended; new logins receive the new lifetime. These values are centralized in `server/lib/session-policy.mjs` and still require ministry policy approval. Notification GET polling does not renew it; ordinary authenticated requests touch at most once per minute. An expired session cannot be resurrected by touching it, and live account/permission checks remain. See the [endpoint and session verification](reviews/2026-10-20-endpoint-session-security.md).
 
 Protected API 401 responses now invalidate the browser's private workspace state, pending confirmations and stale responses; the language preference stays. Login failures and temporary outages do not trigger this cleanup. This does not replace a managed workstation/browser locking policy or erase already downloaded files.
 

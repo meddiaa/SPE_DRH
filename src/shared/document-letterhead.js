@@ -1,5 +1,5 @@
 export const letterheadFields = Object.freeze(["republicAr", "republicLatin", "ministryAr", "ministryLatin"]);
-export const letterheadUploadMaxBytes = 4 * 1024 * 1024;
+export const letterheadUploadMaxBytes = 8 * 1024 * 1024;
 
 export function letterheadErrors(content) {
   if (!content || typeof content !== "object" || Array.isArray(content) ||

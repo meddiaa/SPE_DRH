@@ -1,3 +1,4 @@
+import { issuedPdfMaxBytes } from "./paper-limits.mjs";
 import { createHash } from "node:crypto";
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
 import { readMinistryTemplate, fillTemplateXml, templateError } from "./ministry-docx.mjs";
@@ -44,7 +45,7 @@ export async function buildAdminDocument(template, values, { convert = convertWo
   const letterhead = await readMinistryLetterhead(letterheadOverride);
   const docx = applyMinistryLetterhead(Buffer.from(zipSync(archive, { level: 6 })), letterhead);
   const pdf = await convert(docx);
-  if (!Buffer.isBuffer(pdf) || pdf.length > 1048576 || !pdf.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
+  if (!Buffer.isBuffer(pdf) || pdf.length > issuedPdfMaxBytes || !pdf.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
     throw templateError("Invalid rendered paper", "WORD_PDF_INVALID_OUTPUT");
   }
   Object.defineProperty(pdf, "sourceTemplate", { value: { templateVersion: template.version,

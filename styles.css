@@ -433,6 +433,19 @@ button.stat-card:hover { border-color: #aeb9c2; transform: translateY(-1px); }
 .password-toggle__slash { display: none; }
 .password-toggle[aria-pressed="true"] .password-toggle__slash { display: block; }
 .help-text { margin: -2px 0 0; color: var(--muted); font-size: 13px; }
+.help-tip { display: inline-flex; align-items: center; vertical-align: middle; margin-inline: 4px; }
+.help-tip__trigger { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 4px; border: 1px solid #b7d1e2; border-radius: 50%; background: #eff6fb; color: #195777; cursor: help; flex: 0 0 auto; vertical-align: middle; }
+.help-tip__trigger:hover { color: #103e59; background: #dceefa; border-color: #6d9fbd; }
+.help-tip__trigger:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.help-tip__trigger .ui-icon { width: 18px; height: 18px; }
+.help-tip__content[popover] { position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(340px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 12px 14px; border: 1px solid #b7cbd9; border-radius: 7px; color: #183547; background: #fff; box-shadow: 0 5px 20px rgb(20 45 65 / 18%); font-size: 14px; font-weight: 400; line-height: 1.65; text-align: start; overflow-wrap: anywhere; }
+.help-tip__content[popover]::backdrop { background: transparent; pointer-events: none; }
+.field__label-row { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.field__label-row .help-tip { margin: 0; flex: 0 0 auto; }
+.page-heading__title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.page-heading__title > .help-tip { flex: 0 0 auto; }
+@media (pointer: coarse) { .help-tip__trigger { width: 36px; height: 36px; } }
+@media print { .help-tip { display: none !important; } }
 .field-error, .form-error { margin: 0; color: var(--error); font-size: 13px; font-weight: 600; }
 .form-error { margin: 0 0 12px; }
 .field--invalid input, .field--invalid select, .field--invalid textarea { border-color: var(--error); }

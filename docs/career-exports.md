@@ -3,7 +3,7 @@
 ## Using the RH screens
 
 1. Sign in as RH and open a career register: civil status, initial recruitment, or current administrative status.
-2. Set the usual search and filters, then select **Export to Excel** and confirm. The XLSX contains every matching saved record, including records beyond the displayed page, with that register's workbook column order. The limit is 500 records per file; a larger result requires narrower filters and is never silently truncated.
+2. Set the usual search and filters, then select **Export to Excel** and confirm. The XLSX contains every matching saved record, including records beyond the displayed page, with that register's workbook column order. The limit is 1,000 records per file; a larger result requires narrower filters and is never silently truncated.
 3. Open a saved employee record. Select the purple **Print employee record** button beside Next and Close on the first form step, then confirm. The button disappears on subsequent steps and returns when you go back to the first step. The browser opens an isolated print window containing all three saved career sections. Missing sections are identified explicitly. Use the browser's printer or Save as PDF option.
 
 Both outputs follow the selected Arabic, French or English language. Arabic output uses RTL layout; identifiers keep their original digit order. Excel preserves leading zeros and all 18 NIN digits as text. These outputs contain saved values, not unsaved edits or newly recalculated scales.

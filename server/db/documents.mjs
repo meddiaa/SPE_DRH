@@ -1,3 +1,4 @@
+import { issuedPdfMaxBytes } from "../lib/paper-limits.mjs";
 import { createHash } from "node:crypto";
 import PDFDocument from "pdfkit";
 import { inTransaction } from "./mysql.mjs";
@@ -233,7 +234,7 @@ async function issueDocumentRequest(pool, { id, paperData = {}, templateReviewCo
     if (error.code?.startsWith("WORD_PDF_")) return { status: 503, error: "Paper conversion unavailable" };
     throw error;
   }
-  if (pdf.length > 1048576) throw new Error("Generated document too large");
+  if (pdf.length > issuedPdfMaxBytes) throw new Error("Generated document too large");
   return inTransaction(pool, async db => {
     if (authorize && !await authorize(db)) return { status: 403, error: "Forbidden" };
     const current = await documentIssueSnapshot(db, id);

@@ -251,3 +251,12 @@ values in database/audit records. Never rewrite source files or previously issue
 PDFs. Website typography uses the supplied fonts independently of PDF body fonts.
 
 Payroll and Help are retired modules. Do not render their sidebar, header, login or footer actions, and do not reintroduce obsolete page routes. Contextual field hints used by active forms are retained.
+
+## Contextual help
+
+- Keep optional instructions hidden behind a small institutional-blue information icon. Place field help beside its label; keep labels and required marks visible at all times. Use one shared tooltip controller and style across employee, RH and admin pages.
+- Show help on hover or keyboard focus. Allow tap/click on touch screens. Escape, an outside action or scrolling dismisses it. Hovering the help itself must keep it readable. Help must not submit a form, change a draft, navigate or close its containing dialog.
+- Translate every tip into Arabic, French and English and mirror its layout with the page direction. Keep popovers within the viewport and above dialogs. Preserve inline guidance when the browser lacks popover support.
+- Convert optional field help, page introductions, review reminders and status explanations. Add useful help for identifiers, Arabic/Latin names, linked birth-location choices, recorded dates, filters, passwords and automatic fields. Do not expose internal identifier-generation rules.
+- Keep validation errors, loading/unavailable states, rejection reasons, selected identities, actual request data, permission failures, unsaved-change warnings and critical confirmation text visible. Do not classify a message as optional merely to hide it; use explicit essential/status semantics where needed.
+- Do not persist help state, drafts or personnel data. Keep existing description IDs stable so field help and errors remain available to assistive technology.

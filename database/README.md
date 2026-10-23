@@ -1,5 +1,7 @@
 # Database files
 
+Migration **032** raises the issued-PDF length check from 1 MiB to 5 MiB. Apply it before activating the updated renderer. It does not rewrite issued bytes or personnel data; encrypted content remains in the existing LONGBLOB column.
+
 Migrations **030–031** add immutable shared letterhead revisions, a singleton active pointer and private extracted DOCX bytes/filename. Apply with `npm.cmd run db:migrate` before starting the upload editor. Runtime needs SELECT/INSERT on `ministry_letterhead_revisions` and SELECT/UPDATE on `ministry_letterhead_state`; review the generated grant plan. Previous text revisions remain readable. No personnel, source assets or issued files are modified. Existing queued jobs may require explicit retry because the header participates in issuance fingerprints. See [admin templates and letterhead](../docs/admin-account-and-template-management.md).
 
 Migration **029** adds encrypted, durable PDF jobs and a singleton admission/converter safety gate. Apply it before starting the queue-enabled server. Preserve the stable personnel encryption key. Runtime requires `SELECT, INSERT, UPDATE` on `paper_jobs`, and `SELECT` plus column-restricted updates to `converter_owner_token`/`converter_safe_after` on `paper_job_queue_control`; the grant-plan command emits these permissions for DBA review. Existing personnel, request, file and audit records are preserved. See [queue lifecycle, recovery and limits](../docs/pdf-generation-queue.md).

@@ -1,3 +1,4 @@
+import { issuedPdfMaxBytes } from "./paper-limits.mjs";
 import { readMinistryTemplate, fillMinistryDocx, templateError } from "./ministry-docx.mjs";
 import { convertWordToPdf } from "./word-pdf.mjs";
 import { readMinistryLetterhead, applyMinistryLetterhead } from "./ministry-letterhead.mjs";
@@ -69,7 +70,7 @@ export async function prepareMinistryDocx(input, { letterheadOverride = null } =
 export async function buildMinistryPaper(input, { convert = convertWordToPdf, letterheadOverride = null } = {}) {
   const { docx, metadata } = await prepareMinistryDocx(input, { letterheadOverride });
   const pdf = await convert(docx);
-  if (!Buffer.isBuffer(pdf) || pdf.length > 1048576 || !pdf.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
+  if (!Buffer.isBuffer(pdf) || pdf.length > issuedPdfMaxBytes || !pdf.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
     throw templateError("Invalid rendered paper", "WORD_PDF_INVALID_OUTPUT");
   }
   Object.defineProperty(pdf, "sourceTemplate", { value: metadata });

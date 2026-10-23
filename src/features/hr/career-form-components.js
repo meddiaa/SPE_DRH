@@ -1,6 +1,6 @@
 import { t } from "../../shared/i18n.js";
 import { formStepper, h } from "../../ui/components.js";
-import { careerCalculationHint } from "./career-calculations.js";
+import { careerCalculationHint, careerCalculationIsHelp } from "./career-calculations.js";
 import { resolveCivilStatusField, isSingleMaritalStatus } from "./civil-status-rules.js";
 import { careerSelectOptions } from "./career-select-options.js";
 import { algeriaToday } from "../../shared/career-dates.js";
@@ -46,7 +46,7 @@ export function careerFormField(state, field, draft, prefix, now = new Date()) {
   } else {
     input = `<input ${common} type="${h(field.type ?? "text")}" value="${h(value)}"${length}${dateMax}${dateMin || (field.min !== undefined ? ` min="${field.min}"` : "")}${field.step !== undefined ? ` step="${h(field.step)}"` : ""}${field.pendingLabel ? ` placeholder="${h(field.pendingLabel[lang])}"` : ""}>`;
   }
-  const calculation = hint ? `<small class="help-text" id="${h(hintId)}" role="status">${h(hint)}</small>` : "";
+  const calculation = hint ? `<small class="help-text" id="${h(hintId)}"${careerCalculationIsHelp(state, field, value) ? "" : ' role="status"'}>${h(hint)}</small>` : "";
   const error = !field.readonly ? `<small class="field-error" id="${h(errorId)}"${invalid ? ' role="alert"' : " hidden"}>${invalid ? h(t(lang, "careerFormCheckField")) : ""}</small>` : "";
   return `<div class="field"><label for="${h(id)}">${h(field.label[lang])}${originallyRequired ? ` <span class="required-mark"${field.required ? "" : " hidden"} aria-label="${t(lang, "careerFormRequiredLabel")}">*</span>` : ""}</label>${input}${calculation}${error}</div>`;
 }
@@ -65,7 +65,7 @@ export function careerReviewGroups(state, fields, groups, draft, { headingLevel 
     const value = selected?.label[lang] ?? (raw !== "" ? raw : (field.pending ? field.pendingLabel?.[lang] : ""));
     const calculation = showCalculationHints && field.readonly && (raw === "" || state.careerCalculationErrors?.[field.name])
       ? careerCalculationHint(state, field, raw) : "";
-    const hint = calculation ? `<small class="help-text">${h(calculation)}</small>` : "";
+    const hint = calculation ? `<small class="help-text" role="status">${h(calculation)}</small>` : "";
     return `<div class="detail-item"><dt>${h(field.label[lang])}</dt><dd><bdi dir="${h(field.type === "select" ? lang === "ar" ? "rtl" : "ltr" : field.direction ?? "auto")}">${h(value === "" || value === undefined ? t(lang, "careerFormNotProvided") : value)}</bdi>${hint}</dd></div>`;
   }).join("")}</dl></section>`).join("");
 }

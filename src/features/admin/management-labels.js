@@ -1,11 +1,9 @@
-import { accountPasswordPolicy } from "../../shared/admin-management.js";
-
 const labels = {
   letterhead: ["En-tête commun", "Shared letterhead", "الترويسة المشتركة"],
   letterheadFile: ["Fichier Word du nouvel en-tête", "New letterhead Word file", "ملف Word للترويسة الجديدة"],
   downloadLetterhead: ["Télécharger l’en-tête actuel", "Download current letterhead", "تنزيل الترويسة الحالية"],
-  letterheadUploadHelp: ["DOCX, 4 Mo maximum. Placez le modèle dans l’en-tête Word, ou utilisez un document contenant uniquement la nouvelle mise en page. Les polices doivent être installées sur le serveur ou intégrées au fichier.", "DOCX, up to 4 MB. Use the Word header area, or a document containing only the letterhead design. Fonts must be installed on the server or embedded in the file.", "ملف DOCX بحجم أقصاه 4 ميغابايت. ضع التصميم في ترويسة Word أو في مستند يحتوي على تصميم الترويسة فقط. يجب تثبيت الخطوط على الخادم أو تضمينها في الملف."],
-  uploadInvalid: ["Vérifiez le fichier DOCX (4 Mo maximum), sans macros, objets incorporés ni liens externes.", "Check the DOCX file (up to 4 MB). Remove macros, embedded objects and external links.", "تحقق من ملف DOCX (حتى 4 ميغابايت) واحذف وحدات الماكرو والكائنات المضمنة والروابط الخارجية."],
+  letterheadUploadHelp: ["DOCX, 8 Mo maximum. Placez le modèle dans l’en-tête Word, ou utilisez un document contenant uniquement la nouvelle mise en page. Les polices doivent être installées sur le serveur ou intégrées au fichier.", "DOCX, up to 8 MB. Use the Word header area, or a document containing only the letterhead design. Fonts must be installed on the server or embedded in the file.", "ملف DOCX بحجم أقصاه 8 ميغابايت. ضع التصميم في ترويسة Word أو في مستند يحتوي على تصميم الترويسة فقط. يجب تثبيت الخطوط على الخادم أو تضمينها في الملف."],
+  uploadInvalid: ["Vérifiez le fichier DOCX (8 Mo maximum), sans macros, objets incorporés ni liens externes.", "Check the DOCX file (up to 8 MB). Remove macros, embedded objects and external links.", "تحقق من ملف DOCX (حتى 8 ميغابايت) واحذف وحدات الماكرو والكائنات المضمنة والروابط الخارجية."],
   letterheadScope: ["Cet en-tête s’applique aux nouveaux documents et titres de congé générés après sa publication.", "This letterhead applies to documents and leave papers generated after publication.", "تطبق هذه الترويسة على الوثائق وسندات العطل التي يتم إنشاؤها بعد نشرها."],
   confirmLetterhead: ["Publier l’en-tête commun ?", "Publish the shared letterhead?", "نشر الترويسة المشتركة؟"],
   republicAr: ["République — texte arabe", "Republic — Arabic text", "الجمهورية — النص العربي"],
@@ -30,7 +28,7 @@ const labels = {
   employee: ["Employé", "Employee", "الموظف"],
   chooseEmployee: ["Choisir un employé", "Choose an employee", "اختيار موظف"],
   noEmployees: ["Aucun employé sans compte ne correspond à la recherche.", "No personnel without accounts match your search.", "لا يوجد موظف بدون حساب يطابق البحث."],
-  password: [`Mot de passe initial (${accountPasswordPolicy.minLength} caractères minimum)`, `Initial password (at least ${accountPasswordPolicy.minLength} characters)`, `كلمة المرور الأولية (${accountPasswordPolicy.minLength} حرفا على الأقل)`],
+  password: ["Mot de passe initial", "Initial password", "كلمة المرور الأولية"],
   confirmPassword: ["Confirmer le mot de passe", "Confirm password", "تأكيد كلمة المرور"],
   template: ["Modifier le modèle", "Edit template", "تعديل النموذج"],
   templateLanguage: ["Langue du document", "Document language", "لغة الوثيقة"],

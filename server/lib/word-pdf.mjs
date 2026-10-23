@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { letterheadUploadMaxBytes } from "../../src/shared/document-letterhead.js";
 import { mkdtemp, lstat, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
@@ -191,7 +192,7 @@ export function createWordPdfConverter({ runner = defaultRunner, tempDirectory =
     if (!Buffer.isBuffer(buffer) || buffer.length < 1 || buffer.length > MAX_DOCX_BYTES) {
       return Promise.reject(codedError(WORD_PDF_ERROR_CODES.INVALID_INPUT, "The filled Word paper is invalid"));
     }
-    if (buffer.letterheadSource !== undefined && (!Buffer.isBuffer(buffer.letterheadSource) || buffer.letterheadSource.length < 22 || buffer.letterheadSource.length > 4 * 1024 * 1024)) {
+    if (buffer.letterheadSource !== undefined && (!Buffer.isBuffer(buffer.letterheadSource) || buffer.letterheadSource.length < 22 || buffer.letterheadSource.length > letterheadUploadMaxBytes)) {
       return Promise.reject(codedError(WORD_PDF_ERROR_CODES.INVALID_INPUT, "The letterhead source is invalid"));
     }
     if (active && queue.length >= maxQueue) {

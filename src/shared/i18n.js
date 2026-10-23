@@ -27,6 +27,20 @@ export function saveLanguagePreference(language) {
 }
 
 const messages = {
+  showTip: ["Afficher l’aide", "Show help", "عرض المساعدة"],
+  tipNin: ["Saisissez les 18 chiffres du numéro d’identification national, sans espaces.", "Enter the 18-digit national identification number without spaces.", "أدخل رقم التعريف الوطني المكوّن من 18 رقماً دون مسافات."],
+  tipNss: ["Recopiez les 14 chiffres de l’attestation de sécurité sociale.", "Copy the 14 digits from the social security certificate.", "انقل رقم الضمان الاجتماعي المكوّن من 14 رقماً من الشهادة."],
+  tipPhone: ["Saisissez les 10 chiffres du numéro mobile, commençant par 05, 06 ou 07.", "Enter the 10-digit mobile number, starting with 05, 06 or 07.", "أدخل رقم الهاتف المحمول المكوّن من 10 أرقام، ويبدأ بـ 05 أو 06 أو 07."],
+  tipArabicName: ["Recopiez le nom en caractères arabes, comme sur les documents d’état civil.", "Copy the name in Arabic characters as shown on the civil status documents.", "انقل الاسم بالحروف العربية كما هو مذكور في وثائق الحالة المدنية."],
+  tipLatinName: ["Recopiez le nom en caractères latins, comme sur les documents d’état civil.", "Copy the name in Latin characters as shown on the civil status documents.", "انقل الاسم بالحروف اللاتينية كما هو مذكور في وثائق الحالة المدنية."],
+  tipBirthLocation: ["Choisissez d’abord la wilaya, puis la daïra et la commune correspondantes.", "Choose the wilaya first, then its daira and commune.", "اختر الولاية أولاً، ثم الدائرة والبلدية التابعتين لها."],
+  tipAutomaticIdentifier: ["Cet identifiant est attribué automatiquement lors de l’enregistrement de l’état civil.", "This identifier is assigned automatically when the civil status record is saved.", "يُسند هذا المعرّف آلياً عند حفظ ملف الحالة المدنية."],
+  tipRecordedDate: ["Utilisez la date figurant sur le document concerné. Respectez les bornes indiquées par le champ.", "Use the date on the relevant document. Follow the date range allowed by this field.", "استخدم التاريخ الوارد في الوثيقة المعنية، مع احترام النطاق المسموح به في الحقل."],
+  tipSearch: ["Saisissez un nom, un matricule ou une référence selon la liste. Effacer la recherche réaffiche les résultats.", "Search by name, employee number or reference as appropriate for this list. Clear the search to show results again.", "ابحث بالاسم أو الرقم الوظيفي أو المرجع حسب القائمة. امسح البحث لإظهار النتائج مجدداً."],
+  tipCalculated: ["Cette valeur provient des informations du dossier et des références enregistrées.", "This value comes from the saved dossier information and reference data.", "تُستمد هذه القيمة من بيانات الملف والمراجع المحفوظة."],
+  tipNewPassword: ["Utilisez au moins {minimum} caractères. Vous pouvez générer un mot de passe ou choisir une phrase facile à retenir.", "Use at least {minimum} characters. Generate a password or choose a memorable passphrase.", "استخدم {minimum} أحرف على الأقل. يمكنك توليد كلمة مرور أو اختيار عبارة يسهل تذكرها."],
+  tipConfirmPassword: ["Recopiez exactement le mot de passe choisi.", "Enter the chosen password again exactly.", "أعد إدخال كلمة المرور المختارة دون تغيير."],
+  tipDocumentText: ["Rédigez le texte du document. Insérez les champs automatiques depuis la liste pour utiliser les données du dossier.", "Write the document text. Insert automatic fields from the list to use saved dossier data.", "اكتب نص الوثيقة، وأدرج الحقول الآلية من القائمة لاستخدام بيانات الملف المحفوظة."],
   sessionExpired: ["Votre session a expiré. Veuillez vous reconnecter.", "Your session has expired. Please sign in again.", "انتهت صلاحية الجلسة. يرجى تسجيل الدخول من جديد."],
   actionUnavailable: ["Cette action est indisponible dans cet espace.", "This action is unavailable in this workspace.", "هذا الإجراء غير متاح في هذه المساحة."],
   leaveDurationInvalid: ["Les dates ne correspondent pas à la durée de ce congé. Vérifiez la date de début.", "The dates do not match this leave's duration. Check the start date.", "التواريخ لا تتوافق مع مدة هذه العطلة. تحقق من تاريخ البداية."],

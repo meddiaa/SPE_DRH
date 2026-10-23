@@ -31,6 +31,7 @@ const PUBLIC_FILES = new Map([
   ["/src/features/admin/career-reference.css", "src/features/admin/career-reference.css"],
   ["/src/shared/career-dates.js", "src/shared/career-dates.js"],
   ["/src/ui/components.js", "src/ui/components.js"],
+  ["/src/ui/tooltips.js", "src/ui/tooltips.js"],
   ["/src/features/notifications/controller.js", "src/features/notifications/controller.js"],
   ["/src/features/notifications/views.js", "src/features/notifications/views.js"],
   ["/src/features/documents/manual-signature.js", "src/features/documents/manual-signature.js"],

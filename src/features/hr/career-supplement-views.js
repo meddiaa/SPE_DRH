@@ -61,7 +61,7 @@ function editableField(state, data, kind, field, entry) {
   let control;
   if (field.type === "select") {
     const options = fieldOptions(state, data, kind, field, entry);
-    control = `<select ${attributes}${options.length ? "" : " disabled"}><option value=""${value ? " disabled" : ""}>${h(t(state.lang, "careerSupplementSelect"))}</option>${value && !options.some(option => option.value === value) ? `<option value="${h(value)}" selected>${h(value)}</option>` : ""}${options.map(option => `<option value="${h(option.value)}"${option.value === value ? " selected" : ""}>${h(option.label?.[state.lang] ?? option.label?.fr ?? option.sourceValue ?? option.value)}</option>`).join("")}</select>${!options.length ? `<p class="help-text">${h(t(state.lang, "careerSupplementReferencesUnavailable"))}</p>` : ""}`;
+    control = `<select ${attributes}${options.length ? "" : " disabled"}><option value=""${value ? " disabled" : ""}>${h(t(state.lang, "careerSupplementSelect"))}</option>${value && !options.some(option => option.value === value) ? `<option value="${h(value)}" selected>${h(value)}</option>` : ""}${options.map(option => `<option value="${h(option.value)}"${option.value === value ? " selected" : ""}>${h(option.label?.[state.lang] ?? option.label?.fr ?? option.sourceValue ?? option.value)}</option>`).join("")}</select>${!options.length ? `<p class="help-text" role="status">${h(t(state.lang, "careerSupplementReferencesUnavailable"))}</p>` : ""}`;
   } else if (field.type === "textarea") {
     control = `<textarea ${attributes} maxlength="${Number(field.maxLength) || 180}">${h(value)}</textarea>`;
   } else {

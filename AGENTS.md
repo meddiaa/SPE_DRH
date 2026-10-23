@@ -20,3 +20,4 @@ Use the Superpowers skills described in [docs/superpowers-setup.md](docs/superpo
 - Never log passwords, tokens, NIN/NSS, decrypted records or request bodies. Keep public failures generic.
 - Document the exact feature coverage, remaining limitations and test evidence. Passing tests do not establish that the system has no vulnerabilities.
 - Keep the current loopback/development deployment restriction until approved identity, HTTPS, key custody and operational controls are implemented.
+-commit as much as possible when we change the critical things in this project ie: we need as much traçability as possible

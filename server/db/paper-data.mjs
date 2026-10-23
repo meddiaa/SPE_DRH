@@ -1,3 +1,4 @@
+import { issuedPdfMaxBytes } from "../lib/paper-limits.mjs";
 import { createHash } from "node:crypto";
 import { paperIssueFields, paperValueMatchesScript, validatePaperValues } from "../../src/shared/ministry-papers.js";
 
@@ -81,7 +82,7 @@ export function validateIssueData(templateKey, paperData) {
 
 export async function saveProtectedPaper(db, { employeeId, documentId, fileName, pdf, protection }) {
   if (!protection) throw new Error("Personnel protection unavailable");
-  if (!Buffer.isBuffer(pdf) || pdf.length < 1 || pdf.length > 1048576) throw new Error("Generated paper too large");
+  if (!Buffer.isBuffer(pdf) || pdf.length < 1 || pdf.length > issuedPdfMaxBytes) throw new Error("Generated paper too large");
   const envelope = protection.encrypt({ content: pdf.toString("base64") }, paperContext(employeeId, "issued-document", documentId));
   const sha256 = createHash("sha256").update(pdf).digest();
   await db.execute(`INSERT INTO document_files
@@ -96,11 +97,11 @@ export function readStoredPaper(row, protection, documentId) {
   if (row.protected_content) {
     if (!protection) throw new Error("Personnel protection unavailable");
     const data = protection.decrypt(content.toString("utf8"), paperContext(row.employee_id, "issued-document", documentId));
-    if (!data || typeof data.content !== "string" || data.content.length > 1_398_104) throw new Error("Stored paper is invalid");
+    if (!data || typeof data.content !== "string" || data.content.length > Math.ceil(issuedPdfMaxBytes / 3) * 4) throw new Error("Stored paper is invalid");
     content = Buffer.from(data.content, "base64");
     if (content.toString("base64") !== data.content) throw new Error("Stored paper is invalid");
   }
-  if (row.byte_length !== content.length || !createHash("sha256").update(content).digest().equals(row.sha256)) {
+  if (content.length > issuedPdfMaxBytes || row.byte_length !== content.length || !createHash("sha256").update(content).digest().equals(row.sha256)) {
     throw new Error("Stored document integrity check failed");
   }
   return { content, fileName: row.file_name, mimeType: row.mime_type };
