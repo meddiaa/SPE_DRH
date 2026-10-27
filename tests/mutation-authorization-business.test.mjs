@@ -120,7 +120,8 @@ for (const [name, createFeature, role, url, body, method = "POST"] of routes) {
     const current = { session: { userId: 7, employeeId: 2, user: { role }, csrfToken: "a".repeat(43) } };
     const auth = { getSession: async () => ++reads === 1 ? current : null, hasPermission: () => true, logAuthEvent() {} };
     const request = { method, url,
-      headers: { host: "localhost:3000", origin: "http://localhost:3000", "content-type": "application/json", "x-csrf-token": "a".repeat(43) },
+      headers: { host: "localhost:3000", origin: "http://localhost:3000", "content-type": "application/json", "x-csrf-token": "a".repeat(43),
+        ...(url === "/api/leave-requests" ? { "idempotency-key": "synthetic-leave-key-123456" } : {}) },
       socket: { remoteAddress: "127.0.0.1" },
       async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)); } };
     const response = { writeHead(status) { this.status = status; }, end() {} };

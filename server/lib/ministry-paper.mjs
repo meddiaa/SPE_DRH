@@ -2,7 +2,8 @@ import { issuedPdfMaxBytes } from "./paper-limits.mjs";
 import { readMinistryTemplate, fillMinistryDocx, templateError } from "./ministry-docx.mjs";
 import { convertWordToPdf } from "./word-pdf.mjs";
 import { readMinistryLetterhead, applyMinistryLetterhead } from "./ministry-letterhead.mjs";
-import { paperLanguage, paperIssueFields, paperValueMatchesScript } from "../../src/shared/ministry-papers.js";
+import { paperLanguage, paperIssueFields, paperValueMatchesScript, requiredLeaveDuration } from "../../src/shared/ministry-papers.js";
+import { calendarCharges } from "../../src/shared/leave-rules.js";
 
 function dateText(value) {
   const iso = typeof value === "string" ? value.slice(0, 10) : "";
@@ -30,10 +31,10 @@ export function nextCalendarDay(value) {
 export async function prepareMinistryDocx(input, { letterheadOverride = null } = {}) {
   const template = await readMinistryTemplate(input.templateKey);
   if (template.specification.usable === false) throw templateError("Source template is unfinished", "ERR_MINISTRY_TEMPLATE_PROVISIONAL");
-  if (["birth-leave", "circumcision-leave", "marriage-leave", "death-leave"].includes(input.templateKey) && input.days !== 3) {
-    throw templateError("Approved period disagrees with fixed source duration", "ERR_MINISTRY_TEMPLATE_FIELDS");
-  }
-  if (input.templateKey === "maternity-leave" && input.days !== 150) {
+  const fixedDays = requiredLeaveDuration(input.templateKey);
+  const duration = input.templateKey.includes("leave") ? calendarCharges(input.startDate, input.endDate) : null;
+  if (input.templateKey.includes("leave") && (!duration || duration.days !== input.days ||
+      (fixedDays !== null && input.days !== fixedDays))) {
     throw templateError("Approved period disagrees with fixed source duration", "ERR_MINISTRY_TEMPLATE_FIELDS");
   }
   const details = input.details || {};

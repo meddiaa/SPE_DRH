@@ -1,5 +1,17 @@
 import assert from "node:assert/strict";
 import { t } from "../../src/shared/i18n.js";
+import { algeriaToday } from "../../src/shared/career-dates.js";
+
+const addDays = (value, days) => {
+  const date = new Date(`${value}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+const today = algeriaToday();
+const ordinaryStart = addDays(today, 10);
+const ordinaryEnd = addDays(ordinaryStart, 2);
+const eventDate = addDays(today, -1);
+const futureEventDate = addDays(today, 2);
 
 const listeners = {};
 const windowListeners = {};
@@ -131,19 +143,20 @@ assert.doesNotMatch(app.innerHTML, /Demo purpose/u, "switching templates clears 
 click("leave-request");
 listeners.change({ target: { id: "leave-type", value: "ministryDeath" } });
 assert.match(app.innerHTML, /id="leave-paper-eventDate"/u, "selecting a ministry leave renders supporting fields");
-listeners.change({ target: { id: "leave-start-date", value: "2026-10-20" } });
-listeners.change({ target: { id: "leave-end-date", value: "2026-10-22" } });
-listeners.input({ target: { id: "leave-paper-eventDate", name: "eventDate", dataset: { paperDetail: "eventDate" }, value: "2099-01-01" } });
+listeners.change({ target: { id: "leave-start-date", value: ordinaryStart } });
+listeners.change({ target: { id: "leave-end-date", value: ordinaryEnd } });
+listeners.input({ target: { id: "leave-paper-eventDate", name: "eventDate", dataset: { paperDetail: "eventDate" }, value: futureEventDate } });
 click("leave-next");
 assert.match(app.innerHTML, /id="employee-leave-form"/u, "a future supporting date blocks leave review");
-listeners.input({ target: { id: "leave-paper-eventDate", name: "eventDate", dataset: { paperDetail: "eventDate" }, value: "2026-10-10" } });
+listeners.input({ target: { id: "leave-paper-eventDate", name: "eventDate", dataset: { paperDetail: "eventDate" }, value: eventDate } });
 listeners.input({ target: { id: "leave-paper-relationship", name: "relationship", dataset: { paperDetail: "relationship" }, value: "Parent" } });
 click("leave-next");
-assert.match(app.innerHTML, /2026-10-20/u, "leave review includes the selected leave dates");
-assert.match(app.innerHTML, /2026-10-10/u, "leave review includes its supporting date");
+assert.ok(app.innerHTML.includes(ordinaryStart), "leave review includes the selected leave start date");
+assert.ok(app.innerHTML.includes(ordinaryEnd), "leave review includes the selected leave end date");
+assert.ok(app.innerHTML.includes(eventDate), "leave review includes its supporting date");
 assert.match(app.innerHTML, /Parent/u, "leave review includes its supplementary text");
 click("leave-back");
-assert.match(app.innerHTML, /value="2026-10-10"/u, "back navigation preserves the local leave draft");
+assert.ok(app.innerHTML.includes(`value="${eventDate}"`), "back navigation preserves the local leave draft");
 click("dashboard");
 click("leave-request");
 assert.match(app.innerHTML, /id="leave-type"[^>]*required/u);

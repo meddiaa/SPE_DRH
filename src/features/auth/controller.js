@@ -8,6 +8,10 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.employeeLeaveCatalog = [];
     state.employeeLeaveCatalogLoading = false;
     state.employeeLeaveCatalogError = "";
+    state.employeeLeaveBalanceLoading = false;
+    state.employeeLeaveBalanceError = "";
+    state.employeeLeaveBalanceShortages = [];
+    state.employeeLeaveErrorFields = [];
     state.employeeLeaveDraft = { typeId: "", startDate: "", endDate: "", reason: "", details: {} };
     state.employeeLeaveRequests = [];
     state.leaveBalances = [];

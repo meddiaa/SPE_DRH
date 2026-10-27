@@ -6,10 +6,12 @@ import { auditedRead } from "../db/read-audit.mjs";
 import { pageLeaveRequests, getLeaveRequest, submitLeaveRequest, listLeaveBalances, setLeaveBalance, decideLeaveRequest } from "../db/leave-requests.mjs";
 import { requestListQuery } from "../lib/request-list-query.mjs";
 import { issueLeavePaper, downloadLeavePaper } from "../db/leave-papers.mjs";
+import { normalizeLeaveReason, validLeaveReason } from "../../src/shared/leave-rules.js";
 
 const typeIdPattern = /^[a-zA-Z0-9-]{1,100}$/u;
-const validReason = (value, min = 0, max = 1000) => typeof value === "string" && value === value.trim() &&
-  [...value].length >= min && [...value].length <= max && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value);
+const normalizedReason = value => normalizeLeaveReason(value);
+const validReason = (value, min = 0, max = 1000) => typeof value === "string" &&
+  validLeaveReason(normalizedReason(value), min, max);
 
 export function createLeaveRequestFeature(auth, db, protection, paperConverter, paperJobs = null) {
   async function handle(request, response, pathname) {
@@ -77,10 +79,11 @@ export function createLeaveRequestFeature(auth, db, protection, paperConverter, 
           !Number.isInteger(value.year) || value.year < 1900 || value.year > 2100 ||
           !Number.isInteger(value.allocatedDays) || value.allocatedDays < 0 || value.allocatedDays > 3650 ||
           !validReason(value.reason, 5, 500)) {
-        sendJson(response, 400, { error: "Invalid leave allocation" }); return true;
+        sendJson(response, 400, { code: "LEAVE_INVALID_FIELDS", error: "Invalid leave allocation" }); return true;
       }
-      const result = await setLeaveBalance(db, { ...value, userId, ip, authorize });
-      sendJson(response, result.status, result.balance ? { balance: result.balance } : { error: result.error }); return true;
+      const result = await setLeaveBalance(db, { ...value, reason: normalizedReason(value.reason), userId, ip, authorize });
+      sendJson(response, result.status, result.balance ? { balance: result.balance } :
+        { error: result.error, ...(result.code ? { code: result.code } : {}) }); return true;
     }
     if (list) {
       if (viewer.role !== "employee" || !viewer.employeeId) { await denyRequest(db, request, response, 403, { error: "Forbidden" }, current); return true; }
@@ -90,13 +93,17 @@ export function createLeaveRequestFeature(auth, db, protection, paperConverter, 
       if (parsed.error || Object.keys(value).some(key => !["typeId", "startDate", "endDate", "reason", "details"].includes(key)) ||
           typeof value.typeId !== "string" || !typeIdPattern.test(value.typeId) ||
           typeof value.startDate !== "string" || typeof value.endDate !== "string" ||
-          (value.reason !== undefined && !validReason(value.reason)) || (idempotencyKey !== undefined &&
-          (typeof idempotencyKey !== "string" || !/^[a-zA-Z0-9_-]{16,100}$/u.test(idempotencyKey)))) {
-        sendJson(response, 400, { error: "Invalid leave request" }); return true;
+          (value.details !== undefined && (!value.details || typeof value.details !== "object" || Array.isArray(value.details))) ||
+          (value.reason !== undefined && !validReason(value.reason)) || typeof idempotencyKey !== "string" ||
+          !/^[a-zA-Z0-9_-]{16,100}$/u.test(idempotencyKey)) {
+        sendJson(response, 400, { code: "LEAVE_INVALID_FIELDS", error: "Invalid leave request" }); return true;
       }
-      const result = await submitLeaveRequest(db, { ...value, reason: value.reason || "", userId,
+      const result = await submitLeaveRequest(db, { ...value, reason: normalizedReason(value.reason || ""), userId,
         idempotencyKey, employeeId: viewer.employeeId, ip, viewer, authorize }, protection);
-      sendJson(response, result.status, result.request ? { request: result.request } : { error: result.error }); return true;
+      sendJson(response, result.status, result.request ? { request: result.request } : {
+        error: result.error, ...(result.code ? { code: result.code } : {}), ...(result.fields ? { fields: result.fields } : {}),
+        ...(result.shortages ? { shortages: result.shortages } : {}),
+        ...(result.rulesReviewRequired ? { rulesReviewRequired: true } : {}) }); return true;
     }
     const id = Number(match[1]);
     if (!Number.isSafeInteger(id) || id < 1) { sendJson(response, 404, { error: "Not found" }); return true; }
@@ -124,12 +131,14 @@ export function createLeaveRequestFeature(auth, db, protection, paperConverter, 
         const result = await paperJobs.enqueue({ kind: "leave", id, paperData: value.paperData ?? {},
           templateReviewConfirmed: value.templateReviewConfirmed, userId, ip, viewer, authorize,
           sessionHash: current.key });
-        sendJson(response, result.status, result.job ? { job: result.job } : { error: result.error || "Not found" },
+        sendJson(response, result.status, result.job ? { job: result.job } : { error: result.error || "Not found",
+          ...(result.code ? { code: result.code } : {}) },
           result.status === 503 ? { "Retry-After": "1" } : {});
         return true;
       }
       const result = await issueLeavePaper(db, { id, ...value, userId, ip, viewer, authorize }, protection, paperConverter);
-      sendJson(response, result.status, result.request ? { request: result.request } : { error: result.error || "Not found" });
+      sendJson(response, result.status, result.request ? { request: result.request } : { error: result.error || "Not found",
+        ...(result.code ? { code: result.code } : {}) });
       return true;
     }
     if (parsed.error || (match[2] === "reject" ?
@@ -140,10 +149,12 @@ export function createLeaveRequestFeature(auth, db, protection, paperConverter, 
       (value.overrideBalance !== true && value.reason !== undefined))) {
       sendJson(response, 400, { error: "Invalid decision details" }); return true;
     }
-    const result = await decideLeaveRequest(db, { id, decision: match[2], reason: value.reason || null,
+    const result = await decideLeaveRequest(db, { id, decision: match[2], reason: value.reason ? normalizedReason(value.reason) : null,
       overrideBalance: value.overrideBalance === true, userId, ip, viewer, authorize }, protection);
     sendJson(response, result.status, result.request ? { request: result.request } :
-      { error: result.error || "Not found", ...(result.shortages ? { shortages: result.shortages } : {}) });
+      { error: result.error || "Not found", ...(result.code ? { code: result.code } : {}),
+        ...(result.shortages ? { shortages: result.shortages } : {}),
+        ...(result.rulesReviewRequired ? { rulesReviewRequired: true } : {}) });
     return true;
   }
   return { handle };

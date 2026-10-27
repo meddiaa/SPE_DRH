@@ -57,6 +57,11 @@ const origin = () => baseUrl;
 const pairsFrom = response => response.headers.getSetCookie().map(value => value.split(";", 1)[0]);
 const cookieValue = (response, name) => pairsFrom(response).find(pair => pair.startsWith(`${name}=`))?.slice(name.length + 1);
 const cookieHeader = (...pairs) => pairs.filter(Boolean).join("; ");
+const postJson = (path, actor, body, idempotencyKey = null) => {
+  const headers = { Origin: origin(), Cookie: actor.cookie, "X-CSRF-Token": actor.csrf, "Content-Type": "application/json" };
+  if (path === "/api/leave-requests") headers["Idempotency-Key"] = idempotencyKey ?? randomBytes(18).toString("hex");
+  return fetch(`${baseUrl}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+};
 const requestWithHost = host => {
   const { hostname, port } = new URL(baseUrl);
   return new Promise((resolve, reject) => {
@@ -234,7 +239,8 @@ test("leave types can be created and retired only by an administrator", async ()
   assert.equal(added.status, 201);
   const { type } = await added.json();
   assert.deepEqual(type, { id: type.id, ...entry, active: true, requiresBalance: true,
-    templateKey: null, templateReviewRequired: false, requestFields: [], balanceGroup: type.id });
+    templateKey: null, templateReviewRequired: false, requestFields: [], balanceGroup: type.id,
+    maxDays: 30, fixedDays: null, rulesVersion: 1, requestable: true, unavailableReason: null });
   assert.equal((await create(admin.cookie, admin.csrfToken)).status, 409);
   assert.ok(authEvents.some(event => event.event === "leave_type_created" && event.typeId === type.id));
 
@@ -250,7 +256,8 @@ test("leave types can be created and retired only by an administrator", async ()
   assert.equal((await remove(admin.cookie, admin.csrfToken)).status, 409);
   const retained = await fetch(`${baseUrl}/api/leave-types`, { headers: { Cookie: employeeCookie } });
   const retainedTypes = (await retained.json()).types;
-  assert.deepEqual(retainedTypes.find(item => item.id === type.id), { ...type, active: false });
+  assert.deepEqual(retainedTypes.find(item => item.id === type.id), { ...type, active: false,
+    requestable: false, unavailableReason: "LEAVE_TYPE_UNAVAILABLE" });
   assert.equal(retainedTypes.filter(item => item.templateKey).length, 9);
   assert.ok(authEvents.some(event => event.event === "leave_type_retired" && event.typeId === type.id));
   assert.ok(!authEvents.some(event => JSON.stringify(event).includes(entry.names.fr)));
@@ -571,36 +578,59 @@ test("leave submission, RH approval, balances, history and ownership survive res
     `portal_csrf=${cookieValue(response, "portal_csrf")}`), csrf: response === employeeLogin.response ? employeeLogin.body.csrfToken : hrLogin.body.csrfToken });
   const employee = actor(employeeLogin.response);
   const hr = actor(hrLogin.response);
-  const post = (path, who, body) => fetch(`${baseUrl}${path}`, { method: "POST", headers: {
-    Origin: origin(), Cookie: who.cookie, "X-CSRF-Token": who.csrf, "Content-Type": "application/json"
-  }, body: JSON.stringify(body) });
+  const post = postJson;
   const typeCreated = await post("/api/admin/leave-types", { cookie: admin.cookie, csrf: admin.csrfToken }, {
     names: { fr: "Congé annuel test", en: "Annual leave test", ar: "عطلة سنوية تجريبية" },
     defaultDays: 30, requiresBalance: true
   });
   assert.equal(typeCreated.status, 201);
   const typeId = (await typeCreated.json()).type.id;
-  const submitted = await post("/api/leave-requests", employee, { typeId,
-    startDate: "2027-01-02", endDate: "2027-01-06", reason: "Congé planifié" });
+  const allocated = await post("/api/hr/leave-balances", hr, { employeeNumber: "EMP-00128",
+    typeId, year: 2027, allocatedDays: 8, reason: "Solde RH validé" });
+  assert.equal(allocated.status, 200);
+  const submissionBody = { typeId, startDate: "2027-01-02", endDate: "2027-01-06", reason: "Congé planifié" };
+  const submissionKey = randomBytes(18).toString("hex");
+  const submitted = await post("/api/leave-requests", employee, submissionBody, submissionKey);
   assert.equal(submitted.status, 201);
   const created = (await submitted.json()).request;
   assert.equal(created.days, 5);
   assert.equal(created.status, "submitted");
+  assert.deepEqual(created.charges.map(item => [item.reservationStatus, item.reservedDays, item.availableDays]),
+    [["ACTIVE", 5, 3]]);
+  const replayed = await post("/api/leave-requests", employee, submissionBody, submissionKey);
+  assert.equal(replayed.status, 200);
+  assert.equal((await replayed.json()).request.id, created.id, "a replay with the same key returns the held request");
+  const heldBalance = await fetch(`${baseUrl}/api/leave-balances`, { headers: { Cookie: employee.cookie } });
+  assert.equal(heldBalance.status, 200);
+  assert.deepEqual((await heldBalance.json()).balances.find(item => item.typeId === typeId && item.year === 2027),
+    { typeId, year: 2027, allocatedDays: 8, usedDays: 0, reservedDays: 5, availableDays: 3 });
+  assert.equal((await post("/api/hr/leave-balances", hr, { employeeNumber: "EMP-00128",
+    typeId, year: 2027, allocatedDays: 4, reason: "Solde revu à la baisse" })).status, 409,
+  "RH cannot reduce allocation below active reservations");
   assert.equal((await post(`/api/leave-requests/${created.id}/approve`, employee, {})).status, 403);
-  assert.equal((await post(`/api/leave-requests/${created.id}/approve`, hr, {})).status, 409);
-  const allocated = await post("/api/hr/leave-balances", hr, { employeeNumber: "EMP-00128",
-    typeId, year: 2027, allocatedDays: 8, reason: "Solde RH validé" });
-  assert.equal(allocated.status, 200);
-  assert.equal((await post(`/api/leave-requests/${created.id}/approve`, hr, {})).status, 200);
+  const approvedResponse = await post(`/api/leave-requests/${created.id}/approve`, hr, {});
+  assert.equal(approvedResponse.status, 200);
   const own = await fetch(`${baseUrl}/api/leave-requests/${created.id}`, { headers: { Cookie: employee.cookie } });
   assert.equal(own.status, 200);
   const leave = (await own.json()).request;
   assert.equal(leave.status, "approved");
   assert.deepEqual(leave.history.map(item => item.action), ["SUBMITTED", "APPROVED"]);
+  assert.deepEqual(leave.charges.map(item => [item.reservationStatus, item.reservedDays, item.usedDays, item.availableDays]),
+    [["CONSUMED", 0, 5, 3]]);
   const balance = await fetch(`${baseUrl}/api/leave-balances`, { headers: { Cookie: employee.cookie } });
   assert.equal(balance.status, 200);
   assert.deepEqual((await balance.json()).balances.find(item => item.typeId === typeId && item.year === 2027),
-    { typeId, year: 2027, allocatedDays: 8, usedDays: 5, availableDays: 3 });
+    { typeId, year: 2027, allocatedDays: 8, usedDays: 5, reservedDays: 0, availableDays: 3 });
+
+  const rejectedResponse = await post("/api/leave-requests", employee, { typeId,
+    startDate: "2027-01-10", endDate: "2027-01-11", reason: "Congé à replanifier" });
+  assert.equal(rejectedResponse.status, 201);
+  const rejected = (await rejectedResponse.json()).request;
+  assert.equal(rejected.charges[0].reservationStatus, "ACTIVE");
+  assert.equal((await post(`/api/leave-requests/${rejected.id}/reject`, hr, { reason: "Dates incompatibles" })).status, 200);
+  const rejectedBalance = await fetch(`${baseUrl}/api/leave-balances`, { headers: { Cookie: employee.cookie } });
+  assert.deepEqual((await rejectedBalance.json()).balances.find(item => item.typeId === typeId && item.year === 2027),
+    { typeId, year: 2027, allocatedDays: 8, usedDays: 5, reservedDays: 0, availableDays: 3 });
 
   const otherLogin = await createFixtureEmployeeAccount("TEST-OTHER-002", "other-leave@example.test");
   const otherCookie = `portal_session=${cookieValue(otherLogin.response, "portal_session")}`;
@@ -630,19 +660,36 @@ test("cross-year calendar charges and an RH balance exception are recorded", asy
     csrf: loginResult.body.csrfToken });
   const employee = actor(employeeLogin, employeeLogin.response);
   const hr = actor(hrLogin, hrLogin.response);
-  const post = (path, who, body) => fetch(`${baseUrl}${path}`, { method: "POST", headers: {
-    Origin: origin(), Cookie: who.cookie, "X-CSRF-Token": who.csrf, "Content-Type": "application/json"
-  }, body: JSON.stringify(body) });
+  const post = postJson;
   const catalog = await post("/api/admin/leave-types", { cookie: admin.cookie, csrf: admin.csrfToken }, {
     names: { fr: "Congé annuel test", en: "Annual leave test", ar: "عطلة سنوية تجريبية" }, defaultDays: 30
   });
+  assert.equal(catalog.status, 201);
   const typeId = (await catalog.json()).type.id;
-  const submitted = await post("/api/leave-requests", employee, { typeId,
-    startDate: "2027-12-30", endDate: "2028-01-02", reason: "Fin d'année" });
+  const requestBody = { typeId, startDate: "2027-12-30", endDate: "2028-01-02", reason: "Fin d'année" };
+  const insufficient = await post("/api/leave-requests", employee, requestBody);
+  assert.equal(insufficient.status, 409, "a balance-requiring request cannot be submitted without allocation");
+  assert.deepEqual((await insufficient.json()).shortages.map(item => [item.year, item.missingDays]), [[2027, 2], [2028, 2]]);
+  const [[employeeRow]] = await database.execute("SELECT employee_id FROM employees WHERE employee_number = ?", ["EMP-00128"]);
+  const [[typeRow]] = await database.execute("SELECT leave_type_id FROM leave_type_catalog WHERE type_id = ?", [typeId]);
+  const [[unsubmitted]] = await database.execute(`SELECT COUNT(*) AS total FROM leave_requests
+    WHERE employee_id = ? AND leave_type_id = ? AND start_date = ? AND end_date = ?`,
+  [employeeRow.employee_id, typeRow.leave_type_id, requestBody.startDate, requestBody.endDate]);
+  assert.equal(unsubmitted.total, 0, "the insufficient submission leaves no request row");
+  for (const year of [2027, 2028]) {
+    const allocation = await post("/api/hr/leave-balances", hr, { employeeNumber: "EMP-00128",
+      typeId, year, allocatedDays: 2, reason: "Solde RH validé" });
+    assert.equal(allocation.status, 200);
+  }
+  const submitted = await post("/api/leave-requests", employee, requestBody);
   assert.equal(submitted.status, 201);
   const request = (await submitted.json()).request;
   assert.equal(request.days, 4);
   assert.deepEqual(request.charges.map(item => [item.year, item.days]), [[2027, 2], [2028, 2]]);
+  assert.deepEqual(request.charges.map(item => [item.reservationStatus, item.reservedDays, item.availableDays]),
+    [["ACTIVE", 2, 0], ["ACTIVE", 2, 0]]);
+  await database.execute(`UPDATE leave_balances SET allocated_days = 0
+    WHERE employee_id = ? AND leave_type_id = ? AND year IN (2027, 2028)`, [employeeRow.employee_id, typeRow.leave_type_id]);
   const blocked = await post(`/api/leave-requests/${request.id}/approve`, hr, {});
   assert.equal(blocked.status, 409);
   assert.deepEqual((await blocked.json()).shortages.map(item => [item.year, item.missingDays]), [[2027, 2], [2028, 2]]);
@@ -654,6 +701,8 @@ test("cross-year calendar charges and an RH balance exception are recorded", asy
   const approved = (await exception.json()).request;
   assert.equal(approved.balanceOverride, true);
   assert.deepEqual(approved.charges.map(item => item.availableDays), [-2, -2]);
+  assert.deepEqual(approved.charges.map(item => [item.reservationStatus, item.reservedDays, item.usedDays]),
+    [["CONSUMED", 0, 2], ["CONSUMED", 0, 2]]);
   const [audits] = await database.execute(`SELECT new_values FROM audit_logs
     WHERE entity_type = 'LEAVE_REQUEST' AND entity_id = ? AND action_type = 'APPROVE'`, [request.id]);
   const values = typeof audits[0].new_values === "string" ? JSON.parse(audits[0].new_values) : audits[0].new_values;
@@ -670,9 +719,7 @@ test("RH rejection is visible to its owner; nonbalance leave needs no allocation
     csrf: employeeLogin.body.csrfToken };
   const hr = { cookie: `portal_session=${cookieValue(hrLogin.response, "portal_session")}`,
     csrf: hrLogin.body.csrfToken };
-  const post = (path, actor, body) => fetch(`${baseUrl}${path}`, { method: "POST", headers: {
-    Origin: origin(), Cookie: actor.cookie, "X-CSRF-Token": actor.csrf, "Content-Type": "application/json"
-  }, body: JSON.stringify(body) });
+  const post = postJson;
   const typeResponse = await post("/api/admin/leave-types", { cookie: admin.cookie, csrf: admin.csrfToken }, {
     names: { fr: "Absence test", en: "Test absence", ar: "غياب تجريبي" },
     defaultDays: 5, requiresBalance: false
@@ -694,11 +741,18 @@ test("RH rejection is visible to its owner; nonbalance leave needs no allocation
   assert.ok(rejectionAudits.some(row => row.action_type === "READ"));
 
   const first = (await (await submit("2028-03-10", "2028-03-12")).json()).request;
+  const overlappingPendingResponse = await submit("2028-03-12", "2028-03-13");
+  assert.equal(overlappingPendingResponse.status, 201, "pending requests may overlap while neither is approved");
+  const overlapping = (await overlappingPendingResponse.json()).request;
+  assert.equal(overlapping.status, "submitted");
   assert.equal((await post(`/api/leave-requests/${first.id}/approve`, hr, {})).status, 200);
   assert.equal((await (await fetch(`${baseUrl}/api/leave-balances`,
     { headers: { Cookie: employee.cookie } })).json()).balances.length, 0);
-  const overlapping = (await (await submit("2028-03-12", "2028-03-13")).json()).request;
-  assert.equal((await post(`/api/leave-requests/${overlapping.id}/approve`, hr, {})).status, 409);
+  const afterApproval = await submit("2028-03-12", "2028-03-14");
+  assert.equal(afterApproval.status, 409, "a new submission cannot overlap already approved leave");
+  assert.match((await afterApproval.json()).error, /overlap/u);
+  assert.equal((await post(`/api/leave-requests/${overlapping.id}/approve`, hr, {})).status, 409,
+    "an already pending overlap is still blocked when RH approves it after the first decision");
   const pending = (await (await fetch(`${baseUrl}/api/leave-requests/${overlapping.id}`,
     { headers: { Cookie: employee.cookie } })).json()).request;
   assert.equal(pending.status, "submitted");

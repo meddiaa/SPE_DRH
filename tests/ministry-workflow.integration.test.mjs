@@ -62,6 +62,7 @@ async function call(base, actor, method, path, payload, extraHeaders = {}) {
   const headers = { Cookie: cookieHeader(actor.cookies) };
   if (method !== "GET") Object.assign(headers, { "Content-Type": "application/json", Origin: base,
     "X-CSRF-Token": actor.csrfToken });
+  if (method === "POST" && path === "/api/leave-requests") headers["Idempotency-Key"] = randomUUID();
   Object.assign(headers, extraHeaders);
   const response = await fetch(`${base}${path}`, { method, headers,
     ...(method === "GET" ? {} : { body: JSON.stringify(payload ?? {}) }) });
@@ -122,6 +123,8 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
     await admin.query(`CREATE DATABASE \`${schemaName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
     pool = mysql.createPool({ ...config, database: schemaName, timezone: "Z", connectionLimit: 6 });
     await migrate(pool);
+    await pool.query(`UPDATE leave_types l JOIN leave_type_catalog c ON c.leave_type_id = l.leave_type_id
+      SET l.default_days = 30 WHERE c.type_id IN ('ministryAnnual', 'ministryAnnualAbroad', 'ministrySick')`);
     const protection = createPersonnelProtection({ PERSONNEL_ENCRYPTION_KEY: randomBytes(32).toString("base64") });
     ({ server: portal, base } = await startPortal(pool, protection, paperConverter));
 
@@ -640,20 +643,15 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
       "revoked issuance creates no success audit");
     Object.assign(hr, await login(base, "rh@example.com", "rhrh"));
 
-    const exceptionalId = await submitLeave("ministryExceptional", "2099-03-01", "2099-03-02");
-    await approveLeave(exceptionalId);
-    const incompleteExceptional = await issueLeave(exceptionalId, { paperData: { rank: "مهندس دولة" } });
-    assert.equal(incompleteExceptional.status, 400, "required template data is validated before review confirmation");
-    const exceptionalMissingReview = await issueLeave(exceptionalId, { paperData: paperDataForAnnual });
-    assert.equal(exceptionalMissingReview.status, 400, "generic exceptional form requires explicit template review");
     const docsBeforeExceptional = await requestCount(pool, "documents");
-    const exceptionalIssued = await issueLeave(exceptionalId, { paperData: paperDataForAnnual, templateReviewConfirmed: true });
-    assert.equal(exceptionalIssued.status, 202);
-    assert.equal(exceptionalIssued.body.job.status, "failed", "RH acknowledgement cannot make the unfinished generic source usable");
-    assert.equal(await requestCount(pool, "documents"), docsBeforeExceptional,
-      "the unusable generic template creates no document even after acknowledgement");
-    assert.equal(await countWorkflowActions(pool, "LEAVE_REQUEST", exceptionalId, "ISSUED"), 0,
-      "an unissuable generic source records no issuance workflow action");
+    const requestsBeforeExceptional = await requestCount(pool, "leave_requests");
+    const exceptional = await call(base, employee, "POST", "/api/leave-requests", {
+      typeId: "ministryExceptional", startDate: "2099-03-01", endDate: "2099-03-02"
+    });
+    assert.equal(exceptional.status, 400, "an unfinished source cannot accept an unfulfillable request");
+    assert.equal(exceptional.body.code, "LEAVE_TEMPLATE_UNAVAILABLE");
+    assert.equal(await requestCount(pool, "documents"), docsBeforeExceptional);
+    assert.equal(await requestCount(pool, "leave_requests"), requestsBeforeExceptional);
     const [annualFiles] = await pool.execute(`SELECT document_id FROM leave_request_documents
       WHERE leave_request_id = ?`, [maternityId]);
     assert.equal(annualFiles.length, 1);
@@ -664,12 +662,12 @@ test("ministry employee and RH workflows protect requests, papers, balances, and
       WHERE entity_type = 'DOCUMENT_REQUEST' AND entity_id = ?`, [documentRequestId]);
     assert.equal(Number(workflow.total), 5, "document transition and manual signature history is append-only");
     const [leaveWorkflow] = await pool.execute(`SELECT COUNT(*) AS total FROM workflow_actions
-      WHERE entity_type = 'LEAVE_REQUEST' AND entity_id IN (?, ?, ?, ?, ?, ?)`,
-    [abroadId, annualId, maternityId, exceptionalId, tamperedBirthId, deathId]);
-    assert.equal(Number(leaveWorkflow[0].total), 15, "approved, issued, and rejected-duration leave history remains complete");
+      WHERE entity_type = 'LEAVE_REQUEST' AND entity_id IN (?, ?, ?, ?, ?)`,
+    [abroadId, annualId, maternityId, tamperedBirthId, deathId]);
+    assert.equal(Number(leaveWorkflow[0].total), 13, "approved, issued, and rejected-duration leave history remains complete");
     const [issueAudits] = await pool.execute(`SELECT COUNT(*) AS total FROM audit_logs
-      WHERE action_type = 'GENERATE_DOCUMENT' AND entity_type = 'LEAVE_REQUEST' AND entity_id IN (?, ?, ?, ?, ?)`,
-    [abroadId, annualId, maternityId, exceptionalId, deathId]);
+      WHERE action_type = 'GENERATE_DOCUMENT' AND entity_type = 'LEAVE_REQUEST' AND entity_id IN (?, ?, ?, ?)`,
+    [abroadId, annualId, maternityId, deathId]);
     assert.equal(Number(issueAudits[0].total), 4);
 
     const rollbackDoc = await call(base, employee, "POST", "/api/document-requests", {

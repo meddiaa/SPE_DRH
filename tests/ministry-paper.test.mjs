@@ -20,6 +20,13 @@ const sample = {
   coveredEmployeeCategory: "فئة تجريبية", details: { relationship: "قريب تجريبي" }
 };
 
+test("leave paper refuses a stored day total that disagrees with its calendar period", async () => {
+  for (const days of [null, 0, 2, 4]) {
+    await assert.rejects(prepareMinistryDocx({ ...sample, templateKey: "annual-leave", days }),
+      { code: "ERR_MINISTRY_TEMPLATE_FIELDS" });
+  }
+});
+
 test("all 13 original templates are pinned and remain private with complete verified mappings", async () => {
   assert.equal(Object.keys(manifest.templates).length, 13);
   for (const [key, specification] of Object.entries(manifest.templates)) {
@@ -129,7 +136,7 @@ test("shared published headings apply to every complete ministry paper without a
   for (const [templateKey, specification] of Object.entries(manifest.templates)) {
     if (specification.usable === false) continue;
     const input = { ...sample, templateKey, ...(templateKey === "visa-attestation" ? { grade: "Ingénieur" } : {}),
-      ...(templateKey === "maternity-leave" ? { days: 150 } : {}) };
+      ...(templateKey === "maternity-leave" ? { days: 150, endDate: "2027-03-12" } : {}) };
     const original = unzipSync((await prepareMinistryDocx(input)).docx);
     const changed = await prepareMinistryDocx(input, { letterheadOverride });
     const parts = unzipSync(changed.docx);
@@ -160,7 +167,7 @@ test("all new papers use the supplied letterhead, exact logo and header fonts, p
     if (!specification.usable) continue;
     const { docx, metadata } = await prepareMinistryDocx({ ...sample, templateKey: key,
       ...(key === "visa-attestation" ? { grade: "Ingénieur" } : {}),
-      ...(key === "maternity-leave" ? { days: 150 } : {}) });
+      ...(key === "maternity-leave" ? { days: 150, endDate: "2027-03-12" } : {}) });
     const after = unzipSync(docx);
     const before = unzipSync(source.original);
     assert.deepEqual(after["word/header2.xml"], letterhead.header);

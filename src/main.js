@@ -115,6 +115,7 @@ function captureDialogDrafts() {
   if (state.leaveFormOpen && leaveForm) {
     for (const key of ["nameFr", "nameEn", "nameAr", "defaultDays"]) state.leaveDraft[key] = leaveForm.elements[key]?.value ?? state.leaveDraft[key];
     state.leaveDraft.requiresBalance = leaveForm.elements.requiresBalance?.checked ?? state.leaveDraft.requiresBalance;
+    if (leaveForm.elements.reason) state.leaveDraft.reason = leaveForm.elements.reason.value;
   }
 }
 
@@ -127,7 +128,14 @@ function hasUnsavedEntry() {
   if (state.page === "leaveRequest" && state.employeeLeaveStep < 3 &&
       Object.values(state.employeeLeaveDraft || {}).some(value => typeof value === "string" && value)) return true;
   if (state.catalogFormOpen && ["nameFr", "nameEn", "nameAr", "templateTitle", "templateBody"].some(key => state.catalogDraft[key]?.trim())) return true;
-  if (state.leaveFormOpen && ["nameFr", "nameEn", "nameAr", "defaultDays"].some(key => String(state.leaveDraft[key] || "").trim())) return true;
+  if (state.leaveFormOpen) {
+    const draft = state.leaveDraft || {};
+    if (draft.editTypeId) {
+      const baseline = draft.baseline || {};
+      if (draft.nameFr !== baseline.names?.fr || draft.nameEn !== baseline.names?.en || draft.nameAr !== baseline.names?.ar ||
+          draft.defaultDays !== baseline.defaultDays || draft.requiresBalance !== baseline.requiresBalance || !!draft.reason?.trim()) return true;
+    } else if (["nameFr", "nameEn", "nameAr", "defaultDays"].some(key => String(draft[key] || "").trim())) return true;
+  }
   if (state.careerFormOpen && state.careerDraft) return true;
   return !!(state.careerReferenceOpen && state.careerReferenceDraft &&
     (JSON.stringify(state.careerReferenceDraft) !== JSON.stringify(state.careerReferenceActive?.data) || state.careerReferenceReason?.trim()));
@@ -477,7 +485,7 @@ function handleActionClick(event, confirmed = false) {
   if (state.catalogConfirmAction && !["cancel-catalog-confirm", "confirm-catalog-action"].includes(action)) return;
   if (state.catalogFormOpen && !state.catalogConfirmAction && !["cancel-catalog-form", "show-existing-catalog-type"].includes(action)) return;
   if (state.leaveConfirmAction && !["cancel-leave-confirm", "confirm-leave-action"].includes(action)) return;
-  if (state.leaveFormOpen && !state.leaveConfirmAction && action !== "cancel-leave-form") return;
+  if (state.leaveFormOpen && !state.leaveConfirmAction && !["cancel-leave-form", "language"].includes(action)) return;
   if (state.leaveDecision && !["cancel-leave-dialog", "confirm-leave-decision", "confirm-leave-allocation", "confirm-leave-issue", "check-paper-job"].includes(action)) return;
   if (state.careerRecordConfirm && !["career-record-cancel-save", "career-record-confirm-save"].includes(action)) return;
   if (state.careerActionConfirmation && !["career-action-cancel", "career-action-confirm"].includes(action)) return;
@@ -672,18 +680,28 @@ function handleActionClick(event, confirmed = false) {
   } else if (action === "show-leave-form") {
     if (!state.signedIn || state.page !== "leaveTypes" || state.leaveLoading || !hasPermission(state, "leave_types.manage")) return;
     state.leaveFormOpen = true;
+    state.leaveDraft = { nameFr: "", nameEn: "", nameAr: "", defaultDays: "", requiresBalance: true };
     state.leaveError = "";
     draw();
+  } else if (action === "edit-leave-type") {
+    leaves.prepareEditing(target.dataset.id);
   } else if (action === "cancel-leave-form") {
-    state.leaveFormOpen = false;
-    state.leaveError = "";
-    draw();
+    leaves.cancelForm();
   } else if (action === "delete-leave-type") {
     leaves.prepareRetirement(target.dataset.id);
   } else if (action === "cancel-leave-confirm") {
     leaves.cancelConfirmation();
   } else if (action === "confirm-leave-action") {
-    void leaves.confirmAction();
+    void leaves.confirmAction().then(() => {
+      if (!state.leaveRevealTypeId || state.page !== "leaveTypes" || state.leaveFormOpen || state.leaveConfirmAction) return;
+      const row = [...(app.querySelectorAll?.("[data-leave-type-id]") || [])]
+        .find(element => element.dataset.leaveTypeId === state.leaveRevealTypeId);
+      if (row) {
+        row.focus({ preventScroll: true });
+        row.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+        state.leaveRevealTypeId = null;
+      }
+    });
   } else if (action === "document-catalog") {
     go("documentCatalog");
   } else if (action === "leave-types") {

@@ -6,7 +6,8 @@ const users = {
   admin: { id: "1", username: "admin", role: "admin", permissions: ["accounts.review", "users.view", "audit.view", "catalog.manage", "leave_types.manage"], displayName: "Administrateur" }
 };
 const leaveTypes = [
-  { id: "annual", names: { fr: "Congé <annuel>", en: "Annual leave", ar: "إجازة سنوية" }, defaultDays: 30, active: true },
+  { id: "annual", names: { fr: "Congé <annuel>", en: "Annual leave", ar: "إجازة سنوية" }, defaultDays: 30,
+    maxDays: 30, requestable: true, requiresBalance: true, balanceGroup: "annual", active: true },
   { id: "retired", names: { fr: "Ancien congé", en: "Retired leave", ar: "إجازة قديمة" }, defaultDays: 12, active: false }
 ];
 const leaveRequests = [];
@@ -34,7 +35,14 @@ globalThis.fetch = async (path, options = {}) => {
   if (path === "/api/auth/logout") { sessionUser = null; return response(204); }
   if (path === "/api/document-types") return response(200, { types: [] });
   if (path === "/api/document-requests") return response(200, { requests: [] });
-  if (path === "/api/leave-balances") return response(200, { balances: [] });
+  if (path === "/api/leave-balances") {
+    const request = leaveRequests.find(item => item.typeId === "annual");
+    const usedDays = request?.status === "approved" ? request.days : 0;
+    const reservedDays = request?.status === "submitted" ? request.days : 0;
+    const allocatedDays = request?.charges?.[0]?.allocatedDays ?? 50;
+    return response(200, { balances: [{ typeId: "annual", year: 2027, allocatedDays, usedDays, reservedDays,
+      availableDays: allocatedDays - usedDays - reservedDays }] });
+  }
   if (path === "/api/leave-requests" && options.method === "POST") {
     assert.equal(sessionUser?.role, "employee");
     assert.equal(options.headers["X-CSRF-Token"], "session-csrf");
@@ -44,8 +52,9 @@ globalThis.fetch = async (path, options = {}) => {
       employeeName: "Samira Benali", employeeNumber: "EMP-00128",
       typeId: details.typeId, typeNames: leaveTypes.find(type => type.id === details.typeId).names,
       startDate: details.startDate, endDate: details.endDate, reason: details.reason,
-      submittedAt: new Date().toISOString(), status: "submitted", days: 40,
-      requiresBalance: true, charges: [{ year: 2027, days: 40, allocatedDays: null, usedDays: null, availableDays: null }],
+      submittedAt: new Date().toISOString(), status: "submitted", days: 30,
+      requiresBalance: true, balanceGroup: "annual", charges: [{ year: 2027, days: 30, allocatedDays: 50, usedDays: 0,
+        reservedDays: 30, availableDays: 20 }],
       history: [{ action: "SUBMITTED", actor: "Samira Benali", date: new Date().toISOString() }] };
     leaveRequests.push(request);
     return response(201, { request });
@@ -58,7 +67,8 @@ globalThis.fetch = async (path, options = {}) => {
     const request = leaveRequests[0];
     request.charges[0].allocatedDays = allocation.allocatedDays;
     request.charges[0].usedDays = 0;
-    request.charges[0].availableDays = allocation.allocatedDays;
+    request.charges[0].reservedDays = request.status === "submitted" ? request.days : 0;
+    request.charges[0].availableDays = allocation.allocatedDays - request.charges[0].reservedDays;
     return response(200, { balance: { typeId: request.typeId, year: allocation.year,
       allocatedDays: allocation.allocatedDays, usedDays: 0, availableDays: allocation.allocatedDays } });
   }
@@ -67,7 +77,8 @@ globalThis.fetch = async (path, options = {}) => {
     const request = leaveRequests[0];
     request.status = "approved";
     request.charges[0].usedDays = request.days;
-    request.charges[0].availableDays -= request.days;
+    request.charges[0].reservedDays = 0;
+    request.charges[0].availableDays = request.charges[0].allocatedDays - request.days;
     request.history.push({ action: "APPROVED", actor: "Agent RH", date: new Date().toISOString() });
     return response(200, { request });
   }
@@ -140,7 +151,8 @@ assert.ok(!app.innerHTML.includes("Ancien congé"));
 change({ id: "leave-type", value: "annual" });
 assert.match(app.innerHTML, /id="leave-type"[^>]*aria-describedby="leave-duration-help"/);
 assert.match(app.innerHTML, /id="leave-duration-help"/);
-contains("30 jours · indicatif");
+contains("30 jours");
+assert.ok(!app.innerHTML.includes("indicatif"));
 change({ id: "leave-start-date", value: "2026-02-30" });
 change({ id: "leave-end-date", value: "2026-03-04" });
 click("leave-next");
@@ -158,17 +170,26 @@ assert.match(app.innerHTML, /class="form-error" role="alert"/);
 contains("Le motif ne peut pas dépasser 1 000 caractères.");
 assert.ok(app.innerHTML.includes('maxlength="1000"'));
 
-change({ id: "leave-start-date", value: "2026-01-01" });
-change({ id: "leave-end-date", value: "2026-02-09" });
-input({ id: "leave-reason", value: "Motif <script>alert(1)</script>" });
+change({ id: "leave-start-date", value: "2027-01-01" });
+change({ id: "leave-end-date", value: "2027-02-09" });
+input({ id: "leave-reason", value: "Motif & ampersand" });
 click("leave-next");
+await new Promise(setImmediate);
+contains("dépasse la durée maximale");
+change({ id: "leave-end-date", value: "2027-01-31" });
+click("leave-next");
+await new Promise(setImmediate);
+contains("dépasse la durée maximale");
+change({ id: "leave-end-date", value: "2027-01-30" });
+click("leave-next");
+await new Promise(setImmediate);
 contains("Vérifier");
 contains("Congé &lt;annuel&gt;");
-contains("Motif &lt;script&gt;alert(1)&lt;/script&gt;");
+contains("Motif &amp; ampersand");
 contains("Samira Benali");
 contains("EMP-00128");
-contains("2026-01-01");
-contains("2026-02-09");
+contains("2027-01-01");
+contains("2027-01-30");
 
 const leavePostsBeforeCancel = calls.filter(call => call.path === "/api/leave-requests" && call.options.method === "POST").length;
 dispatchClick("leave-submit");
@@ -177,7 +198,7 @@ assert.equal(calls.filter(call => call.path === "/api/leave-requests" && call.op
   "opening submit confirmation must not send the leave request");
 dispatchClick("action-cancel");
 assert.equal(state.actionConfirmation, null);
-assert.ok(app.innerHTML.includes("Motif &lt;script&gt;alert(1)&lt;/script&gt;"), "cancelling preserves the reviewed request");
+assert.ok(app.innerHTML.includes("Motif &amp; ampersand"), "cancelling preserves the reviewed request");
 
 leaveTypes[0].active = false;
 click("leave-submit");
@@ -190,14 +211,15 @@ click("navigate", { page: "leaveRequest" });
 await new Promise(setImmediate);
 change({ id: "leave-type", value: "annual" });
 change({ id: "leave-start-date", value: "2027-01-01" });
-change({ id: "leave-end-date", value: "2027-02-09" });
+change({ id: "leave-end-date", value: "2027-01-30" });
 click("leave-next");
+await new Promise(setImmediate);
 click("leave-submit");
 await new Promise(setImmediate);
 contains("Demande enregistrée");
 contains("CONGE-000001");
 assert.ok(app.innerHTML.includes('datetime="2027-01-01"'));
-assert.ok(app.innerHTML.includes('datetime="2027-02-09"'));
+assert.ok(app.innerHTML.includes('datetime="2027-01-30"'));
 contains("Congé &lt;annuel&gt;");
 contains("Aucun motif indiqué");
 contains("Samira Benali");

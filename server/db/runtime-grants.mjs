@@ -17,6 +17,7 @@ export function runtimeGrants({ database, user, host = "localhost", tables }) {
       table === "ministry_letterhead_state" ? "SELECT, UPDATE (active_revision_id)" :
       readOnly.has(table) || table.startsWith("form_reference_") ? "SELECT" :
       table === "users" ? "SELECT, INSERT, UPDATE (last_login)" :
+      table === "leave_request_reservations" ? "SELECT, INSERT, UPDATE (status)" :
       appendOnly.has(table) || table.endsWith("_revisions") || table.startsWith("career_reference_") ? "SELECT, INSERT" :
       ["portal_sessions", "security_rate_limits"].includes(table) ? "SELECT, INSERT, UPDATE, DELETE" : "SELECT, INSERT, UPDATE";
     return `GRANT ${privileges} ON \`${database}\`.\`${table}\` TO ${principal};`;

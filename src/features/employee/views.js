@@ -3,7 +3,8 @@ import { people, requestRef } from "../../demo/data.js";
 import { h, documentTypeLabel, personFor, button, pageHeading, card, format, documentRequestList, detailGrid, personCard, taskCard, requestLayout, statusGuidance, documentRequestFeedback, recordCard, recordList } from "../../ui/components.js";
 import { hasPermission } from "../../app/access.js";
 import { renderPaperFields, renderPaperDetails } from "../documents/paper-fields.js";
-import { requiredLeaveDuration } from "../../shared/ministry-papers.js";
+import { algeriaToday } from "../../shared/career-dates.js";
+import { calendarCharges, leaveDurationPolicy, parseLeaveDate } from "../../shared/leave-rules.js";
 import { requestPagination } from "../../ui/components.js";
 
 export function employeeDashboard(s) {
@@ -111,49 +112,111 @@ export function profile(s) {
 export function employeeLeaveRequest(s) {
   const person = personFor(s, "self");
   const heading = pageHeading(t(s.lang, "leaveRequest"), t(s.lang, "leaveRequestIntro"));
-  const availableTypes = s.employeeLeaveCatalog.filter(type => type.active === true);
+  const activeTypes = s.employeeLeaveCatalog.filter(type => type.active === true);
+  const canRequestType = type => type.requestable === true && leaveDurationPolicy(type).configured;
+  const availableTypes = activeTypes.filter(canRequestType);
   const selectedType = availableTypes.find(type => type.id === s.employeeLeaveDraft.typeId);
   const typeName = type => h(type?.names?.[s.lang] || type?.names?.fr || "");
-  const dateValue = value => `<time datetime="${h(value)}">${h(format(s, `${value}T12:00:00.000Z`))}</time>`;
+  const dateValue = value => `<time datetime="${h(value)}">${h(new Intl.DateTimeFormat(
+    { fr: "fr-DZ", en: "en-GB", ar: "ar-DZ" }[s.lang],
+    { day: "2-digit", month: "short", year: "numeric", timeZone: "Africa/Algiers" }
+  ).format(new Date(`${value}T12:00:00.000Z`)))}</time>`;
+  const addDays = (value, days) => {
+    const date = parseLeaveDate(value);
+    if (!date || !Number.isInteger(days)) return "";
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+  };
+  const balanceAvailability = (type, draft) => {
+    if (!type?.requiresBalance) return `<p class="section-note">${t(s.lang, "leaveNoBalanceRequired")}</p>`;
+    if (s.employeeLeaveBalanceLoading) return `<p role="status">${t(s.lang, "leaveBalancesLoading")}</p>`;
+    if (s.employeeLeaveBalanceError) return `<p class="form-error" role="alert">${t(s.lang, s.employeeLeaveBalanceError)}${button(t(s.lang, "reload"), "reload-employee-leave-types", "secondary")}</p>`;
+    const groupId = type.balanceGroup || type.id;
+    const groupType = s.employeeLeaveCatalog.find(item => item.id === groupId);
+    const groupName = groupType?.names?.[s.lang] || groupType?.names?.fr || type.names?.[s.lang] || type.names?.fr || "";
+    const duration = calendarCharges(draft.startDate, draft.endDate);
+    const requested = new Map((duration?.charges || []).map(charge => [charge.year, charge.days]));
+    const matching = s.leaveBalances.filter(item => item.typeId === groupId);
+    const years = new Set([...requested.keys(), ...matching.map(item => item.year)]);
+    if (!years.size) years.add(Number(algeriaToday().slice(0, 4)));
+    const rows = [...years].sort((a, b) => a - b).map(year => {
+      const balance = matching.find(item => item.year === year);
+      const amount = (value, empty = "0") => value == null ? empty : h(value);
+      return `<tr><td>${year}</td><td>${requested.has(year) ? requested.get(year) : "—"}</td>
+        <td>${amount(balance?.allocatedDays)}</td><td>${amount(balance?.usedDays)}</td>
+        <td>${amount(balance?.reservedDays)}</td><td>${amount(balance?.availableDays)}</td></tr>`;
+    }).join("");
+    const missing = [...requested.keys()].some(year => !matching.some(item => item.year === year));
+    const groupHint = `<p class="section-note"><strong>${t(s.lang, "leaveBalanceGroup")}:</strong> ${h(groupName)}${groupId !== type.id ? ` · ${t(s.lang, "leaveBalanceGroupHint")}` : ""}</p>`;
+    const shortages = (s.employeeLeaveBalanceShortages || []).map(item => `<li>${t(s.lang, "leaveBalanceShortageDetail")
+      .replace("{year}", h(item.year)).replace("{count}", h(item.missingDays))}</li>`).join("");
+    return `${groupHint}${missing ? `<p class="section-note">${t(s.lang, "leaveBalanceNoAllocation")}</p>` : ""}
+      <div class="table-wrap"><table><thead><tr>${["leaveYear", "leaveDays", "leaveAllocated", "leaveUsed", "leaveReserved", "leaveAvailable"].map(key => `<th scope="col">${t(s.lang, key)}</th>`).join("")}</tr></thead>
+        <tbody>${rows}</tbody></table></div>${shortages ? `<ul class="form-error" role="alert">${shortages}</ul>` : ""}`;
+  };
   let content;
 
   if (s.employeeLeaveStep === 1) {
-    const error = s.employeeLeaveError ? `<p class="form-error" role="alert">${t(s.lang, s.employeeLeaveError)}</p>` : "";
+    const error = s.employeeLeaveError ? `<p id="employee-leave-error" class="form-error" role="alert">${t(s.lang, s.employeeLeaveError)}</p>` : "";
     let choices;
     if (s.employeeLeaveCatalogLoading) {
       choices = `<p role="status">${t(s.lang, "leaveTypesLoading")}</p>`;
     } else if (s.employeeLeaveCatalogError) {
       choices = `<p class="form-error" role="alert">${t(s.lang, s.employeeLeaveCatalogError)}</p>${button(t(s.lang, "reload"), "reload-employee-leave-types", "secondary")}`;
-    } else if (!availableTypes.length) {
+    } else if (!activeTypes.length) {
       choices = `<div class="empty-state"><strong>${t(s.lang, "noActiveLeaveTypes")}</strong><p>${t(s.lang, "noActiveLeaveTypesHelp")}</p></div>`;
     } else {
-      const fixedDays = requiredLeaveDuration(selectedType?.templateKey);
-      const durationHint = fixedDays !== null ? `${fixedDays} ${t(s.lang, "days")}.` : selectedType && Number.isInteger(selectedType.defaultDays) && selectedType.defaultDays > 0 ?
-        `${t(s.lang, "leaveDefaultDays")}: ${selectedType.defaultDays} ${t(s.lang, "days")} · ${t(s.lang, "indicativeOnly")}.` :
-        "";
-      choices = `<div class="form-grid request-fields"><div class="field field--full"><label for="leave-type">${t(s.lang, "leaveType")}</label><select id="leave-type" name="typeId" aria-describedby="leave-duration-help" required><option value="">${t(s.lang, "chooseLeaveType")}</option>${availableTypes.map(type => `<option value="${h(type.id)}" ${s.employeeLeaveDraft.typeId === type.id ? "selected" : ""}>${typeName(type)}</option>`).join("")}</select><p class="help-text" id="leave-duration-help">${durationHint}</p></div>
-        <div class="field"><label for="leave-start-date">${t(s.lang, "leaveStartDate")}</label><input id="leave-start-date" name="startDate" type="date" value="${h(s.employeeLeaveDraft.startDate)}" required></div>
-        <div class="field"><label for="leave-end-date">${t(s.lang, "leaveEndDate")}</label><input id="leave-end-date" name="endDate" type="date" value="${h(s.employeeLeaveDraft.endDate)}" ${fixedDays !== null ? 'readonly aria-readonly="true"' : ""} required></div>
-        <div class="field field--full"><label for="leave-reason">${t(s.lang, "leaveReasonOptional")}</label><textarea id="leave-reason" name="reason" maxlength="1000">${h(s.employeeLeaveDraft.reason)}</textarea></div>${selectedType?.templateKey ? renderPaperFields(selectedType.requestFields, s.employeeLeaveDraft.details, s.lang, "leave-paper") : ""}</div>`;
+      const policy = leaveDurationPolicy(selectedType);
+      const fixedDays = policy.fixedDays;
+      const durationHint = !selectedType ? "" : fixedDays !== null ? t(s.lang, "leaveFixedDaysCount").replace("{count}", fixedDays) : policy.configured ?
+        `${t(s.lang, "leaveDefaultDays")}: ${policy.maxDays} ${t(s.lang, "days")}.` : t(s.lang, "leaveTypeNotRequestable");
+      const unavailableTypes = activeTypes.filter(type => !canRequestType(type));
+      const typeOptions = activeTypes.map(type => {
+        const selectable = canRequestType(type);
+        const unavailableKey = type.unavailableReason === "LEAVE_TEMPLATE_UNAVAILABLE" ? "leaveTemplateUnavailable" : "leaveTypeNotRequestable";
+        return `<option value="${h(type.id)}" ${s.employeeLeaveDraft.typeId === type.id ? "selected" : ""} ${selectable ? "" : "disabled"}>${typeName(type)}${selectable ? "" : ` — ${t(s.lang, unavailableKey)}`}</option>`;
+      }).join("");
+      const dateType = selectedType;
+      const datePolicy = leaveDurationPolicy(dateType);
+      const allowsRetrospective = ["sick-leave", "maternity-leave"].includes(datePolicy.templateKey);
+      const startMin = allowsRetrospective ? "1900-01-01" : algeriaToday();
+      const startMax = datePolicy.fixedDays !== null ? addDays("2100-12-31", 1 - datePolicy.fixedDays) : "2100-12-31";
+      const validStart = !!parseLeaveDate(s.employeeLeaveDraft.startDate);
+      const fixedEnd = datePolicy.fixedDays !== null && validStart ?
+        addDays(s.employeeLeaveDraft.startDate, datePolicy.fixedDays - 1) : "";
+      let maximumEnd = validStart && datePolicy.configured ?
+        addDays(s.employeeLeaveDraft.startDate, datePolicy.maxDays - 1) : "2100-12-31";
+      if (maximumEnd && maximumEnd > "2100-12-31") maximumEnd = "2100-12-31";
+      const endMin = fixedEnd || (validStart ? s.employeeLeaveDraft.startDate : startMin);
+      const endMax = fixedDays !== null ? (fixedEnd && fixedEnd <= "2100-12-31" ? fixedEnd : "2100-12-31") : maximumEnd;
+      const invalid = key => (s.employeeLeaveErrorFields || []).includes(key) ? 'aria-invalid="true" aria-describedby="employee-leave-error"' : "";
+      choices = `<div class="form-grid request-fields"><div class="field field--full"><label for="leave-type">${t(s.lang, "leaveType")}</label><select id="leave-type" name="typeId" ${invalid("typeId") || 'aria-describedby="leave-duration-help"'} required><option value="">${t(s.lang, "chooseLeaveType")}</option>${typeOptions}</select><p class="help-text" id="leave-duration-help">${durationHint}</p>
+          ${unavailableTypes.length ? `<p class="section-note">${t(s.lang, "leaveTypeNotRequestable")}</p>` : ""}</div>
+        <div class="field"><label for="leave-start-date">${t(s.lang, "leaveStartDate")}</label><input id="leave-start-date" name="startDate" type="date" min="${h(startMin)}" max="${h(startMax)}" value="${h(s.employeeLeaveDraft.startDate)}" ${invalid("startDate")} required></div>
+        <div class="field"><label for="leave-end-date">${t(s.lang, "leaveEndDate")}</label><input id="leave-end-date" name="endDate" type="date" min="${h(endMin)}" max="${h(endMax)}" value="${h(s.employeeLeaveDraft.endDate)}" ${fixedDays !== null ? 'readonly aria-readonly="true"' : ""} ${invalid("endDate")} required></div>
+        <div class="field field--full"><label for="leave-reason">${t(s.lang, "leaveReasonOptional")}</label><textarea id="leave-reason" name="reason" maxlength="1000" ${invalid("reason")}>${h(s.employeeLeaveDraft.reason)}</textarea></div>${selectedType?.templateKey ? renderPaperFields(selectedType.requestFields, s.employeeLeaveDraft.details, s.lang, "leave-paper", { invalidFields: s.employeeLeaveErrorFields || [], errorId: "employee-leave-error" }) : ""}
+        ${selectedType?.requiresBalance ? `<div class="field field--full"><h3 class="section-title">${t(s.lang, "leaveBalance")}</h3>${balanceAvailability(selectedType, s.employeeLeaveDraft)}</div>` : ""}</div>`;
     }
-    content = `<h2 class="section-title">${t(s.lang, "chooseLeave")}</h2>${error}<form id="employee-leave-form" novalidate>${choices}<div class="button-row">${button(t(s.lang, "dashboard"), "dashboard", "secondary")}${!s.employeeLeaveCatalogLoading && !s.employeeLeaveCatalogError && availableTypes.length ? button(t(s.lang, "next"), "leave-next", "primary", s.employeeLeaveSubmitBusy ? "disabled" : "") : ""}</div></form>`;
+    content = `<h2 class="section-title">${t(s.lang, "chooseLeave")}</h2>${error}<form id="employee-leave-form" novalidate>${choices}<div class="button-row">${button(t(s.lang, "dashboard"), "dashboard", "secondary")}${!s.employeeLeaveCatalogLoading && !s.employeeLeaveCatalogError && availableTypes.length ? button(t(s.lang, "next"), "leave-next", "primary", s.employeeLeaveSubmitBusy || s.employeeLeaveBalanceLoading ? "disabled" : "") : ""}</div></form>`;
   } else if (s.employeeLeaveStep === 2) {
     const draft = s.employeeLeaveDraft;
     const selected = selectedType || s.employeeLeaveCatalog.find(type => type.id === draft.typeId);
-    const error = s.employeeLeaveError ? `<p class="form-error" role="alert">${t(s.lang, s.employeeLeaveError)}</p>` : "";
+    const error = s.employeeLeaveError ? `<p id="employee-leave-error" class="form-error" role="alert">${t(s.lang, s.employeeLeaveError)}</p>` : "";
+    const duration = calendarCharges(draft.startDate, draft.endDate);
     const details = [
       [t(s.lang, "identity"), h(person.name)],
       [t(s.lang, "employeeNumber"), h(person.number)],
       [t(s.lang, "leaveType"), typeName(selected)],
       [t(s.lang, "leaveStartDate"), dateValue(draft.startDate)],
       [t(s.lang, "leaveEndDate"), dateValue(draft.endDate)],
-      [t(s.lang, "leaveDays"), `${Math.round((Date.parse(draft.endDate) - Date.parse(draft.startDate)) / 86400000) + 1} ${t(s.lang, "days")}`],
+      [t(s.lang, "leaveDays"), `${duration?.days ?? 0} ${t(s.lang, "days")}`],
       [t(s.lang, "leaveReason"), h(draft.reason || t(s.lang, "noReasonProvided"))]
     ];
-    if (Number.isInteger(selected?.defaultDays) && selected.defaultDays > 0) {
-      details.push([t(s.lang, "leaveDefaultDays"), `${selected.defaultDays} ${t(s.lang, "days")} · ${t(s.lang, "indicativeOnly")}`]);
+    const policy = leaveDurationPolicy(selected);
+    if (Number.isInteger(policy.maxDays) && policy.maxDays > 0) {
+      details.push([t(s.lang, policy.fixedDays !== null ? "leaveExactDays" : "leaveDefaultDays"), `${policy.maxDays} ${t(s.lang, "days")}`]);
     }
-    content = `<h2 class="section-title">${t(s.lang, "review")}</h2><p class="section-note">${t(s.lang, "reviewBeforeSending")}</p>${error}${detailGrid(details)}${renderPaperDetails(selected?.requestFields, draft.details, s.lang)}<div class="button-row">${button(t(s.lang, "back"), "leave-back", "secondary", s.employeeLeaveSubmitBusy ? "disabled" : "")}${button(t(s.lang, s.employeeLeaveSubmitBusy ? "sendingRequest" : "submitLeaveDemo"), "leave-submit", "success", s.employeeLeaveSubmitBusy ? "disabled" : "")}</div>`;
+    content = `<h2 class="section-title">${t(s.lang, "review")}</h2><p class="section-note">${t(s.lang, "reviewBeforeSending")}</p>${error}${detailGrid(details)}${renderPaperDetails(selected?.requestFields, draft.details, s.lang)}${selected?.requiresBalance ? `<section class="leave-balance-preview"><h3 class="section-title">${t(s.lang, "leaveBalance")}</h3>${balanceAvailability(selected, draft)}</section>` : ""}<div class="button-row">${button(t(s.lang, "back"), "leave-back", "secondary", s.employeeLeaveSubmitBusy ? "disabled" : "")}${button(t(s.lang, s.employeeLeaveSubmitBusy ? "sendingRequest" : "submitLeaveDemo"), "leave-submit", "success", s.employeeLeaveSubmitBusy || s.employeeLeaveBalanceLoading ? "disabled" : "")}</div>`;
   } else {
     const request = s.employeeLeaveRequests.find(item => item.reference === s.employeeLeaveCreatedId);
     if (!request) {

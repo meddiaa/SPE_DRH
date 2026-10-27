@@ -25,6 +25,8 @@ export const state = {
   leaveFormOpen: false, leaveConfirmAction: null, leaveConfirmTypeId: null,
   leaveSearch: "", leaveStatusFilter: "active",
   employeeLeaveCatalog: [], employeeLeaveCatalogLoading: false, employeeLeaveCatalogError: "",
+  employeeLeaveBalanceLoading: false, employeeLeaveBalanceError: "", employeeLeaveBalanceShortages: [],
+  employeeLeaveErrorFields: [],
   employeeLeaveDraft: { typeId: "", startDate: "", endDate: "", reason: "", details: {} },
   employeeLeaveRequests: [], employeeLeaveStep: 1, employeeLeaveCreatedId: null,
   employeeLeaveSubmitBusy: false, employeeLeaveError: "", employeeLeaveFlowVersion: 0,

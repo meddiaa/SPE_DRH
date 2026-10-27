@@ -226,7 +226,17 @@ export function createLeaveJourneyController({ state, draw, pollDelay }) {
         state.leaveRequestsError = "leaveBalanceInsufficient";
         return;
       }
-      if (!result.ok || !result.body?.request) throw new Error("Leave decision unavailable");
+      if (!result.ok || !result.body?.request) {
+        const decisionErrors = {
+          LEAVE_REVIEW_REQUIRED: "leaveReviewRequiredHr",
+          LEAVE_OVERLAP: "leaveOverlap",
+          LEAVE_BALANCE_INSUFFICIENT: "leaveBalanceInsufficient",
+          LEAVE_TYPE_UNCONFIGURED: "leaveTypeNotRequestable",
+          LEAVE_TEMPLATE_UNAVAILABLE: "leaveTemplateUnavailable"
+        };
+        state.leaveRequestsError = decisionErrors[result.body?.code] || "leaveRequestUnavailable";
+        return;
+      }
       const index = state.employeeLeaveRequests.findIndex(item => item.id === id);
       state.leaveRequestPage = updateRequestPageSummary(state.leaveRequestPage, state.employeeLeaveRequests[index], result.body.request, "leave");
       if (index !== -1) state.employeeLeaveRequests[index] = { ...result.body.request, paperDataLoaded: true };

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomBytes, createHash } from "node:crypto";
+import { randomBytes, createHash, randomUUID } from "node:crypto";
 import mysql from "mysql2/promise";
 import test from "node:test";
 import { waitForPaperJob } from "./support/paper-jobs.mjs";
@@ -42,7 +42,8 @@ test("admin provisioning and versioned template issuance are authorized, audited
   }
   async function call(actor, method, path, body, overrides = {}) {
     const response = await fetch(`${base}${path}`, { method, headers: { ...headersFor(actor),
-      ...(method === "GET" ? {} : { Origin: base, "X-CSRF-Token": actor.csrfToken, "Content-Type": "application/json" }), ...overrides },
+      ...(method === "GET" ? {} : { Origin: base, "X-CSRF-Token": actor.csrfToken, "Content-Type": "application/json" }),
+      ...(method === "POST" && path === "/api/leave-requests" ? { "Idempotency-Key": randomUUID() } : {}), ...overrides },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     remember(actor, response);
     const payload = response.headers.get("content-type")?.includes("application/pdf") ? Buffer.from(await response.arrayBuffer()) : await response.json();

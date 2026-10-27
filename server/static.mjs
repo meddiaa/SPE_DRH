@@ -49,6 +49,7 @@ const PUBLIC_FILES = new Map([
   ["/src/shared/document-letterhead.js", "src/shared/document-letterhead.js"],
   ["/src/features/admin/leave-views.js", "src/features/admin/leave-views.js"],
   ["/src/features/leaves/controller.js", "src/features/leaves/controller.js"],
+  ["/src/shared/leave-rules.js", "src/shared/leave-rules.js"],
   ["/src/features/leaves/employee-request-controller.js", "src/features/leaves/employee-request-controller.js"],
   ["/src/features/leaves/journey-controller.js", "src/features/leaves/journey-controller.js"],
   ["/src/features/leaves/request-views.js", "src/features/leaves/request-views.js"],

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { safeTokenMatch } from "../lib/crypto.mjs";
 import { hasSameOrigin, readJsonBody, sendJson } from "../lib/http.mjs";
 import { validLocalizedNames } from "../lib/catalog-validation.mjs";
-import { listLeaveTypes, createLeaveType, retireLeaveType } from "../db/catalog.mjs";
+import { listLeaveTypes, createLeaveType, retireLeaveType, updateLeaveType } from "../db/catalog.mjs";
 
 export function createLeaveFeature(auth, db) {
   async function handle(request, response, pathname) {
@@ -12,8 +12,10 @@ export function createLeaveFeature(auth, db) {
     const isCreate = pathname === "/api/admin/leave-types";
     const retireId = /^\/api\/admin\/leave-types\/([A-Za-z0-9-]{1,100})$/u.exec(pathname)?.[1];
     if (!isList && !isCreate && !retireId) return false;
-    const expectedMethod = isList ? "GET" : isCreate ? "POST" : "DELETE";
-    if (request.method !== expectedMethod) { sendJson(response, 405, { error: "Method not allowed" }, { Allow: expectedMethod }); return true; }
+    const expectedMethod = isList ? "GET" : isCreate ? "POST" : "DELETE, PUT";
+    if (!(retireId ? ["DELETE", "PUT"].includes(request.method) : request.method === expectedMethod)) {
+      sendJson(response, 405, { error: "Method not allowed" }, { Allow: expectedMethod }); return true;
+    }
     const current = await auth.getSession(request);
     if (!current) { await denyRequest(db, request, response, 401, { error: "Authentication required" }, current); return true; }
     if (isList) { sendJson(response, 200, { types: await listLeaveTypes(db) }); return true; }
@@ -24,7 +26,7 @@ export function createLeaveFeature(auth, db) {
     const actorId = current.session.userId;
     const ip = request.socket.remoteAddress || null;
     const authorize = mutationAuthorizer(auth, request, current, "leave_types.manage");
-    if (retireId) {
+    if (retireId && request.method === "DELETE") {
       const result = await retireLeaveType(db, { id: retireId, actorId, ip, authorize });
       if (result.status === 200) auth.logAuthEvent("leave_type_retired", request, { actorId: current.session.user.id, typeId: retireId });
       sendJson(response, result.status, result.type ? { type: result.type } : { error: "Leave type unavailable" }); return true;
@@ -32,6 +34,16 @@ export function createLeaveFeature(auth, db) {
     const parsed = await readJsonBody(request);
     if (parsed.error) { sendJson(response, parsed.error, { error: "Invalid JSON body" }); return true; }
     const value = parsed.value;
+    if (retireId) {
+      if (Object.keys(value).length !== 5 || Object.keys(value).some(key =>
+        !["names", "maxDays", "requiresBalance", "expectedVersion", "reason"].includes(key))) {
+        sendJson(response, 400, { error: "Verify leave type fields", code: "LEAVE_INVALID_FIELDS" }); return true;
+      }
+      const result = await updateLeaveType(db, { ...value, id: retireId, actorId, ip, authorize });
+      sendJson(response, result.status, result.type ? { type: result.type } : { error: result.error || "Leave type unavailable",
+        ...(result.code ? { code: result.code } : {}), ...(result.fields ? { fields: result.fields } : {}) });
+      return true;
+    }
     if (![2, 3].includes(Object.keys(value).length) || !Object.hasOwn(value, "names") || !Object.hasOwn(value, "defaultDays") ||
         Object.keys(value).some(key => !["names", "defaultDays", "requiresBalance"].includes(key)) ||
         (value.requiresBalance !== undefined && typeof value.requiresBalance !== "boolean") ||

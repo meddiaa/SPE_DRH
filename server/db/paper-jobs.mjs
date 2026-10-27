@@ -3,7 +3,7 @@ import { appendAudit } from "./audit.mjs";
 import { inTransaction } from "./mysql.mjs";
 import { readSession } from "./sessions.mjs";
 import { captureDocumentIssue, changeDocumentRequest } from "./documents.mjs";
-import { captureLeaveIssue, issueLeavePaper } from "./leave-papers.mjs";
+import { captureLeaveIssue, issueLeavePaper, leaveIssueEmployee } from "./leave-papers.mjs";
 import { paperJobDto } from "../lib/paper-job-contract.mjs";
 import { convertWordToPdf } from "../lib/word-pdf.mjs";
 
@@ -66,6 +66,8 @@ export function createPaperJobQueue(pool, { protection, paperConverter, logger =
     authorize, sessionHash }) {
     if (!Number.isSafeInteger(id) || id < 1 || !["document", "leave"].includes(kind) ||
         typeof sessionHash !== "string" || !/^[A-Za-z0-9_-]{43}$/u.test(sessionHash)) return { status: 400 };
+    const leaveIdentity = kind === "leave" ? await leaveIssueEmployee(pool, id, authorize) : null;
+    if (leaveIdentity?.status) return leaveIdentity;
     return inTransaction(pool, async db => {
       if (authorize && !await authorize(db)) return { status: 403, error: "Forbidden" };
       // Match finalization's job-before-request lock order. Admission is
@@ -74,6 +76,9 @@ export function createPaperJobQueue(pool, { protection, paperConverter, logger =
       await db.execute("SELECT control_id FROM paper_job_queue_control WHERE control_id = 1 FOR UPDATE");
       const [activeJobs] = await db.execute(`SELECT job_id FROM paper_jobs
         WHERE status IN ('queued', 'running', 'retrying') FOR UPDATE`);
+      if (kind === "leave") {
+        await db.execute("SELECT employee_id FROM employees WHERE employee_id = ? FOR UPDATE", [leaveIdentity.employeeId]);
+      }
       await lockRequest(db, kind, id);
       // The parent request row lock serializes duplicate enqueue for this
       // request. Avoid a missing-row gap lock here: distinct requests can then
@@ -86,7 +91,7 @@ export function createPaperJobQueue(pool, { protection, paperConverter, logger =
       if (prior?.status === "succeeded") return { status: 409, error: "Request already issued" };
       const captured = kind === "document" ?
         await captureDocumentIssue(db, { id, paperData, templateReviewConfirmed }, protection) :
-        await captureLeaveIssue(db, { id, paperData, templateReviewConfirmed, viewer }, protection);
+        await captureLeaveIssue(db, { id, employeeId: leaveIdentity.employeeId, paperData, templateReviewConfirmed, viewer }, protection);
       if (captured.status) return captured;
       if (activeJobs.length >= queueLimit) return { status: 503, error: "Paper queue is busy" };
 

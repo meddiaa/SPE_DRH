@@ -492,6 +492,13 @@ tbody tr:hover { background: #fbfcfd; }
 .catalog-row--selected td:first-child { box-shadow: inset 4px 0 var(--institutional-blue); font-weight: 700; }
 [dir="rtl"] .catalog-row--selected td:first-child { box-shadow: inset -4px 0 var(--institutional-blue); }
 .catalog-row:focus-visible { outline: 2px solid var(--institutional-blue); outline-offset: -2px; }
+tr[data-leave-type-id] { scroll-margin-block: calc(var(--identity-height, 140px) + 12px) 12px; }
+tr[data-leave-type-id][data-updated="true"], tr[data-leave-type-id][data-updated="true"]:hover { background: var(--institutional-pale); }
+tr[data-leave-type-id][data-updated="true"] td:first-child { box-shadow: inset 4px 0 var(--institutional-blue); font-weight: 700; }
+[dir="rtl"] tr[data-leave-type-id][data-updated="true"] td:first-child { box-shadow: inset -4px 0 var(--institutional-blue); }
+tr[data-leave-type-id]:focus-visible { outline: 2px solid var(--institutional-blue); outline-offset: -2px; }
+.leave-type-unavailable { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+.field-label { display: block; margin-bottom: 6px; font-weight: 700; }
 .table-reference { font-weight: 700; white-space: nowrap; }
 .table-actions { white-space: nowrap; }
 .career-register-scroll { max-height: 540px; overflow: auto; scrollbar-gutter: stable; }

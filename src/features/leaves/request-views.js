@@ -44,11 +44,13 @@ export function leaveList(s) {
 
 function balancePanel(s, request) {
   if (!request.requiresBalance) return `<p class="section-note">${t(s.lang, "leaveNoBalanceRequired")}</p>`;
-  const rows = request.charges.map(charge => `<tr><td>${charge.year}</td><td>${count(s, charge.days)}</td>
+  const rows = (Array.isArray(request.charges) ? request.charges : []).map(charge => `<tr><td>${h(charge.year)}</td><td>${count(s, charge.days)}</td>
     <td>${charge.allocatedDays === null ? "—" : count(s, charge.allocatedDays)}</td>
     <td>${charge.usedDays === null ? "—" : count(s, charge.usedDays)}</td>
+    <td>${charge.reservedDays == null ? "0" : count(s, charge.reservedDays)}</td>
     <td>${charge.availableDays === null ? "—" : count(s, charge.availableDays)}</td></tr>`).join("");
-  return `<div class="table-wrap"><table><thead><tr>${["leaveYear", "leaveDays", "leaveAllocated", "leaveUsed", "leaveAvailable"].map(key => `<th scope="col">${t(s.lang, key)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const sharedBalance = request.balanceGroup === "ministryAnnual" ? `<p class="section-note">${t(s.lang, "paperSharedBalance")}</p>` : "";
+  return `${sharedBalance}<div class="table-wrap"><table><thead><tr>${["leaveYear", "leaveDays", "leaveAllocated", "leaveUsed", "leaveReserved", "leaveAvailable"].map(key => `<th scope="col">${t(s.lang, key)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 function decisionDialog(s, request) {

@@ -25,7 +25,7 @@ test("employee leave form renders supporting fields and RH detail renders the is
     templateKey: "maternity-leave", templateReviewRequired: true,
     issueFields: [{ key: "doctorName", labelKey: "paperDoctorName", type: "text", required: true, maxLength: 120 }], paperData: {} };
   const employee = { ...structuredClone(initialState), role: "employee", signedIn: true, page: "leaveRequest", employeeLeaveStep: 1,
-    employeeLeaveCatalog: [{ id: "sick", active: true, templateKey: "sick-leave", requestFields }],
+    employeeLeaveCatalog: [{ id: "sick", active: true, requestable: true, maxDays: 30, templateKey: "sick-leave", requestFields }],
     employeeLeaveDraft: { typeId: "sick", startDate: "2026-10-13", endDate: "2026-10-14", reason: "", details: {} } };
   assert.match(employeeLeaveRequest(employee), /data-paper-detail="medicalCertificateDate"/);
 
