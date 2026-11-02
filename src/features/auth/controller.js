@@ -92,6 +92,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
   }
 
   function clearSession() {
+    state.requestFailure = null;
     onClearSession?.();
     state.authEpoch += 1;
     state.signedIn = false;
@@ -174,6 +175,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
   function applySession(body, restorePage = false) {
     const user = body?.user;
     if (!user || !rolePages[user.role] || typeof body.csrfToken !== "string") return false;
+    state.requestFailure = null;
     onClearSession?.();
     clearEmployeeLeaveState();
     clearEmployeeDirectoryState();
@@ -207,6 +209,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
         restoredPage = state.page;
       } else {
         clearSession();
+        if (result.failure && result.status !== 401) state.requestFailure = { ...result.failure, epoch: state.authEpoch };
         state.csrfToken = result.body?.csrfToken || null;
         state.authError = result.status === 401 ? "" : "loginUnavailable";
         window.history.replaceState(null, "", "/");

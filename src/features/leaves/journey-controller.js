@@ -1,4 +1,4 @@
-import { apiRequest, requestListPath, requestPageMetadata, updateRequestPageSummary } from "../../api/request.js";
+import { apiDownload, apiRequest, requestListPath, requestPageMetadata, updateRequestPageSummary } from "../../api/request.js";
 import { hasPermission } from "../../app/access.js";
 import { validatePaperValues } from "../../shared/ministry-papers.js";
 import { isPaperJobActive, paperJobKey, pollPaperJob, safePaperJob } from "../documents/paper-jobs.js";
@@ -331,7 +331,7 @@ export function createLeaveJourneyController({ state, draw, pollDelay }) {
     if (!state.signedIn || !request || request.status !== "approved" || request.documentAvailable !== true || !permitted) return;
     const epoch = state.authEpoch;
     let response;
-    try { response = await fetch(`/api/leave-requests/${encodeURIComponent(id)}/download`, { credentials: "same-origin", cache: "no-store" }); }
+    try { response = await apiDownload(`/api/leave-requests/${encodeURIComponent(id)}/download`); }
     catch { if (state.authEpoch === epoch) { state.leaveRequestsError = "leaveRequestUnavailable"; draw(); } return; }
     if (state.authEpoch !== epoch) return;
     if (!response.ok || !response.headers.get("content-type")?.includes("application/pdf")) {

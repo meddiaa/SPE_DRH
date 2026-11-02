@@ -3,6 +3,7 @@ import { waitForPaperJob } from "./support/paper-jobs.mjs";
 import { request as httpRequest } from "node:http";
 import { afterEach, beforeEach, test } from "node:test";
 import { createPortalServer } from "../server/server.mjs";
+import { requestId } from "../server/lib/request-context.mjs";
 import mysql from "mysql2/promise";
 import { randomBytes } from "node:crypto";
 import { createPersonnelProtection } from "../server/lib/personnel-protection.mjs";
@@ -921,6 +922,46 @@ test("RH career decisions update the dossier atomically with authorization, vers
   assert.equal(afterFailure[0].direction_id, direction.insertId);
   assert.equal(afterFailure[0].grade_id, laterGrade.insertId);
   assert.equal((await database.execute("SELECT COUNT(*) AS total FROM career_events WHERE employee_id = ?", [employeeId]))[0][0].total, 2);
+});
+
+test("unexpected and unavailable failures return safe correlated API and browser responses", async t => {
+  const session = await login("rh@example.com", "rhrh");
+  const cookie = cookieHeader(...pairsFrom(session.response));
+  const execute = database.execute.bind(database);
+  let injected;
+  t.mock.method(database, "execute", async (...args) => {
+    if (injected && requestId()) throw injected;
+    return execute(...args);
+  });
+  for (const [status, code, internalCode] of [[500, "UNEXPECTED_ERROR", "ER_BAD_FIELD_ERROR"],
+    [503, "SERVICE_UNAVAILABLE", "ECONNREFUSED"]]) {
+    injected = Object.assign(new Error("synthetic private SELECT personnel"), { code: internalCode, sql: "synthetic private SQL" });
+    const api = await fetch(`${baseUrl}/api/document-types`, { headers: { Cookie: cookie, Accept: "text/html" } });
+    assert.equal(api.status, status);
+    assert.match(api.headers.get("content-type"), /application\/json/u);
+    const payload = await api.json();
+    assert.equal(payload.code, code);
+    assert.equal(payload.requestId, api.headers.get("x-request-id"));
+    assert.match(payload.requestId, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u);
+    assert.doesNotMatch(JSON.stringify(payload), /synthetic|SELECT|personnel|ER_BAD_FIELD_ERROR|ECONNREFUSED/u);
+    if (status === 503) assert.equal(api.headers.get("retry-after"), "1");
+    const browser = await fetch(`${baseUrl}/hr`, { headers: { Cookie: cookie, Accept: "text/html", "Accept-Language": "fr" } });
+    assert.equal(browser.status, status);
+    assert.match(browser.headers.get("content-type"), /text\/html/u);
+    const html = await browser.text();
+    assert.match(html, /lang="fr"/u); assert.match(html, /href="\/"/u);
+    assert.ok(html.includes(browser.headers.get("x-request-id")));
+    assert.doesNotMatch(html, /synthetic|SELECT|personnel|ER_BAD_FIELD_ERROR|ECONNREFUSED/u);
+    const head = await fetch(`${baseUrl}/hr`, { method: "HEAD", headers: { Cookie: cookie, Accept: "text/html" } });
+    assert.equal(head.status, status); assert.equal(await head.text(), "");
+  }
+  injected = null;
+  const missing = await fetch(`${baseUrl}/api/synthetic-missing`, { headers: { Accept: "text/html" } });
+  assert.equal(missing.status, 404);
+  assert.equal((await missing.json()).code, "NOT_FOUND");
+  const errors = authEvents.filter(event => event.event === "request_failed");
+  assert.ok(errors.some(event => event.code === "INTERNAL_ERROR") && errors.some(event => event.code === "SERVICE_BUSY"));
+  assert.doesNotMatch(JSON.stringify(errors), /synthetic private|SELECT|ER_BAD_FIELD_ERROR|ECONNREFUSED/u);
 });
 
 test("static serving blocks traversal and sets browser security headers", async () => {

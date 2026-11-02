@@ -221,7 +221,7 @@ test("employee detail fails closed without the personnel protection key", async 
   const response = responseRecorder();
   await feature.handle({ ...listRequest(), url: "/api/hr/employees/7" }, response, "/api/hr/employees/7");
   assert.equal(response.statusCode, 503);
-  assert.deepEqual(JSON.parse(response.body), { error: "Employee dossier unavailable" });
+  assert.deepEqual(JSON.parse(response.body), { error: "Service temporarily unavailable", code: "SERVICE_UNAVAILABLE" });
 });
 
 test("revoked HR authority blocks the linked dossier before any personnel query", async () => {

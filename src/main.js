@@ -38,9 +38,13 @@ import { createMenuController, createWorkspaceScrolling, focusCareerMenu, setCar
 import { rememberPageLocation } from "./app/location.js";
 import { createCareerExportController } from "./features/hr/career-export-controller.js";
 import { createActionConfirmation } from "./ui/action-confirmation.js";
+import { setRequestFailureHandler } from "./api/request.js";
+import { createRequestFeedback } from "./ui/request-feedback.js";
 
 state.lang = readLanguagePreference();
 const app = document.getElementById("app");
+const requestFeedback = createRequestFeedback({ state, root: app });
+setRequestFailureHandler(requestFeedback.report);
 const tooltips = createTooltips({ root: app });
 const workspaceScrolling = createWorkspaceScrolling({ root: app });
 const menu = createMenuController({ state, root: app });
@@ -207,6 +211,7 @@ function draw(focusHeading = false) {
   document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
   document.title = `${t(state.lang, "portal")} · ${t(state.lang, "ministry")}`;
   app.innerHTML = render(state);
+  requestFeedback.sync();
   tooltips.sync(state.lang);
   adminManagement.restoreCredentials(app.querySelector("#management-form"));
   workspaceScrolling.sync();
@@ -286,6 +291,7 @@ function go(page) {
   careerActionConfirmation.invalidate();
   if (state.signedIn && (!rolePages[state.role].has(page) || !canPage(state, page))) return;
   if (!state.signedIn && page !== "login") return;
+  if (page !== previousPage) requestFeedback.dismiss();
   documents.cancelPaperJobPolling();
   leaveJourney.cancelPaperJobPolling();
   careerExports.reset();
@@ -468,6 +474,7 @@ function handleActionClick(event, confirmed = false) {
   const target = event.target.closest("[data-action]");
   if (!target) return;
   const action = target.dataset.action;
+  if (action === "dismiss-request-failure") { requestFeedback.dismiss(); return; }
   if (action === "action-confirm") { void actionConfirmation.confirm(); return; }
   if (action === "action-cancel") { actionConfirmation.cancel(); return; }
   if (state.actionConfirmation) return;
@@ -1123,6 +1130,11 @@ app.addEventListener("input", event => {
 });
 
 app.addEventListener("keydown", event => {
+  if (event.key === "Escape" && state.requestFailure) {
+    event.preventDefault();
+    requestFeedback.dismiss();
+    return;
+  }
   const dialogOpen = state.adminManagement?.mode || state.actionConfirmation || state.catalogConfirmAction || state.catalogFormOpen ||
     state.leaveConfirmAction || state.leaveFormOpen || state.leaveDecision || state.confirmAction || state.careerRecordConfirm ||
     state.careerActionConfirmation || state.careerExportAction || state.careerFormOpen || state.careerReferenceOpen || state.manualSignatureTarget || state.careerHistory?.modal || state.careerSupplements?.modal;

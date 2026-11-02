@@ -1,6 +1,7 @@
 import { defaultLanguage } from "../shared/i18n.js";
 
 export const state = {
+  requestFailure: null,
   lang: defaultLanguage, role: null, user: null, csrfToken: null, page: "login",
   signedIn: false, loading: true, authBusy: false, authError: "", menuOpen: false,
   requests: [], selectedId: null, step: 1, formKind: "", formType: "",

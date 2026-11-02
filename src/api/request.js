@@ -1,22 +1,73 @@
 import { state } from "../app/state.js";
+import { publicError, safeRequestId } from "../shared/service-errors.js";
 
-export async function apiRequest(path, options = {}) {
-  const epoch = state.authEpoch;
-  const response = await fetch(path, {
-    credentials: "same-origin",
-    cache: "no-store",
-    ...options
-  });
-  let body = null;
-  if (response.headers.get("content-type")?.includes("application/json")) {
-    body = await response.json();
+let failureHandler;
+export function setRequestFailureHandler(handler) {
+  failureHandler = typeof handler === "function" ? handler : null;
+}
+
+function failureDetails(status, response, epoch, options, code) {
+  const retry = response?.headers.get("retry-after");
+  const retryAfter = /^\d{1,5}$/u.test(retry || "") ? Number(retry) : null;
+  return { ...publicError(status, { code, requestId: safeRequestId(response?.headers.get("x-request-id")) }),
+    status, epoch, ...(retryAfter !== null ? { retryAfter } : {}),
+    uncertain: !["GET", "HEAD"].includes((options.method || "GET").toUpperCase()) && (status === 0 || status >= 500) };
+}
+
+function reportFailure(failure) {
+  if (state.authEpoch !== failure.epoch || ![0, 403, 404, 408, 429].includes(failure.status) && failure.status < 500) return;
+  // Feedback must never interfere with a request or replace an active form.
+  try { failureHandler?.(failure); } catch { /* The request result remains authoritative. */ }
+}
+
+async function fetchResponse(path, options, epoch, readOnly = false) {
+  let response;
+  try {
+    response = await fetch(path, { credentials: "same-origin", cache: "no-store", ...options });
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+    const failure = failureDetails(0, null, epoch, options);
+    if (readOnly) failure.uncertain = false;
+    reportFailure(failure);
+    throw Object.assign(new Error(failure.error), failure);
   }
   if (response.status === 401 && state.authEpoch === epoch && !path.startsWith("/api/auth/")) {
     // Clear private workspace state centrally when the server revokes/expires a
     // session. Controllers then discard stale responses using their auth epoch.
     globalThis.dispatchEvent?.(new Event("portal:session-expired"));
   }
-  return { status: response.status, ok: response.ok, body };
+  return response;
+}
+
+// File endpoints return their original body/stream; failures share JSON request feedback.
+// These endpoints only read/export data, including exports that use POST for filters.
+export async function apiDownload(path, options = {}) {
+  const epoch = state.authEpoch;
+  const response = await fetchResponse(path, options, epoch, true);
+  if (!response.ok) reportFailure({ ...failureDetails(response.status, response, epoch, options), uncertain: false });
+  return response;
+}
+
+export async function apiRequest(path, options = {}) {
+  const epoch = state.authEpoch;
+  const response = await fetchResponse(path, options, epoch);
+  let body = null;
+  let readable = response.status === 204 || options.method?.toUpperCase() === "HEAD";
+  if (!readable && response.headers.get("content-type")?.includes("application/json")) {
+    try {
+      body = await response.json();
+      readable = body !== null && typeof body === "object";
+    } catch (error) {
+      if (error?.name === "AbortError") throw error;
+    }
+  }
+  if (response.ok && readable) return { status: response.status, ok: true, body };
+  const status = response.ok ? 502 : response.status;
+  const failure = failureDetails(status, response, epoch, options, response.ok ? "UNEXPECTED_RESPONSE" : undefined);
+  // Preserve structured field validation on 4xx responses; never trust a 5xx body.
+  if (status >= 500 || !readable) body = publicError(status, { code: failure.code, requestId: failure.requestId });
+  reportFailure(failure);
+  return { status, ok: false, body, failure };
 }
 
 export function requestListPath(kind, { page = 1, q = "", status = "", issued = false } = {}) {

@@ -1,4 +1,5 @@
 import { t, languages } from "./shared/i18n.js";
+import { requestFeedback } from "./ui/request-feedback.js";
 import { requestRef } from "./demo/data.js";
 import { pageHeading, card, documentRequestList, documentRequestFeedback, pageReturnButton } from "./ui/components.js";
 import { careerListDestination } from "./features/hr/career-dossier-navigation.js";
@@ -101,6 +102,7 @@ export function render(s) {
     ${manualSignatureDialog(s)}
     ${actionConfirmationView(s)}
     ${s.toast ? `<div class="toast" role="status">${t(s.lang, s.toast)}</div>` : ""}
+    <div id="request-feedback">${requestFeedback(s)}</div>
   </div>`;
 }
 

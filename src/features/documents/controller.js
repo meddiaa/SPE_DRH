@@ -2,7 +2,7 @@ import { createSubmissionKey } from "../../api/submission-key.js";
 import { requestRef, allowedTransitions } from "../../demo/data.js";
 import { hasPermission } from "../../app/access.js";
 import { templateInputErrors } from "../../shared/admin-management.js";
-import { apiRequest, requestListPath, requestPageMetadata, updateRequestPageSummary } from "../../api/request.js";
+import { apiDownload, apiRequest, requestListPath, requestPageMetadata, updateRequestPageSummary } from "../../api/request.js";
 import { paperFieldValues, updatePaperDetail, validatePaperDetails } from "./paper-fields.js";
 import { validatePaperValues } from "../../shared/ministry-papers.js";
 import { isPaperJobActive, paperJobKey, pollPaperJob, safePaperJob } from "./paper-jobs.js";
@@ -444,7 +444,7 @@ export function createDocumentController({ state, flash, draw, pollDelay }) {
         !["employee", "hr"].includes(state.role)) return;
     const epoch = state.authEpoch;
     let response;
-    try { response = await fetch(`/api/document-requests/${id}/download`, { credentials: "same-origin", cache: "no-store" }); }
+    try { response = await apiDownload(`/api/document-requests/${id}/download`); }
     catch { if (state.authEpoch === epoch) flash("loginUnavailable"); return; }
     if (state.authEpoch !== epoch) return;
     if (!response.ok || !response.headers.get("content-type")?.includes("application/pdf")) { flash("loginUnavailable"); return; }

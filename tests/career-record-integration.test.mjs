@@ -13,6 +13,11 @@ let hr, admin, employee;
 const apiRoot = "/api/hr/career-records";
 const key = randomBytes(32).toString("base64");
 
+function assertUnexpectedFailure(body) {
+  assert.deepEqual(body, { error: "Internal server error", code: "UNEXPECTED_ERROR", requestId: body.requestId });
+  assert.match(body.requestId, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u);
+}
+
 function civilData(sequence = 1) {
   return Object.fromEntries(civilStatusFields.filter(field => !field.readonly).map(field => [field.name,
     field.name === "nin" ? `0000000000${String(sequence).padStart(4, "0")}0000` :
@@ -323,10 +328,10 @@ test("moving encrypted payloads between employees is rejected without a successf
     await pool.execute("UPDATE employee_career_records SET encrypted_payload = ? WHERE employee_id = ? AND section = 'civil'", [firstPayload, secondId]);
     const rejected = await request(`/api/hr/employees/${secondId}/career-records`);
     assert.equal(rejected.status, 500);
-    assert.deepEqual(rejected.body, { error: "Internal server error" });
+    assertUnexpectedFailure(rejected.body);
       const personnel = await request(`/api/hr/employees/${secondId}`);
       assert.equal(personnel.status, 500);
-      assert.deepEqual(personnel.body, { error: "Employee dossier unavailable" });
+      assertUnexpectedFailure(personnel.body);
       const [[invalidRead]] = await pool.execute(`SELECT COUNT(*) AS total FROM audit_logs
         WHERE entity_type = 'EMPLOYEE' AND action_type = 'READ' AND entity_id = ?`, [secondId]);
       assert.equal(Number(invalidRead.total), 0);
@@ -362,7 +367,7 @@ test("Employees detail reads are employee-bound, audited and blocked by audit fa
   try {
     const rejected = await request(`/api/hr/employees/${firstId}`);
     assert.equal(rejected.status, 500);
-    assert.deepEqual(rejected.body, { error: "Employee dossier unavailable" });
+    assertUnexpectedFailure(rejected.body);
     const [after] = await pool.execute("SELECT * FROM audit_logs WHERE entity_type = 'EMPLOYEE' AND entity_id = ?", [firstId]);
     assert.equal(after.length, before.length);
   } finally { await pool.query("DROP TRIGGER block_linked_personnel_audit"); }
@@ -447,7 +452,7 @@ test("career outputs require RH and CSRF, preserve saved data and commit auditab
   try {
     for (const [path, data] of [[excelPath, filters], [printPath, { lang: "ar" }]]) {
       const failed = await post(path, data); assert.equal(failed.status, 500);
-      assert.deepEqual(await failed.json(), { error: "Output unavailable" });
+      assertUnexpectedFailure(await failed.json());
     }
   } finally { await pool.query("DROP TRIGGER block_career_output_audit"); }
 });

@@ -1,6 +1,6 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
-import { sendText } from "./lib/http.mjs";
+import { sendErrorResponse } from "./lib/error-response.mjs";
 
 // The browser can only fetch explicitly listed files. Server modules stay private.
 const PUBLIC_FILES = new Map([
@@ -21,6 +21,8 @@ const PUBLIC_FILES = new Map([
   ["/src/features/activity/labels.js", "src/features/activity/labels.js"],
   ["/src/features/hr/form-reference-fields.js", "src/features/hr/form-reference-fields.js"],
   ["/src/api/request.js", "src/api/request.js"],
+  ["/src/shared/service-errors.js", "src/shared/service-errors.js"],
+  ["/src/ui/request-feedback.js", "src/ui/request-feedback.js"],
   ["/src/api/submission-key.js", "src/api/submission-key.js"],
   ["/src/app/state.js", "src/app/state.js"],
   ["/src/app/access.js", "src/app/access.js"],
@@ -130,7 +132,7 @@ export function createStaticHandler(root, getSession) {
     const canonicalRolePath = pathname.endsWith("/") ? pathname.slice(0, -1) : "";
     if (ROLE_PATHS.has(canonicalRolePath)) {
       if (request.method !== "GET" && request.method !== "HEAD") {
-        sendText(response, 405, "Method not allowed", { Allow: "GET, HEAD" });
+        sendErrorResponse(request, response, 405, { Allow: "GET, HEAD" });
       } else {
         response.writeHead(308, { Location: canonicalRolePath, "Content-Length": "0" });
         response.end();
@@ -139,7 +141,7 @@ export function createStaticHandler(root, getSession) {
     }
     if (ROLE_PATHS.has(pathname)) {
       if (request.method !== "GET" && request.method !== "HEAD") {
-        sendText(response, 405, "Method not allowed", { Allow: "GET, HEAD" });
+        sendErrorResponse(request, response, 405, { Allow: "GET, HEAD" });
         return;
       }
       const current = await getSession(request);
@@ -149,14 +151,14 @@ export function createStaticHandler(root, getSession) {
         return;
       }
       if (current.session.user.role !== ROLE_PATHS.get(pathname)) {
-        sendText(response, 403, "Forbidden");
+        sendErrorResponse(request, response, 403);
         return;
       }
     }
 
     if (pathname === "/" || ROLE_PATHS.has(pathname)) {
       if (request.method !== "GET" && request.method !== "HEAD") {
-        sendText(response, 405, "Method not allowed", { Allow: "GET, HEAD" });
+        sendErrorResponse(request, response, 405, { Allow: "GET, HEAD" });
         return;
       }
       const contents = await readFile(resolve(root, "index.html"));
@@ -167,34 +169,37 @@ export function createStaticHandler(root, getSession) {
 
     const relativeFile = PUBLIC_FILES.get(pathname);
     if (!relativeFile || (request.method !== "GET" && request.method !== "HEAD")) {
-      sendText(response, request.method === "GET" || request.method === "HEAD" ? 404 : 405, request.method === "GET" || request.method === "HEAD" ? "Not found" : "Method not allowed");
+      const readMethod = ["GET", "HEAD"].includes(request.method);
+      sendErrorResponse(request, response, readMethod ? 404 : 405, readMethod ? {} : { Allow: "GET, HEAD" });
       return;
     }
 
     const filePath = resolve(root, relativeFile);
     if (!isWithinRoot(root, filePath)) {
-      sendText(response, 404, "Not found");
+      sendErrorResponse(request, response, 404);
       return;
     }
     try {
       const actualPath = await realpath(filePath);
       if (!isWithinRoot(root, actualPath)) {
-        sendText(response, 404, "Not found");
+        sendErrorResponse(request, response, 404);
         return;
       }
       const fileStat = await stat(actualPath);
       if (!fileStat.isFile()) {
-        sendText(response, 404, "Not found");
+        sendErrorResponse(request, response, 404);
         return;
       }
+      const contents = request.method === "HEAD" ? null : await readFile(actualPath);
       response.writeHead(200, {
         "Content-Type": CONTENT_TYPES.get(extname(actualPath).toLowerCase()) || "application/octet-stream",
-        "Content-Length": fileStat.size
+        "Content-Length": contents?.length ?? fileStat.size
       });
       if (request.method === "HEAD") response.end();
-      else response.end(await readFile(actualPath));
-    } catch {
-      sendText(response, 404, "Not found");
+      else response.end(contents);
+    } catch (error) {
+      if (!["ENOENT", "ENOTDIR"].includes(error.code)) throw error;
+      sendErrorResponse(request, response, 404);
     }
   };
 }

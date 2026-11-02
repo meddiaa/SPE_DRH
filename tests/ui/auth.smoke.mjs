@@ -72,6 +72,13 @@ globalThis.fetch = async (path, options = {}) => {
   }
   if (path === "/api/document-requests") return response(200, { requests: sessionUser?.role === "employee" ?
     documentRequests.filter(item => item.employee === "self") : documentRequests });
+  if (path === "/api/leave-requests") return response(200, { requests: [] });
+  if (path === "/api/notifications") return response(200, { notifications: [], unreadCount: 0 });
+  const detail = /^\/api\/document-requests\/(\d+)$/u.exec(path);
+  if (detail) {
+    const request = documentRequests.find(item => item.id === Number(detail[1]));
+    return request ? response(200, { request }) : response(404, { error: "Not found" });
+  }
   const transition = /^\/api\/document-requests\/(\d+)\/(take|approve|reject|issue)$/u.exec(path);
   if (transition) {
     assert.equal(sessionUser?.role, "hr");
@@ -171,6 +178,7 @@ async function signIn(username, password = "test") {
     preventDefault() {},
     target: { id: "login-form", elements: { username: { value: username }, password: { value: password } } }
   });
+  await new Promise(setImmediate);
 }
 async function signOut() {
   click("sign-out");
@@ -318,6 +326,7 @@ assert.ok(!app.innerHTML.includes("Synthetic first request explanation"),
 click("cancel-confirm");
 click("requests");
 click("open-request", { id: "1043" });
+await new Promise(setImmediate);
 click("take");
 await new Promise(setImmediate);
 contains("En cours");

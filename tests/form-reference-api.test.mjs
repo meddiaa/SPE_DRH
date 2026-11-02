@@ -34,7 +34,7 @@ test("form references fail closed when the active database catalog cannot be rea
   const response = responseRecorder();
   assert.equal(await feature.handle(request(), response, "/api/hr/form-references"), true);
   assert.equal(response.statusCode, 503);
-  assert.deepEqual(JSON.parse(response.body), { error: "Form reference catalog unavailable" });
+  assert.deepEqual(JSON.parse(response.body), { error: "Service temporarily unavailable", code: "SERVICE_UNAVAILABLE" });
   assert.doesNotMatch(response.body, /private database/u);
 });
 

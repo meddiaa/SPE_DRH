@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { denyRequest, serviceError } from "../server/lib/security-events.mjs";
+import { sendJson } from "../server/lib/http.mjs";
+import { withRequestContext, requestId } from "../server/lib/request-context.mjs";
 
 function responseRecorder() {
   return { statusCode: 0, headers: {}, body: "",
@@ -74,3 +76,14 @@ test("repeated denials are bounded without granting access or storing attacker-c
   await denyRequest(db, { method: "POST", url: "/api/hr/employees", socket: { remoteAddress: "127.0.0.1" } }, different, 403, { error: "Forbidden" });
   assert.equal(JSON.parse(db.calls.at(-1).params[9]).coalescedDenials, 196);
 });
+
+test("server failure responses keep a stable contract and discard database or stack details", () => withRequestContext(() => {
+  for (const [status, code, message] of [[500, "UNEXPECTED_ERROR", "Internal server error"],
+    [503, "SERVICE_UNAVAILABLE", "Service temporarily unavailable"]]) {
+    const response = responseRecorder();
+    sendJson(response, status, { error: "SELECT synthetic_private FROM synthetic_table", code: "ER_BAD_FIELD_ERROR",
+      sqlMessage: "synthetic database detail", stack: "synthetic stack", privateRecord: "synthetic record" });
+    assert.deepEqual(JSON.parse(response.body), { error: message, code, requestId: requestId() });
+    assert.equal(response.headers["Content-Length"], Buffer.byteLength(response.body));
+  }
+}));

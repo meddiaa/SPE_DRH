@@ -1,4 +1,5 @@
 import { hasPermission } from "../../app/access.js";
+import { apiDownload } from "../../api/request.js";
 
 const sections = Object.freeze({ careerCivilStatus: "civil", careerInitialSituation: "initial", careerCurrentSituation: "current" });
 const language = state => ["ar", "fr", "en"].includes(state.lang) ? state.lang : "fr";
@@ -12,7 +13,7 @@ const loadedSavedRecord = state => canUse(state) && state.careerSectionMode === 
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 
 export function createCareerExportController({
-  state, draw, fetch: request = globalThis.fetch?.bind(globalThis),
+  state, draw, fetch: request = apiDownload,
   urls = { createObjectURL: blob => URL.createObjectURL(blob), revokeObjectURL: url => URL.revokeObjectURL(url) },
   schedule = globalThis.setTimeout.bind(globalThis),
   waitForPrint = (printWindow, isCurrent) => new Promise(resolve => {

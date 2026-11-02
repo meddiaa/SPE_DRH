@@ -81,3 +81,28 @@ test("refreshed role URLs canonicalize safely and retain role checks", async () 
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
 });
+
+test("missing browser pages provide translated recovery while assets and API errors stay non-HTML", async () => {
+  const serve = createStaticHandler(root, async () => null);
+  const server = createServer((request, response) => {
+    void serve(request, response, new URL(request.url, "http://localhost").pathname);
+  });
+  server.listen(0, "127.0.0.1"); await once(server, "listening");
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const result = await fetch(`${base}/missing-page?private=synthetic`, { headers: { Accept: "text/html", "Accept-Language": "fr" } });
+    assert.equal(result.status, 404);
+    assert.match(result.headers.get("content-type"), /text\/html/);
+    const html = await result.text();
+    assert.match(html, /lang="fr"/); assert.match(html, /href="\/"/);
+    assert.match(html, /404/); assert.doesNotMatch(html, /private=|synthetic|missing-page/);
+    const head = await fetch(`${base}/missing-page`, { method: "HEAD", headers: { Accept: "text/html" } });
+    assert.equal(head.status, 404); assert.equal(await head.text(), "");
+    for (const path of ["/src/missing.js", "/assets/missing.png", "/api/missing"]) {
+      const response = await fetch(`${base}${path}`, { headers: { Accept: "text/html" } });
+      assert.equal(response.status, 404);
+      assert.match(response.headers.get("content-type"), /application\/json/);
+      assert.equal((await response.json()).code, "NOT_FOUND");
+    }
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});

@@ -155,7 +155,8 @@ test("career histories persist exact workbook fields with ownership, concurrency
       assert.equal(failedRead.status, 500); assert.equal(JSON.stringify(failedRead.body).includes("CORRECTED"), false);
       const failedDossier = await call(hr, "GET", `/api/hr/employees/${id}`);
       assert.equal(failedDossier.status, 500);
-      assert.deepEqual(failedDossier.body, { error: "Employee dossier unavailable" });
+      assert.deepEqual(failedDossier.body, { error: "Internal server error", code: "UNEXPECTED_ERROR", requestId: failedDossier.body.requestId });
+      assert.match(failedDossier.body.requestId, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u);
       const failedSave = await call(hr, "POST", `${path}/rank`, payload({ ...rankData, decisionNo: "MUST-ROLL-BACK" }));
       assert.equal(failedSave.status, 500);
       const [[afterFailure]] = await pool.query("SELECT COUNT(*) AS total FROM employee_career_history_entries");

@@ -419,7 +419,8 @@ test("document PDF download stops if the session changes while the body is being
     blob: () => new Promise(resolve => { finishBlob = resolve; }) }));
   t.mock.method(URL, "createObjectURL", () => { urlCalls++; return "blob:demo"; });
   const pending = createDocumentController({ state, draw() {}, flash() {} }).downloadDemo(42);
-  await Promise.resolve();
+  await new Promise(setImmediate);
+  assert.equal(typeof finishBlob, "function", "Wait until the download body is being read");
   state.authEpoch++;
   finishBlob(new Blob(["pdf"]));
   await pending;

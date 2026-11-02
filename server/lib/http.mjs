@@ -1,4 +1,6 @@
 import { isIP } from "node:net";
+import { publicError } from "../../src/shared/service-errors.js";
+import { requestId } from "./request-context.mjs";
 
 const MAX_JSON_BYTES = 16 * 1024;
 
@@ -20,6 +22,9 @@ export function setSecurityHeaders(response, request) {
 }
 
 export function sendJson(response, status, payload, extraHeaders = {}) {
+  if (status >= 500 && payload && Object.hasOwn(payload, "error")) {
+    payload = publicError(status, { requestId: requestId() });
+  }
   const body = payload === null ? "" : JSON.stringify(payload);
   response.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",

@@ -26,7 +26,8 @@ import { openDatabase } from "./db/mysql.mjs";
 import { assertMigrated } from "./db/migrate.mjs";
 import { seedDevelopment } from "./db/seed.mjs";
 import { createPaperJobQueue } from "./db/paper-jobs.mjs";
-import { isLoopbackAddress, requestHasValidHost, sendJson, sendText, setSecurityHeaders } from "./lib/http.mjs";
+import { isLoopbackAddress, requestHasValidHost, setSecurityHeaders } from "./lib/http.mjs";
+import { sendErrorResponse } from "./lib/error-response.mjs";
 import { createStaticHandler } from "./static.mjs";
 import { serviceError } from "./lib/security-events.mjs";
 import { requestId, withRequestContext } from "./lib/request-context.mjs";
@@ -101,7 +102,7 @@ export async function createPortalServer({
     setSecurityHeaders(response, request);
     response.setHeader("X-Request-Id", requestId());
     if (!requestHasValidHost(request, server, host)) {
-      sendText(response, 421, "Misdirected request");
+      sendErrorResponse(request, response, 421);
       return;
     }
 
@@ -109,13 +110,13 @@ export async function createPortalServer({
     try {
       url = new URL(request.url, `http://${request.headers.host || "localhost"}`);
     } catch {
-      sendText(response, 400, "Bad request");
+      sendErrorResponse(request, response, 400);
       return;
     }
 
     const apiRequest = url.pathname.startsWith("/api/");
     if (apiRequest && activeApiRequests >= 128) {
-      sendJson(response, 503, { error: "Service busy; retry shortly" }, { "Retry-After": "1" });
+      sendErrorResponse(request, response, 503, { "Retry-After": "1" });
       return;
     }
     if (apiRequest) activeApiRequests += 1;
@@ -141,7 +142,7 @@ export async function createPortalServer({
       if (await careers.handle(request, response, url.pathname)) return;
       if (await handleAccess(request, response, url.pathname)) return;
       if (url.pathname.startsWith("/api/")) {
-        sendJson(response, 404, { error: "Not found" });
+        sendErrorResponse(request, response, 404);
         return;
       }
       await serveStatic(request, response, url.pathname);
@@ -161,9 +162,7 @@ export async function createPortalServer({
         response.destroy(error);
         return;
       }
-      setSecurityHeaders(response, request);
-      sendJson(response, serviceError(error) ? 503 : 500,
-        { error: serviceError(error) ? "Service temporarily unavailable" : "Internal server error" },
+      sendErrorResponse(request, response, serviceError(error) ? 503 : 500,
         serviceError(error) ? { "Retry-After": "1" } : {});
     }));
   });

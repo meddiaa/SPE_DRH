@@ -60,7 +60,7 @@ test("career record API hides database errors from HR responses", async () => {
   const path = "/api/hr/career-records?section=civil";
   assert.equal(await feature.handle(request("GET", path), response, "/api/hr/career-records"), true);
   assert.equal(response.statusCode, 500);
-  assert.deepEqual(JSON.parse(response.body), { error: "Internal server error" });
+  assert.deepEqual(JSON.parse(response.body), { error: "Internal server error", code: "UNEXPECTED_ERROR" });
   assert.doesNotMatch(response.body, /SQL|000000000000000000/u);
 });
 
@@ -71,6 +71,6 @@ test("career record API returns 503 when encryption protection is unavailable", 
   const path = "/api/hr/career-records?section=civil";
   assert.equal(await feature.handle(request("GET", path), response, "/api/hr/career-records"), true);
   assert.equal(response.statusCode, 503);
-  assert.deepEqual(JSON.parse(response.body), { error: "Career record protection unavailable" });
+  assert.deepEqual(JSON.parse(response.body), { error: "Service temporarily unavailable", code: "SERVICE_UNAVAILABLE" });
   assert.equal(dbCalls, 0);
 });

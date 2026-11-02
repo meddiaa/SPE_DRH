@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { state as initialState } from "../../src/app/state.js";
 import { navigation } from "../../src/ui/navigation.js";
+import { render } from "../../src/views.js";
 
 function signedIn(role, lang, page = "dashboard", overrides = {}) {
   const permissions = role === "hr"
@@ -29,5 +30,18 @@ test("career submenu return control names the HR workspace in all interface lang
     const html = navigation(signedIn("hr", lang, "careerCivilStatus", { careerMenuOpen: true }));
     assert.ok(html.includes(label), `${lang} return control should identify HR navigation`);
     assert.doesNotMatch(html, /Retour au menu principal|Back to main menu|العودة إلى القائمة الرئيسية/u);
+  }
+});
+
+test("shared failure feedback is translated, dismissible and excludes raw server details", () => {
+  for (const lang of ["ar", "fr", "en"]) {
+    const html = render({ ...structuredClone(initialState), lang, loading: false, requestFailure: {
+      code: "SERVICE_UNAVAILABLE", status: 503, uncertain: true,
+      requestId: "11111111-1111-4111-8111-111111111111", error: "synthetic private SQL" } });
+    assert.match(html, /id="request-feedback-title"/);
+    assert.match(html, /role="alert"/);
+    assert.match(html, /data-action="dismiss-request-failure"/);
+    assert.match(html, /11111111-1111-4111-8111-111111111111/);
+    assert.doesNotMatch(html, /synthetic private SQL/);
   }
 });
