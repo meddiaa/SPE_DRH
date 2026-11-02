@@ -25,6 +25,20 @@ npm.cmd start
 
 Open `http://127.0.0.1:3000/`. The server binds only to loopback. `.env` is ignored by Git. `DB_SEED_DEMO=1` inserts fictional staff and the three requested example accounts into the chosen database; remove it when you no longer need those accounts. Seeded data and later changes survive a restart.
 
+### Start and stop from Windows
+
+After setup/migrations, use the root launcher from PowerShell:
+
+```powershell
+.\server.cmd start
+.\server.cmd status
+.\server.cmd stop
+```
+
+It starts the existing Node server in the background using this folder's `.env`, waits for readiness, and checks the process ID, creation time and absolute server path before stopping it. No database or migration command is run automatically. Logs and process metadata are kept outside the repository under `%LOCALAPPDATA%\SPE-DRH\server-control`. The CMD wrapper runs the adjacent PowerShell script with a process-only execution policy; it does not change system policy. You can also use `server.ps1` directly when script execution is allowed.
+
+Use this launcher for both start and stop. A server started separately with `npm.cmd start` should be stopped with **Ctrl+C in its terminal**; the launcher refuses to terminate untracked processes on the same port. Stop is process termination on Windows, so let current PDF jobs finish first; interrupted database transactions roll back and durable pending jobs recover on restart. Saved records and files are not deleted.
+
 The URL retains the selected section, for example `/hr#careerCivilStatus`. Refresh restores that section after the server verifies the session and the browser checks its permissions. Only section names are retained: unsaved forms are cleared, career forms reopen their register, and individual request details reopen their parent list. Personal data and tokens are never stored in the URL or browser storage for restoration.
 
 | Workspace | Username | Password |

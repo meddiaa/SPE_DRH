@@ -5,3 +5,8 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+# Keep the HTML project guide; other documentation and tests stay local.
+/docs/*
+!/docs/project-documentation.html
+/tests/

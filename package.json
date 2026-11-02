@@ -7,6 +7,7 @@
     "node": ">=24.21.0 <25"
   },
   "scripts": {
+    "test:server-control": "node --test tests/server-control.test.mjs",
     "security:runtime": "node scripts/check-runtime.mjs",
     "test:security": "node --test tests/bounded-pool.test.mjs tests/health.test.mjs tests/session-cookie-security.test.mjs tests/security-events.test.mjs tests/personnel-keyring.test.mjs tests/password-capacity.test.mjs tests/runtime-grants.test.mjs tests/runtime-version.test.mjs tests/audit-evidence.test.mjs tests/security-hardening.integration.test.mjs tests/session-authority.test.mjs tests/auth-transaction.integration.test.mjs tests/mutation-authorization.test.mjs tests/mutation-authorization-business.test.mjs tests/mutation-authorization-careers.test.mjs",
     "test:load": "node scripts/review-concurrency.mjs",
