@@ -119,16 +119,16 @@ test("generated passwords stay private, restore into fields, survive review/back
   assert.equal(fields.elements.password.value, "");
 });
 
-test("account forms retain the 10-character minimum with concise labels and accept it through review", async () => {
+test("account forms use the 8-character minimum and accept it through review", async () => {
   const { state, controller, calls } = setup(); await controller.openAccount(); controller.selectEmployee("7");
   for (const lang of ["ar", "fr", "en"]) {
     state.lang = lang;
     const html = adminManagementDialog(state);
-    assert.match(html, /id="management-password"[^>]*minlength="10"[^>]*maxlength="128"/u);
+    assert.match(html, /id="management-password"[^>]*minlength="8"[^>]*maxlength="128"/u);
     assert.ok(!managementLabel(lang, "password").includes("10"));
     assert.ok(!managementLabel(lang, "password").includes("16"));
   }
-  const password = "a".repeat(10);
+  const password = "a".repeat(8);
   controller.review(form({ username: "shorter.login", role: "employee", password, confirmPassword: password }));
   assert.equal(state.adminManagement.confirm, true);
   assert.ok(!adminManagementDialog(state).includes(password));

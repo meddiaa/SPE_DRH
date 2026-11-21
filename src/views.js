@@ -89,7 +89,6 @@ export function render(s) {
         <div class="brand"><img class="brand__flag" src="assets/flagpng.png" alt="${t(s.lang, "flagAlt")}"><div class="brand__copy"><div class="brand__kicker">${t(s.lang, "republic")}</div><div class="brand__title">${t(s.lang, "ministry")}</div><span class="brand__portal">${t(s.lang, "portal")}</span></div><img class="brand__logo" src="assets/logo_Minist%C3%A8re%20des%20Hydrocarbures_fond%20blanc.png" alt="${t(s.lang, "ministryLogoAlt")}" width="2098" height="2098" decoding="async"></div>
       </div>
       <div class="header-controls">${notificationControl(s)}${s.presentationMode ? `<div class="presentation-role"><label for="presentation-role">${t(s.lang, "presentationRole")}</label><select id="presentation-role">${["employee", "hr", "admin"].map(role => `<option value="${role}" ${s.role === role ? "selected" : ""}>${t(s.lang, role)}</option>`).join("")}</select></div>` : ""}<div class="control-group" aria-label="${t(s.lang, "language")}">${languages.map(k => `<button type="button" class="language-button" data-action="language" data-lang="${k}" aria-pressed="${s.lang === k}">${k.toUpperCase()}</button>`).join("")}</div>${s.presentationMode ? "" : s.signedIn ? `${s.role === "employee" && canPage(s, "profile") ? `<button type="button" class="text-button account-profile" data-action="navigate" data-page="profile" ${s.page === "profile" ? 'aria-current="page"' : ""}>${t(s.lang, "profile")}</button>` : ""}<button type="button" class="text-button" data-action="sign-out">${t(s.lang, "signOut")}</button>` : ""}</div>
-      ${notificationsPanel(s)}
     </header>
     <div class="${s.signedIn ? "workspace-layout" : "guest-layout"}">${navigation(s)}<main class="main-shell ${s.loading || (!s.signedIn && s.page === "login") ? "main-shell--login" : ""}" id="main" tabindex="-1">${s.signedIn ? `<div class="workspace-content">${pageContent}</div>${footer}` : pageContent}</main></div>
     ${s.signedIn ? "" : footer}
@@ -101,6 +100,7 @@ export function render(s) {
     ${careerExportConfirmation(s)}
     ${manualSignatureDialog(s)}
     ${actionConfirmationView(s)}
+    ${notificationsPanel(s)}
     ${s.toast ? `<div class="toast" role="status">${t(s.lang, s.toast)}</div>` : ""}
     <div id="request-feedback">${requestFeedback(s)}</div>
   </div>`;

@@ -23,6 +23,7 @@ const PUBLIC_FILES = new Map([
   ["/src/api/request.js", "src/api/request.js"],
   ["/src/shared/service-errors.js", "src/shared/service-errors.js"],
   ["/src/ui/request-feedback.js", "src/ui/request-feedback.js"],
+  ["/src/features/notifications/panel.js", "src/features/notifications/panel.js"],
   ["/src/api/submission-key.js", "src/api/submission-key.js"],
   ["/src/app/state.js", "src/app/state.js"],
   ["/src/app/access.js", "src/app/access.js"],

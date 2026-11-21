@@ -30,6 +30,7 @@ import { createLeaveJourneyController } from "./features/leaves/journey-controll
 import { updatePaperDetail } from "./features/documents/paper-fields.js";
 import { isPaperJobActive, paperJobKey } from "./features/documents/paper-jobs.js";
 import { createNotificationsController } from "./features/notifications/controller.js";
+import { createNotificationPanel } from "./features/notifications/panel.js";
 import { createManualSignatureController } from "./features/documents/manual-signature.js";
 import { catalogResults } from "./features/admin/views.js";
 import { leaveResults } from "./features/admin/leave-views.js";
@@ -85,6 +86,10 @@ const careerReferences = createCareerReferenceManagement({ state, draw });
 const profile = createEmployeeProfileController({ state, draw });
 const activity = createActivityController({ state, draw });
 const notifications = createNotificationsController({ state, draw });
+const notificationPanel = createNotificationPanel({ root: app, state, close: () => notifications.close() });
+document.addEventListener?.("click", event => notificationPanel.outside(event));
+window.addEventListener?.("resize", () => notificationPanel.position());
+window.addEventListener?.("scroll", () => notificationPanel.position(), { passive: true });
 const manualSignature = createManualSignatureController({ state, draw,
   refreshDocument: () => documents.refreshSelected(), refreshLeave: () => leaveJourney.refreshSelected() });
 let actionReturnFocus = null;
@@ -205,6 +210,7 @@ function restoreCareerActionFocus() {
 }
 
 function draw(focusHeading = false) {
+  notificationPanel.capture();
   const previousScroll = window.scrollY || 0;
   const sidebarScroll = app.querySelector(".sidebar__links")?.scrollTop || 0;
   document.documentElement.lang = state.lang;
@@ -215,6 +221,7 @@ function draw(focusHeading = false) {
   tooltips.sync(state.lang);
   adminManagement.restoreCredentials(app.querySelector("#management-form"));
   workspaceScrolling.sync();
+  notificationPanel.sync();
 
   rememberPageLocation(state);
   const sidebar = app.querySelector(".sidebar__links");

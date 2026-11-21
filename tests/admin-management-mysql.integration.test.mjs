@@ -79,7 +79,7 @@ test("admin provisioning and versioned template issuance are authorized, audited
         (employee_id, section, version, encrypted_payload, updated_by_user_id) VALUES (?, ?, 1, ?, ?)`,
       [id, section, protection.encrypt(data, { employeeId: id, section, version: 1 }), actor.user_id]);
     }
-    const strongPassword = "safe demo!";
+    const strongPassword = "simplepw";
     const account = (index, role = "employee") => ({ username: `provisioned${index}@example.test`, password: strongPassword,
       employeeId: employeeIds[index], expectedCivilVersion: 1, role });
     const template = { language: "fr", title: "Attestation de travail", body: "Revision one : {{employeeName}}\n{{rank}}\n{{employmentStart}}\n{{outgoingNumber}} {{deliveryDate}}" };
@@ -112,7 +112,7 @@ test("admin provisioning and versioned template issuance are authorized, audited
       assert.equal((await call(admin, "PUT", letterheadPath, { content, expectedVersion: 1, reason: "Invalid publication" })).status, 400);
     }
     assert.equal((await call(admin, "POST", "/api/admin/users", { ...account(0), password: "short" })).status, 400);
-    assert.equal((await call(admin, "POST", "/api/admin/users", { ...account(0), password: "a".repeat(9) })).status, 400);
+    assert.equal((await call(admin, "POST", "/api/admin/users", { ...account(0), password: "a".repeat(7) })).status, 400);
     assert.equal((await call(admin, "POST", "/api/admin/users", { ...account(0), expectedCivilVersion: 99 })).status, 409);
     const candidates = await call(admin, "GET", "/api/admin/users/employees?q=ADMIN-TEST&page=1");
     assert.equal(candidates.body.employees.length, 5);

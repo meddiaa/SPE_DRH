@@ -15,12 +15,12 @@ test("managed accounts accept only fixed roles, strong passwords and versioned e
   }
 });
 
-test("managed passwords accept 10 characters and passphrases without imposing composition rules", () => {
+test("managed passwords accept 8 characters and passphrases without imposing composition rules", () => {
   const account = { username: "agent@example.com", role: "employee", employeeId: 2, expectedCivilVersion: 1 };
-  for (const password of ["a".repeat(10), "use a phrase", "A".repeat(128), "\u0645".repeat(10), "\u{1f512}".repeat(10)]) {
+  for (const password of ["a".repeat(8), "use a phrase", "A".repeat(128), "\u0645".repeat(8), "\u{1f512}".repeat(8)]) {
     assert.deepEqual(accountInputErrors({ ...account, password }), []);
   }
-  for (const password of ["a".repeat(9), "A".repeat(129), "password\nlong", "hidden\u202etext-value"]) {
+  for (const password of ["a".repeat(7), "A".repeat(129), "password\nlong", "hidden\u202etext-value"]) {
     assert.ok(accountInputErrors({ ...account, password }).includes("password"));
   }
 });

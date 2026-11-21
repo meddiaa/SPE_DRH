@@ -1,5 +1,5 @@
 export const accountRoles = Object.freeze(["employee", "hr", "admin"]);
-export const accountPasswordPolicy = Object.freeze({ minLength: 10, maxLength: 128, generatedLength: 20 });
+export const accountPasswordPolicy = Object.freeze({ minLength: 8, maxLength: 128, generatedLength: 20 });
 export const documentTemplateLimits = Object.freeze({ titleCharacters: 150, bodyCharacters: 12000, requestBytes: 64 * 1024 });
 
 export function accountInputErrors(input) {

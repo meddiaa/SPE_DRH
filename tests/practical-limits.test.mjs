@@ -9,10 +9,11 @@ import { createHash, randomBytes } from "node:crypto";
 import { createPersonnelProtection } from "../server/lib/personnel-protection.mjs";
 import { buildAdminDocument } from "../server/lib/admin-document-template.mjs";
 
-test("ten-character managed passwords are accepted while shorter or unsafe values remain rejected", () => {
+test("eight-character managed passwords are accepted without composition requirements", () => {
   const input = { username: "synthetic@example.test", employeeId: 7, expectedCivilVersion: 1, role: "employee" };
-  assert.deepEqual(accountInputErrors({ ...input, password: "a".repeat(10) }), []);
-  for (const password of ["a".repeat(9), "a".repeat(129), "ten\ncharacters"])
+  for (const password of ["a".repeat(8), "simplepw", "two words"])
+    assert.deepEqual(accountInputErrors({ ...input, password }), []);
+  for (const password of ["a".repeat(7), "a".repeat(129), "ten\ncharacters"])
     assert.ok(accountInputErrors({ ...input, password }).includes("password"));
 });
 
