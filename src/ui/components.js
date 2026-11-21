@@ -26,6 +26,8 @@ export const dialogCloseButton = (s, action, disabled = false) =>
 export const pageHeading = (title, intro = "", action = "") =>
   `<div class="page-heading"><div><h1>${title}</h1>${intro ? `<p>${intro}</p>` : ""}</div>${action}</div>`;
 export const card = (content, className = "") => `<section class="card ${className}">${content}</section>`;
+export const listCard = (title, action, content) =>
+  card(`<div class="card-heading"><h2>${title}</h2>${action}</div>${content}`);
 export const stat = (value, label, color = "blue", action = "") =>
   `<${action ? "button type=\"button\"" : "div"} class="stat-card stat-card--${color}" ${action ? `data-action="${action}"` : ""}><span class="stat-card__value">${value}</span><span class="stat-card__label">${label}</span></${action ? "button" : "div"}>`;
 export const pill = (s, lang) => `<span class="status-pill status--${h(s)}">${h(t(lang, s))}</span>`;

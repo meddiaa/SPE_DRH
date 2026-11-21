@@ -1,6 +1,6 @@
 import { t, matchesSearch } from "../../shared/i18n.js";
 import { leaveDurationPolicy } from "../../shared/leave-rules.js";
-import { h, button, dialogCloseButton, pageHeading, card } from "../../ui/components.js";
+import { h, button, dialogCloseButton, pageHeading, card, listCard } from "../../ui/components.js";
 
 import { adminEditorActions, adminEditorDialog, adminNameFields, adminNameSummary } from "./management-views.js";
 import { managementLabel as label } from "./management-labels.js";
@@ -44,7 +44,8 @@ export function leaveTypes(s) {
   if (s.leaveLoading) return heading + card(`<p role="status">${t(s.lang, "checkingSession")}</p>`);
   const filters = `<div class="filters"><div class="field field--search"><label for="leave-search">${t(s.lang, "search")}</label><input class="filter-input" id="leave-search" type="search" value="${h(s.leaveSearch)}" placeholder="${t(s.lang, "leaveSearchHint")}"></div>
     <div class="field"><label for="leave-status">${t(s.lang, "status")}</label><select class="filter-input" id="leave-status">${["active", "retired", "all"].map(status => `<option value="${status}" ${s.leaveStatusFilter === status ? "selected" : ""}>${t(s.lang, status === "all" ? "catalogAllStatuses" : status === "active" ? "catalogActive" : "catalogRetiredStatus")}</option>`).join("")}</select></div></div>`;
-  const list = card(`<div class="card-heading"><h2>${t(s.lang, "leaveTypes")}</h2>${button(t(s.lang, "reload"), "reload-leave-types", "secondary", s.leaveLoading || s.leaveBusy ? "disabled" : "")}</div>${filters}<div id="leave-results">${leaveResults(s)}</div>`);
+  const list = listCard(t(s.lang, "leaveTypes"), button(t(s.lang, "reload"), "reload-leave-types", "secondary", s.leaveLoading || s.leaveBusy ? "disabled" : ""),
+    `${filters}<div id="leave-results">${leaveResults(s)}</div>`);
   const draft = s.leaveDraft;
   const editing = !!draft.editTypeId;
   const selected = editing && s.leaveTypes.find(type => type.id === draft.editTypeId);

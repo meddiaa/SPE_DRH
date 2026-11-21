@@ -217,7 +217,7 @@ function draw(focusHeading = false) {
   notificationPanel.capture();
   const oldEditor = app.querySelector(adminEditorSelector);
   const previousControl = document.activeElement;
-  const searchSelection = previousControl?.id === "management-search"
+  const searchSelection = ["management-search", "user-search"].includes(previousControl?.id)
     ? [previousControl.selectionStart, previousControl.selectionEnd, previousControl.selectionDirection] : null;
   const previousScroll = window.scrollY || 0;
   const sidebarScroll = app.querySelector(".sidebar__links")?.scrollTop || 0;
@@ -254,7 +254,7 @@ function draw(focusHeading = false) {
     const search = adminEditor.querySelector("#management-search");
     const focus = retained || invalid || search || adminEditor.querySelector("h2");
     focus?.focus({ preventScroll: !invalid || Boolean(retained) });
-    if (focus === search && searchSelection) search.setSelectionRange(...searchSelection);
+    if (focus === search && previousControl?.id === search?.id && searchSelection) search.setSelectionRange(...searchSelection);
   } else if (state.careerSupplements?.modal) {
     const control = state.careerSupplements.actionConfirmation
       ? app.querySelector('[data-action="career-supplement-action-confirm"]')
@@ -288,6 +288,10 @@ function draw(focusHeading = false) {
     app.querySelector('[data-action="cancel-leave-dialog"]')?.focus({ preventScroll: true });
   } else if (state.confirmAction) {
     app.querySelector('[data-action="cancel-confirm"]')?.focus({ preventScroll: true });
+  } else if (!focusHeading && state.page === "users" && ["user-search", "user-role"].includes(previousControl?.id)) {
+    const filter = document.getElementById(previousControl.id);
+    filter?.focus({ preventScroll: true });
+    if (searchSelection) filter?.setSelectionRange?.(...searchSelection);
   }
   if (state.catalogRevealTypeId && state.page === "documentCatalog" && !state.catalogLoading &&
       !state.catalogFormOpen && !state.catalogConfirmAction && !state.adminManagement?.mode && !state.actionConfirmation) {

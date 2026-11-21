@@ -583,6 +583,11 @@ button.stat-card:hover { border-color: #aeb9c2; transform: translateY(-1px); }
 .status--issued { color: #176a34; background: #e8f5eb; border-color: #c8e6d0; }
 .status--cancelled { color: #4b5660; background: #eff1f3; border-color: #d9dfe3; }
 .status--draft { color: #78520a; background: #fff7e5; border-color: #f1dfb2; }
+.account-role-badge { color: #4b5660; background: #eff1f3; border-color: #d9dfe3; white-space: normal; justify-self: start; }
+.account-role-badge::before { display: none; }
+.account-role-badge--hr { color: var(--hr-green-dark); background: var(--hr-green-pale); border-color: var(--hr-green-border); }
+.account-role-badge--admin { color: var(--institutional-blue-hover); background: var(--institutional-pale); border-color: #bdd4e2; }
+.user-accounts-table td { overflow-wrap: anywhere; }
 
 .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; }
 table { width: 100%; border-collapse: collapse; background: #fff; font-size: 14px; }

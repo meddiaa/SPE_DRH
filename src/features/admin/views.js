@@ -1,5 +1,5 @@
 import { t, matchesSearch } from "../../shared/i18n.js";
-import { h, button, dialogCloseButton, pageHeading, card, stat } from "../../ui/components.js";
+import { h, button, dialogCloseButton, pageHeading, card, listCard, stat } from "../../ui/components.js";
 import { hasPermission } from "../../app/access.js";
 import { adminEditorActions, adminEditorDialog, adminNameFields, adminNameSummary, templateEditorFields, templateReview } from "./management-views.js";
 import { managementLabel } from "./management-labels.js";
@@ -45,7 +45,8 @@ export function documentCatalog(s) {
   const filters = `<div class="filters"><div class="field field--search"><label for="catalog-search">${t(s.lang, "search")}</label><input class="filter-input" id="catalog-search" type="search" value="${h(s.catalogSearch)}" placeholder="${t(s.lang, "catalogSearchHint")}"></div>
     <div class="field"><label for="catalog-kind-filter">${t(s.lang, "catalogKind")}</label><select class="filter-input" id="catalog-kind-filter">${["all", "attestation", "certificat", "autre"].map(kind => `<option value="${kind}" ${s.catalogKindFilter === kind ? "selected" : ""}>${t(s.lang, kind === "all" ? "catalogAllKinds" : kind)}</option>`).join("")}</select></div>
     <div class="field"><label for="catalog-status">${t(s.lang, "status")}</label><select class="filter-input" id="catalog-status">${["active", "retired", "all"].map(status => `<option value="${status}" ${s.catalogStatusFilter === status ? "selected" : ""}>${t(s.lang, status === "all" ? "catalogAllStatuses" : status === "active" ? "catalogActive" : "catalogRetiredStatus")}</option>`).join("")}</select></div></div>`;
-  const list = card(`<div class="card-heading"><h2>${t(s.lang, "documentCatalog")}</h2>${button(t(s.lang, "reload"), "reload-catalog", "secondary")}</div>${filters}<div id="catalog-results">${catalogResults(s)}</div>`);
+  const list = listCard(t(s.lang, "documentCatalog"), button(t(s.lang, "reload"), "reload-catalog", "secondary"),
+    `${filters}<div id="catalog-results">${catalogResults(s)}</div>`);
   const { lang } = s;
   const disabled = s.catalogBusy ? "disabled" : "";
   const template = { language: draft.templateLanguage || lang, title: draft.templateTitle || "", body: draft.templateBody || "" };
