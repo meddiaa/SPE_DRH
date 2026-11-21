@@ -12,7 +12,8 @@ export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog,
   const allowed = permission => state.signedIn && state.role === "admin" && !state.presentationMode && hasPermission(state, permission);
   function reset() { generation++; password = ""; confirmationPassword = ""; letterheadFile = null; state.adminManagement = empty(); }
   reset();
-  const dirty = () => !!current()?.mode && (!!letterheadFile || !!password || !!current().reason || !!current().selected || JSON.stringify(current().draft) !== current().baseline);
+  const dirty = () => !!current()?.mode && (!!letterheadFile || !!password || !!current().reason || !!current().selected ||
+    (current().baseline !== "" && JSON.stringify(current().draft) !== current().baseline));
   function capture(form) {
     if (!form || !current().mode || current().busy || current().confirm || current().discard) return;
     const data = current(), value = key => form.elements?.namedItem?.(key)?.value ?? form.elements?.[key]?.value;
@@ -166,6 +167,8 @@ export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog,
       if (action === "create-user-account") void openAccount();
       else if (action === "edit-document-template") void openTemplate(target.dataset.id);
       else if (action === "edit-shared-letterhead") void openTemplate("", true);
+      else if (action === "management-reload-template" && !current().loading && !current().baseline &&
+        ["template", "letterhead"].includes(current().mode)) void openTemplate(current().typeId, current().mode === "letterhead");
       else if (action === "management-close") { capture(form); close(); }
       else if (action === "management-discard" && current().discard && !current().busy) { reset(); draw(); }
       else if (action === "management-back" && !current().busy && !current().discard) { current().confirm = false; draw(); }

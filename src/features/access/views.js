@@ -14,7 +14,7 @@ export function userResults(state) {
 }
 
 export function usersPage(state) {
-  const actions = `${!state.presentationMode && hasPermission(state, "users.manage") ? button(managementLabel(state.lang, "createAccount"), "create-user-account", "success") : ""}${button(t(state.lang, "reload"), "reload-users", "secondary")}`;
+  const actions = `${!state.presentationMode && hasPermission(state, "users.manage") ? button(managementLabel(state.lang, "createAccount"), "create-user-account", "primary") : ""}${button(t(state.lang, "reload"), "reload-users", "secondary")}`;
   const heading = pageHeading(t(state.lang, "users"), t(state.lang, "usersIntro"), `<div class="button-row">${actions}</div>`);
   const feedback = state.accessLoading ? `<p role="status">${t(state.lang, "checkingSession")}</p>` :
     state.accessError ? `<p class="form-error" role="alert">${t(state.lang, state.accessError)}</p>` : userResults(state);

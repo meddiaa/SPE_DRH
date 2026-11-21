@@ -209,8 +209,14 @@ function restoreCareerActionFocus() {
   focusTarget?.focus({ preventScroll: true });
 }
 
+let adminEditorOpener = null;
+const adminEditorSelector = ".admin-editor-dialog";
+const adminEditorControls = 'button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), a[href], summary';
+
 function draw(focusHeading = false) {
   notificationPanel.capture();
+  const oldEditor = app.querySelector(adminEditorSelector);
+  const previousControl = document.activeElement;
   const previousScroll = window.scrollY || 0;
   const sidebarScroll = app.querySelector(".sidebar__links")?.scrollTop || 0;
   document.documentElement.lang = state.lang;
@@ -222,17 +228,30 @@ function draw(focusHeading = false) {
   adminManagement.restoreCredentials(app.querySelector("#management-form"));
   workspaceScrolling.sync();
   notificationPanel.sync();
+  const adminEditor = app.querySelector(adminEditorSelector);
+  if (oldEditor && !adminEditor && !state.actionConfirmation) {
+    const opener = adminEditorOpener;
+    adminEditorOpener = null;
+    if (opener) {
+      const restored = [...(app.querySelectorAll?.("[data-action]") || [])]
+        .find(control => control.dataset.action === opener.action && control.dataset.id === opener.id);
+      restored?.focus({ preventScroll: true });
+    }
+  }
 
   rememberPageLocation(state);
   const sidebar = app.querySelector(".sidebar__links");
   if (sidebar) sidebar.scrollTop = sidebarScroll;
   if (state.actionConfirmation) {
     app.querySelector('[data-action="action-cancel"]')?.focus({ preventScroll: true });
-  } else if (state.adminManagement?.mode) {
-    const managementFocus = app.querySelector('.admin-management-dialog [aria-invalid="true"]') ||
-      app.querySelector('#management-search, #management-username, [data-action="management-save"]') ||
-      app.querySelector('.admin-management-dialog button:not(:disabled)');
-    managementFocus?.focus({ preventScroll: true });
+  } else if (adminEditor?.querySelector) {
+    const invalid = adminEditor.querySelector('[aria-invalid="true"]');
+    const action = oldEditor?.contains?.(previousControl) && previousControl.dataset?.action;
+    const retained = ["management-generate-password", "management-toggle-password"].includes(action)
+      ? adminEditor.querySelector(`[data-action="${action}"]`) : null;
+    const search = adminEditor.querySelector("#management-search");
+    const focus = retained || invalid || search || adminEditor.querySelector("h2");
+    focus?.focus({ preventScroll: !invalid || Boolean(retained) });
   } else if (state.careerSupplements?.modal) {
     const control = state.careerSupplements.actionConfirmation
       ? app.querySelector('[data-action="career-supplement-action-confirm"]')
@@ -262,10 +281,6 @@ function draw(focusHeading = false) {
     app.querySelector("#career-record-reason, .confirm-dialog [data-action='career-record-cancel-save']")?.focus({ preventScroll: true });
   } else if (state.catalogConfirmAction || state.leaveConfirmAction) {
     app.querySelector(".confirm-dialog [data-action^='cancel-']")?.focus({ preventScroll: true });
-  } else if (state.catalogFormOpen) {
-    app.querySelector("#catalog-kind")?.focus({ preventScroll: true });
-  } else if (state.leaveFormOpen) {
-    app.querySelector("#leave-nameFr")?.focus({ preventScroll: true });
   } else if (state.leaveDecision) {
     app.querySelector('[data-action="cancel-leave-dialog"]')?.focus({ preventScroll: true });
   } else if (state.confirmAction) {
@@ -485,6 +500,8 @@ function handleActionClick(event, confirmed = false) {
   if (action === "action-confirm") { void actionConfirmation.confirm(); return; }
   if (action === "action-cancel") { actionConfirmation.cancel(); return; }
   if (state.actionConfirmation) return;
+  if (["create-user-account", "edit-document-template", "edit-shared-letterhead", "show-catalog-form", "show-leave-form", "edit-leave-type"].includes(action) &&
+      !app.querySelector(adminEditorSelector)) adminEditorOpener = { action, id: target.dataset.id };
   if (adminManagement.handle(action, target, app.querySelector("#management-form"))) return;
   if (action === "template-insert-field") { adminManagement.insertToken(target.dataset.key, target.closest("form")); return; }
   if (state.adminManagement?.mode && action !== "language") return;
@@ -675,7 +692,6 @@ function handleActionClick(event, confirmed = false) {
     state.catalogError = "";
     state.catalogDuplicateTypeId = null;
     draw();
-    app.querySelector("#catalog-kind")?.focus();
   } else if (action === "cancel-catalog-form") {
     state.catalogFormOpen = false;
     state.catalogDraft = { kind: "attestation", nameFr: "", nameEn: "", nameAr: "" };
@@ -860,10 +876,17 @@ app.addEventListener("click", event => handleActionClick(event));
 app.addEventListener("change", event => {
   if (event.target.closest?.("#management-form")) {
     adminManagement.capture(event.target.form);
-    if (event.target.name === "templateLanguage") draw();
+    if (event.target.name !== "templateLanguage") return;
+  }
+  if (event.target.name === "templateLanguage" && event.target.closest?.("#management-form, #catalog-form")) {
+    const language = event.target.value;
+    for (const name of ["templateTitle", "templateBody"]) {
+      const input = event.target.form.elements.namedItem(name);
+      input.lang = language;
+      input.dir = language === "ar" ? "rtl" : "ltr";
+    }
     return;
   }
-  if (event.target.closest?.("#catalog-form") && event.target.name === "templateLanguage") { captureDialogDrafts(); draw(); return; }
   if (event.target.closest?.("#career-supplement-form")) { careerSupplements.capture(event.target.form); return; }
   if (state.actionConfirmation) return;
   if (event.target.closest?.("#career-history-form")) {
@@ -1201,11 +1224,17 @@ app.addEventListener("keydown", event => {
     else if (state.careerFormOpen) handleActionClick({ target: { closest: () => ({ dataset: { action: "cancel-career-form" } }) } });
   } else if (event.key === "Tab") {
     const confirmation = state.actionConfirmation ? app.querySelector('[aria-labelledby="action-confirmation-title"]') : null;
+    const editor = !confirmation && app.querySelector(adminEditorSelector);
     const selectors = state.careerSupplements?.modal ? ".career-supplement-dialog button:not(:disabled), .career-supplement-dialog input:not(:disabled), .career-supplement-dialog select:not(:disabled), .career-supplement-dialog textarea:not(:disabled)" :
       state.careerHistory?.modal && !state.careerHistory.actionConfirmation ? ".career-history-dialog button:not(:disabled), .career-history-dialog input:not(:disabled), .career-history-dialog select:not(:disabled), .career-history-dialog textarea:not(:disabled)" : ".confirm-dialog button:not(:disabled), .confirm-dialog input:not(:disabled), .confirm-dialog select:not(:disabled), .confirm-dialog textarea:not(:disabled)";
-    const controls = confirmation ? [...confirmation.querySelectorAll("button:not(:disabled)")] : [...(app.querySelectorAll?.(selectors) || [])];
-    if (!controls.length) return;
-    if (!controls.includes(document.activeElement)) { event.preventDefault(); controls[0].focus(); }
+    const controls = confirmation ? [...confirmation.querySelectorAll("button:not(:disabled)")] :
+      editor?.querySelectorAll ? [...editor.querySelectorAll(adminEditorControls)].filter(control => control.getClientRects().length &&
+        !(control.type === "radio" && !control.checked)) : [...(app.querySelectorAll?.(selectors) || [])];
+    if (!controls.length) {
+      if (editor) event.preventDefault();
+      return;
+    }
+    if (!controls.includes(document.activeElement)) { event.preventDefault(); (event.shiftKey ? controls.at(-1) : controls[0]).focus(); }
     else if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls.at(-1).focus(); }
     else if (!event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0].focus(); }
   }
