@@ -456,3 +456,56 @@ test("career outputs require RH and CSRF, preserve saved data and commit auditab
     }
   } finally { await pool.query("DROP TRIGGER block_career_output_audit"); }
 });
+
+test("registry mode audits synthetic lookups and requires verified identity before saving", async () => {
+  const raw = civilData(5555);
+  const identity = {
+    nin: raw.nin, firstNameAr: raw.firstNameAr, familyNameAr: raw.familyNameAr,
+    firstNameLatin: raw.firstNameLatin, familyNameLatin: raw.familyNameLatin, birthDate: raw.birthDate,
+    birthPlace: "Synthetic birthplace", birthRegistryCommuneCode: "00321"
+  };
+  let lookups = 0;
+  const registry = { async lookup(nin) { lookups++; assert.equal(nin, identity.nin); return identity; } };
+  const { createPersonnelProtection } = await import("../server/lib/personnel-protection.mjs");
+  const options = { database: pool, seedDemo: false, logger() {}, civilRegistry: registry,
+    personnelProtection: createPersonnelProtection({ PERSONNEL_ENCRYPTION_KEY: key }) };
+  await assert.rejects(createPortalServer(options), /Disable demo staff accounts/u);
+  await new Promise(resolve => server.close(resolve));
+  await pool.execute("UPDATE users SET account_status='DISABLED' WHERE username=?", ["admin"]);
+  await pool.execute(`UPDATE users u JOIN user_profiles p ON p.user_id=u.user_id
+    SET u.username=?, p.public_id=? WHERE u.username=?`, ["registry-tester@example.invalid", "registry-test-staff", "rh@example.com"]);
+  server = await createPortalServer(options);
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+  hr = await login("registry-tester@example.invalid", "rhrh");
+  employee = await login("employee@example.com", "employee");
+  const path = "/api/hr/civil-registry/lookup";
+  assert.equal((await request(path, { session: employee, data: { nin: identity.nin } })).status, 403);
+  assert.equal((await request(path, { token: "bad", data: { nin: identity.nin } })).status, 403);
+  assert.equal(lookups, 0);
+  assert.equal((await request("/api/hr/form-references")).body.civilRegistryRequired, true);
+  const lookup = await request(path, { data: { nin: identity.nin } });
+  assert.equal(lookup.status, 200);
+  assert.deepEqual(lookup.body.identity, identity);
+  assert.equal(lookups, 1);
+  const data = { ...raw, ...identity };
+  for (const field of ["birthWilaya", "birthDaira", "birthCommune"]) delete data[field];
+  const first = `${apiRoot}/civil`;
+  assert.equal((await request(first, { data: { data, expectedVersion: 0 } })).status, 422);
+  const proof = lookup.body.proof;
+  const forged = { ...data, birthPlace: "Edited registry birthplace" };
+  assert.equal((await request(first, { data: { data: forged, expectedVersion: 0, lookupProof: proof } })).status, 422);
+  const saved = await request(first, { data: { data, expectedVersion: 0, lookupProof: proof } });
+  assert.equal(saved.status, 201);
+  assert.equal(saved.body.record.data.birthRegistryCommuneCode, "00321");
+  assert.equal(saved.body.record.data.civilRegistryVerified, true);
+  assert.equal(Object.hasOwn(saved.body.record.data, "birthWilaya"), false);
+  const read = await request(`/api/hr/employees/${saved.body.employee.id}/career-records`);
+  assert.equal(read.body.civilRegistryRequired, true);
+  assert.equal(read.body.records.civil.data.birthPlace, identity.birthPlace);
+  const [audit] = await pool.execute("SELECT action_type, new_values, description FROM audit_logs WHERE entity_type = ?", ["CIVIL_REGISTRY_LOOKUP"]);
+  assert.deepEqual(audit.map(item => item.action_type).sort(), ["OTHER", "READ"]);
+  assert.ok(!JSON.stringify(audit).includes(identity.nin));
+  assert.ok(!JSON.stringify(audit).includes(identity.birthPlace));
+  assert.ok(!JSON.stringify(audit).includes(proof));
+});

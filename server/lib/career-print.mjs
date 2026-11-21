@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
-import { civilStatusFields, civilStatusGroups } from "../../src/features/hr/civil-status-fields.js";
+import { civilStatusFields, savedCivilStatusGroups } from "../../src/features/hr/civil-status-fields.js";
 import { administrativeStatusForms } from "../../src/features/hr/administrative-status-fields.js";
 import { isFormReferenceField, resolveFormReferenceField } from "../../src/features/hr/form-reference-fields.js";
 
 const sections = [
   { id: "civil", key: "civil", labels: { fr: "État civil", en: "Civil status", ar: "الحالة المدنية" },
     empty: { fr: "Aucun dossier d’état civil enregistré", en: "No civil status record is saved", ar: "لا يوجد سجل للحالة المدنية" },
-    groups: civilStatusGroups, fields: civilStatusFields },
+    fields: civilStatusFields },
   { id: "initial", key: "careerInitialSituation", labels: { fr: "Situation administrative initiale", en: "Initial administrative situation", ar: "الوضعية الإدارية الأولية" },
     empty: { fr: "Aucun dossier de situation initiale enregistré", en: "No initial administrative record is saved", ar: "لا يوجد سجل للوضعية الإدارية الأولية" },
     form: administrativeStatusForms.careerInitialSituation },
@@ -83,7 +83,7 @@ function valueMarkup(value, field) {
 function renderGroups(section, record, lang, formSnapshot, referenceSnapshot) {
   const data = record?.data && typeof record.data === "object" ? record.data : {};
   const fieldMap = new Map((section.fields ?? section.form.fields).map(field => [field.name, field]));
-  const groups = section.groups ?? section.form.groups;
+  const groups = section.id === "civil" ? savedCivilStatusGroups(data) : section.form.groups;
   return groups.map(group => {
     const entries = group.fields.map(name => {
       const field = fieldMap.get(name);

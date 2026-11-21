@@ -582,6 +582,8 @@ function handleActionClick(event, confirmed = false) {
     void careerRecords.loadCivilChoices(Number(target.dataset.page));
   } else if (action === "career-record-link") {
     void careerDossier.openLinked(target.dataset.page, target.dataset.employeeId);
+  } else if (action === "civil-status-registry-lookup") {
+    void civilStatus.lookupRegistry(app.querySelector("#civil-status-form"));
   } else if (action === "civil-status-edit") {
     civilStatus.edit(target.dataset.step ? Number(target.dataset.step) : 1);
   } else if (action === "civil-status-back") {
@@ -879,8 +881,7 @@ app.addEventListener("change", event => {
     return;
   }
   if (event.target.id?.startsWith("civil-")) {
-    civilStatus.updateField(event.target.name, event.target.value);
-    refreshCareerComputedControls(state, app);
+    updateCivilStatusInput(event.target);
     return;
   }
   if (event.target.id === "leave-type") {
@@ -1061,6 +1062,19 @@ function updatePaperInput(control) {
   return true;
 }
 
+function updateCivilStatusInput(control) {
+  const status = state.civilStatusRegistry;
+  civilStatus.updateField(control.name, control.value);
+  if (state.civilStatusRegistry !== status) {
+    const { selectionStart, selectionEnd, selectionDirection } = control;
+    draw();
+    const input = document.getElementById(control.id);
+    input?.focus({ preventScroll: true });
+    if (selectionStart !== null) input?.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+  }
+  refreshCareerComputedControls(state, app);
+}
+
 app.addEventListener("input", event => {
   if (event.target.closest?.("#management-form")) { adminManagement.capture(event.target.form); return; }
   if (event.target.closest?.("#career-supplement-form")) { careerSupplements.capture(event.target.form); return; }
@@ -1076,8 +1090,7 @@ app.addEventListener("input", event => {
     return;
   }
   if (event.target.id?.startsWith("civil-")) {
-    civilStatus.updateField(event.target.name, event.target.value);
-    refreshCareerComputedControls(state, app);
+    updateCivilStatusInput(event.target);
     return;
   }
   if (event.target.id === "queue-search") {

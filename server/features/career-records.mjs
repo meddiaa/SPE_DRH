@@ -13,7 +13,7 @@ const idFrom = text => {
 };
 const badText = (value, max) => value.length > max || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value);
 
-export function createCareerRecordsFeature(auth, pool, protection) {
+export function createCareerRecordsFeature(auth, pool, protection, { civilRegistryRequired = false, registryProof } = {}) {
   async function handle(request, response, pathname) {
     const list = pathname === "/api/hr/career-records";
     const civilCreate = pathname === "/api/hr/career-records/civil";
@@ -70,7 +70,8 @@ export function createCareerRecordsFeature(auth, pool, protection) {
           history: result.history, page: result.page, pageSize: result.pageSize, total: result.total
         } : {
           employee: result.employee, records: result.records, links: result.links, references: result.references,
-          formReferences: result.formReferences
+          formReferences: result.formReferences,
+          ...(civilRegistryRequired || result.records?.civil?.data?.civilRegistryVerified ? { civilRegistryRequired: true } : {})
         }) : errorBody(result));
         return true;
       }
@@ -81,15 +82,19 @@ export function createCareerRecordsFeature(auth, pool, protection) {
       const parsed = await readJsonBody(request);
       const body = parsed.value;
       const allowed = new Set(["data", "expectedVersion", "expectedCivilVersion", "reason"]);
+      if (section === "civil") allowed.add("lookupProof");
       if (parsed.error || !body || Object.keys(body).some(key => !allowed.has(key)) ||
           !body.data || typeof body.data !== "object" || Array.isArray(body.data) ||
           !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0 ||
           (body.expectedCivilVersion !== undefined && (!Number.isSafeInteger(body.expectedCivilVersion) || body.expectedCivilVersion < 0)) ||
-          (body.reason !== undefined && (typeof body.reason !== "string" || body.reason.length > 500 || badText(body.reason, 500)))) {
+          (body.reason !== undefined && (typeof body.reason !== "string" || body.reason.length > 500 || badText(body.reason, 500))) ||
+          (body.lookupProof !== undefined && (typeof body.lookupProof !== "string" || body.lookupProof.length > 100))) {
         sendJson(response, parsed.error || 400, { error: "Invalid career record" }); return true;
       }
       const result = await saveCareerRecord(pool, { ...common, section, employeeId, data: body.data,
         expectedVersion: body.expectedVersion, expectedCivilVersion: body.expectedCivilVersion, reason: body.reason,
+        civilRegistryRequired,
+        verifyCivilRegistry: data => registryProof?.verify(current.key, data, body.lookupProof) === true,
         authorize: mutationAuthorizer(auth, request, current, permission) }, protection);
       sendJson(response, result.status, result.status === 200 || result.status === 201 ? {
         employee: result.employee, record: result.record, links: result.links

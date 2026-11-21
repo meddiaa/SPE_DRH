@@ -73,6 +73,9 @@ export function validateCareerRecord(section, input, context = {}) {
   for (const field of fields) {
     if (!allowed.has(field.name)) continue;
     if (field.readonly || field.disabled || field.calculated) continue;
+    if (section === "civil" && (context.registry
+      ? ["birthWilaya", "birthDaira", "birthCommune"].includes(field.name)
+      : field.name === "birthRegistryCommuneCode")) continue;
     if ((section === "initial" || section === "current") && adminIdentityFields.has(field.name)) continue;
     const value = input[field.name];
     if (section === "civil" && field.name === "childrenCount" && isSingleMaritalStatus(result.maritalStatus)) {
@@ -88,7 +91,7 @@ export function validateCareerRecord(section, input, context = {}) {
     const careerField = section === "civil" ? field : resolveCareerReferenceField(field, context.references,
       { requireSnapshot: Object.hasOwn(context, "references") });
     const resolved = section === "civil"
-      ? resolveCivilStatusField(careerField, result, context.formReferences, { requireCatalog: Object.hasOwn(context, "formReferences") })
+      ? resolveCivilStatusField(careerField, result, context.formReferences, { requireCatalog: Object.hasOwn(context, "formReferences"), registry: context.registry })
       : resolveFormReferenceField(careerField, context.formReferences, result,
         { requireCatalog: Object.hasOwn(context, "formReferences") });
     const selectedValue = section !== "civil" && ["category", "seniorFunctionCategory"].includes(field.name) && typeof value === "string"

@@ -269,7 +269,12 @@ export async function saveCareerRecord(pool, input, protection) {
           record: publicRecord(rows[section], protection, employeeId), links: links(employeeId, employee.internal_code, rows), records };
       }
 
-      const validated = validateCareerRecord("civil", data, { internalCode: "pending", formReferences });
+      const previousCivil = prior.records.civil?.data;
+      const registry = input.civilRegistryRequired === true || previousCivil?.civilRegistryVerified === true;
+      if (registry && (!input.verifyCivilRegistry?.(data) || (previousCivil?.nin && previousCivil.nin !== data.nin))) {
+        return { status: 422, error: "CIVIL_REGISTRY_VERIFICATION_REQUIRED" };
+      }
+      const validated = validateCareerRecord("civil", data, { internalCode: "pending", formReferences, registry });
       if (validated.fields.length) return { status: 400, error: "Invalid fields", fields: validated.fields };
       const ninHmac = protection.blindIndex(validated.data.nin, "nin");
       const socialHmac = protection.blindIndex(validated.data.socialSecurityNumber, "socialSecurityNumber");
@@ -311,12 +316,19 @@ export async function saveCareerRecord(pool, input, protection) {
       }
       const version = expectedVersion + 1;
       const civilData = { ...validated.data, internalCode: code };
+      if (registry) {
+        civilData.civilRegistryVerified = true;
+        // Historical locations remain readable; newly verified records get the registry place and code.
+        for (const key of ["birthWilaya", "birthDaira", "birthCommune"]) {
+          if (typeof previousCivil?.[key] === "string") civilData[key] = previousCivil[key];
+        }
+      }
       await putRecord(db, { employeeId, section, version, data: civilData, reason, userId, protection,
         exists: Boolean(current), ninHmac, socialHmac, codeCounter, formReferenceVersionId: formReferences.versionId });
       await appendAudit(db, { userId, action: expectedVersion ? "UPDATE" : "CREATE", entityType: "CAREER_RECORD",
         entityId: employeeId, ip, description: `RH civil career record ${expectedVersion ? "updated" : "created"}`,
-        oldValues: expectedVersion ? { section, version: expectedVersion, internalCode: previousInternalCode } : null,
-        newValues: { section, version, internalCode: code } });
+        oldValues: expectedVersion ? { section, version: expectedVersion, ...(!registry ? { internalCode: previousInternalCode } : {}) } : null,
+        newValues: { section, version, ...(registry ? { identitySource: "CIVIL_REGISTRY" } : { internalCode: code }) } });
       const { rows, records } = await versionsWithData(db, employeeId, protection);
       return { status: expectedVersion ? 200 : 201, employee: employeeView(employee),
         record: publicRecord(rows[section], protection, employeeId), links: links(employeeId, employee.internal_code, rows), records };

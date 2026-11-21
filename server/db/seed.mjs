@@ -16,6 +16,14 @@ const demoAccounts = [
   { username: "employee@example.com", password: "employee", number: "EMP-00128", publicId: "employee", name: "Samira Benali", role: "employee" }
 ];
 
+export async function hasActiveDemoStaff(pool) {
+  const [admin, hr] = demoAccounts;
+  const [rows] = await pool.execute(`SELECT 1 FROM users u LEFT JOIN user_profiles p ON p.user_id = u.user_id
+    WHERE u.account_status = 'ACTIVE' AND (u.username IN (?, ?) OR p.public_id IN (?, ?)) LIMIT 1`,
+  [admin.username, hr.username, admin.publicId, hr.publicId]);
+  return rows.length > 0;
+}
+
 export async function seedDevelopment(pool) {
   const hasher = createPasswordHasher();
   const encoded = [];

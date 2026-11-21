@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { inTransaction } from "./mysql.mjs";
 
 function keyFor(scope, address) {
-  if (!["LOGIN", "LOGIN_ACCOUNT", "REGISTRATION"].includes(scope) || typeof address !== "string" || address.length > 200) {
+  if (!["LOGIN", "LOGIN_ACCOUNT", "REGISTRATION", "CIVIL_REGISTRY"].includes(scope) || typeof address !== "string" || address.length > 200) {
     throw new Error("Invalid rate limit key");
   }
   return createHash("sha256").update(`${scope}\0${address}`).digest();

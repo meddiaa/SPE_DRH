@@ -37,6 +37,7 @@ const entityLabels = {
   personnel: ["Personnel", "Personnel", "الموظفون"],
   references: ["Référentiels", "Reference data", "البيانات المرجعية"],
   security: ["Sécurité", "Security", "الأمن"],
+  civilRegistry: ["Consultation de l’état civil", "Civil registry lookup", "استعلام الحالة المدنية"],
   activity: ["Historique", "Activity history", "سجل النشاطات"],
   generic: ["Dossier", "Record", "سجل"]
 };
@@ -47,7 +48,8 @@ export const activityLabel = (lang, key) => uiLabels[key]?.[localeIndex(lang)] ?
 export const activityActionLabel = (lang, action) => actionLabels[action]?.[localeIndex(lang)] ?? unknownAction[localeIndex(lang)];
 
 export function activityEntityLabel(lang, type) {
-  const category = type === "SECURITY_EVENT" ? "security" : type === "ACTIVITY_FEED" ? "activity" :
+  const category = type === "CIVIL_REGISTRY_LOOKUP" ? "civilRegistry" :
+    type === "SECURITY_EVENT" ? "security" : type === "ACTIVITY_FEED" ? "activity" :
     /^(USER|ACCOUNT|REGISTRATION)/u.test(type) ? "account" :
       /^(EMPLOYEE|CAREER)/u.test(type) ? "career" :
         /^(DOCUMENT|PAPER_NOTIFICATION|MINISTRY_LETTERHEAD)/u.test(type) ? "documents" :

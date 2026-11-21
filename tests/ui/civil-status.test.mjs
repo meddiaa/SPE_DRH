@@ -10,12 +10,12 @@ const stateFor = (overrides = {}) => ({
 });
 
 test("civil status metadata models the workbook's 23 required inputs and deferred internal code", () => {
-  assert.equal(civilStatusFields.length, 25);
+  assert.equal(civilStatusFields.length, 26);
   assert.deepEqual(civilStatusGroups.map(group => group.fields.length), [5, 7, 6, 3, 3, 1]);
   assert.equal(civilStatusFields.filter(field => field.required && !field.readonly).length, 23);
   assert.deepEqual(civilStatusFields.map(field => field.name), [
     "firstNameAr", "familyNameAr", "familyNameLatin", "firstNameLatin", "birthDate", "birthWilaya",
-    "birthDaira", "birthCommune", "birthPlace", "birthDateEstimated", "fatherFirstNameAr", "fatherFirstNameLatin",
+    "birthDaira", "birthCommune", "birthPlace", "birthRegistryCommuneCode", "birthDateEstimated", "fatherFirstNameAr", "fatherFirstNameLatin",
     "motherFirstNameAr", "motherFirstNameLatin", "motherFamilyNameAr", "motherFamilyNameLatin", "gender",
     "maritalStatus", "childrenCount", "nin", "socialSecurityNumber", "address", "phone", "birthActNumber", "internalCode"
   ]);
@@ -134,4 +134,29 @@ test("civil status progress uses standard navigation and marks review groups", (
   const review = civilStatus(stateFor({ lang: "en", civilStatusPhase: "review" }));
   assert.match(review, /class="civil-status-group civil-status-group--review"/u);
   assert.doesNotMatch(review, /Incomplete preview/u);
+});
+
+test("registry mode puts the NIN lookup before the locked identity fields in each supported language", () => {
+  const labels = { fr: /Vérifier le NIN/u, en: /Verify NIN/u, ar: /التحقق من رقم التعريف/u };
+  for (const [lang, label] of Object.entries(labels)) {
+    const html = civilStatus(stateFor({ lang, presentationMode: false, careerRecordMode: "create",
+      careerWorkbookContext: { civilRegistryRequired: true } }));
+    assert.match(html, label);
+    assert.match(html, /data-action="civil-status-registry-lookup"/u);
+    assert.match(html, /<input[^>]*name="firstNameLatin"[^>]*readonly/u);
+    assert.ok(html.indexOf('name="nin"') < html.indexOf('name="firstNameLatin"'));
+  }
+  assert.doesNotMatch(civilStatus(stateFor()), /civil-status-registry-lookup/u);
+});
+
+test("registry birth inputs show the verified birthplace code without local geography selectors", () => {
+  const html = civilStatus(stateFor({ presentationMode: false, careerRecordMode: "edit", careerRecordVersion: 2,
+    civilStatusStep: 2, careerWorkbookContext: { civilRegistryRequired: true },
+    civilStatusRegistry: { status: "verified", fields: ["birthPlace", "birthDateEstimated", "birthRegistryCommuneCode"] },
+    civilStatusDraft: { birthPlace: "Adrar", birthDateEstimated: "لا", birthRegistryCommuneCode: "0042" }
+  }));
+  assert.match(html, /<input[^>]*name="birthPlace"[^>]*readonly[^>]*value="Adrar"/u);
+  assert.match(html, /<input[^>]*name="birthRegistryCommuneCode"[^>]*readonly[^>]*value="0042"/u);
+  assert.match(html, /<select[^>]*name="birthDateEstimated"[^>]*disabled/u);
+  assert.doesNotMatch(html, /name="birth(Wilaya|Daira|Commune)"/u);
 });

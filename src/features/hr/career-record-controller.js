@@ -1,6 +1,7 @@
 import { canPage, hasPermission } from "../../app/access.js";
 import { careerRecordSections, getCareerFormReferences, getEmployeeCareerRecords, listCareerRecords, saveCivilCareerRecord, saveEmployeeCareerRecord } from "./career-record-api.js";
 import { civilStatusFields } from "./civil-status-fields.js";
+import { civilRegistryLegacyGeography, civilRegistryRequired } from "./civil-status-controller.js";
 import { administrativeStatusForms } from "./administrative-status-fields.js";
 
 const sectionFor = page => careerRecordSections[page];
@@ -160,7 +161,8 @@ export function createCareerRecordController({ state, civilStatus, administrativ
       if (version !== detailVersion || epoch !== state.authEpoch || state.page !== pageAtStart || !allowed(state) || state.careerSectionMode !== "form") return;
       const catalog = result.body?.catalog;
       if (!result.ok || !catalog?.versionId || !catalog.options || !catalog.geography) throw new Error("Form reference catalog unavailable");
-      state.careerWorkbookContext = { formReferences: catalog, formReferenceVersionId: catalog.versionId };
+      state.careerWorkbookContext = { formReferences: catalog, formReferenceVersionId: catalog.versionId,
+        civilRegistryRequired: result.body.civilRegistryRequired === true };
       state.careerRecordBusy = false;
       if (page === "careerCivilStatus") {
         state.careerRecordMode = "create";
@@ -284,6 +286,7 @@ export function createCareerRecordController({ state, civilStatus, administrativ
       state.civilStatusDraft = { ...emptyDraft(state.page), ...(record.data || {}) };
       state.careerWorkbookContext = { employeeId: result.body.employee?.id ?? employeeId,
         employeeNumber: result.body.employee?.employeeNumber,
+        civilRegistryRequired: result.body.civilRegistryRequired === true,
         internalCode: result.body.links?.internalCode || result.body.employee?.internalCode || "", ...formCatalogContext };
       state.civilStatusPhase = "edit";
       state.civilStatusStep = 1;
@@ -326,6 +329,15 @@ export function createCareerRecordController({ state, civilStatus, administrativ
   async function confirmSave() {
     if (!allowed(state) || state.careerRecordBusy || !state.careerRecordConfirm) return;
     const page = state.page;
+    const section = sectionFor(page);
+    const registry = section === "civil" && civilRegistryRequired(state);
+    const lookupProof = registry ? civilStatus.lookupProof() : null;
+    if (registry && !lookupProof) {
+      state.careerRecordConfirm = false;
+      civilStatus.requireRegistryLookup();
+      draw(true);
+      return;
+    }
     const employeeId = state.careerSelectedEmployeeId;
     const epoch = state.authEpoch;
     const version = ++saveVersion;
@@ -340,19 +352,29 @@ export function createCareerRecordController({ state, civilStatus, administrativ
     const ownsSave = () => version === saveVersion && epoch === state.authEpoch && allowed(state) && state.page === page &&
       String(state.careerSelectedEmployeeId ?? "") === String(employeeId ?? "");
     const data = editableData(page, state[draftKey()]);
-    const section = sectionFor(page);
+    if (registry) for (const name of civilRegistryLegacyGeography) delete data[name];
+    else if (section === "civil") delete data.birthRegistryCommuneCode;
+    let verifyAgain = false;
     state.careerRecordBusy = true;
     state.careerRecordError = "";
     draw();
     try {
       const result = page === "careerCivilStatus" && !employeeId
-        ? await saveCivilCareerRecord(data, state.csrfToken)
+        ? await saveCivilCareerRecord(data, state.csrfToken, lookupProof)
         : await saveEmployeeCareerRecord(employeeId, section, {
           data, expectedVersion: recordVersion,
+          ...(lookupProof ? { lookupProof } : {}),
           ...(section !== "civil" ? { expectedCivilVersion: Number(state.careerRecordCivilVersion) } : {}),
           ...(updating ? { reason } : {})
         }, state.csrfToken);
       if (!ownsSave()) return;
+      if (section === "civil" && result.status === 422 && result.body?.error === "CIVIL_REGISTRY_VERIFICATION_REQUIRED") {
+        if (!registry) state.careerWorkbookContext = { ...state.careerWorkbookContext, civilRegistryRequired: true };
+        state.careerRecordConfirm = false;
+        civilStatus.requireRegistryLookup();
+        verifyAgain = true;
+        return;
+      }
       if (result.status === 400 && result.body?.error === "INVALID_FIELDS") {
         const allowedFields = new Set((page === "careerCivilStatus" ? civilStatusFields : administrativeStatusForms[page].fields)
           .filter(field => !field.readonly && !field.disabled).map(field => field.name));
@@ -384,7 +406,7 @@ export function createCareerRecordController({ state, civilStatus, administrativ
     } finally {
       if (ownsSave()) {
         state.careerRecordBusy = false;
-        draw();
+        draw(verifyAgain);
       }
     }
   }

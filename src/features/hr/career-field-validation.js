@@ -24,6 +24,7 @@ export function isValidCareerField(field, value, values = {}, { now = new Date()
       !nameScripts[field.nameScript].test(normalized)) return false;
   }
   if (field.validationRule === "nin") return isValidNin(value);
+  if (field.validationRule === "birthRegistryCommuneCode") return /^[0-9]{1,5}$/u.test(value);
   if (field.validationRule === "phone") return /^0[567][0-9]{8}$/u.test(value);
   if (field.validationRule === "socialSecurityNumber") {
     return /^[0-9]{14}$/u.test(value) && typeof values.birthDate === "string" &&

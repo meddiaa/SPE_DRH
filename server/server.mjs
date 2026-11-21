@@ -24,7 +24,10 @@ import { createActivityFeature } from "./features/activity.mjs";
 import { createPersonnelProtection } from "./lib/personnel-protection.mjs";
 import { openDatabase } from "./db/mysql.mjs";
 import { assertMigrated } from "./db/migrate.mjs";
-import { seedDevelopment } from "./db/seed.mjs";
+import { hasActiveDemoStaff, seedDevelopment } from "./db/seed.mjs";
+import { createCivilRegistryFeature } from "./features/civil-registry.mjs";
+import { civilRegistryConfig, createCivilRegistryClient } from "./lib/civil-registry-client.mjs";
+import { createCivilRegistryProof } from "./lib/civil-registry-proof.mjs";
 import { createPaperJobQueue } from "./db/paper-jobs.mjs";
 import { isLoopbackAddress, requestHasValidHost, setSecurityHeaders } from "./lib/http.mjs";
 import { sendErrorResponse } from "./lib/error-response.mjs";
@@ -43,7 +46,8 @@ export async function createPortalServer({
   database = null,
   seedDemo = process.env.DB_SEED_DEMO === "1",
   personnelProtection = undefined,
-  paperConverter = undefined
+  paperConverter = undefined,
+  civilRegistry = null
 } = {}) {
   if (environment !== "development") {
     throw new Error("Demo accounts cannot be enabled in production; configure a real authentication provider first");
@@ -51,11 +55,15 @@ export async function createPortalServer({
   if (!isLoopbackAddress(host)) {
     throw new Error("Demo accounts are restricted to a loopback bind address");
   }
+  if (civilRegistry && seedDemo) throw new Error("Civil registry requires dedicated staff accounts and demo seeding disabled");
 
   const root = await realpath(resolve(rootDir));
   const db = database || await openDatabase();
   try {
     await assertMigrated(db);
+    if (civilRegistry && await hasActiveDemoStaff(db)) {
+      throw new Error("Disable demo staff accounts before enabling the civil registry");
+    }
     if (seedDemo) await seedDevelopment(db);
   } catch (error) {
     if (!database) await db.end();
@@ -82,12 +90,15 @@ export async function createPortalServer({
   const leaveRequests = createLeaveRequestFeature(auth, db, protection, paperConverter, paperJobs);
   const notifications = createNotificationFeature(auth, db);
   const manualSignature = createManualSignatureFeature(auth, db);
-  const careerRecords = createCareerRecordsFeature(auth, db, protection);
+  const registryProof = civilRegistry && createCivilRegistryProof();
+  const civilRegistryLookup = createCivilRegistryFeature(auth, db, protection ? civilRegistry : null, registryProof);
+  const registryMode = { civilRegistryRequired: Boolean(civilRegistry), registryProof };
+  const careerRecords = createCareerRecordsFeature(auth, db, protection, registryMode);
   const careerHistory = createCareerHistoryFeature(auth, db, protection);
   const careerSupplements = createCareerSupplementsFeature(auth, db, protection);
   const careerExports = createCareerExportsFeature(auth, db, protection);
   const careerReferences = createCareerReferencesFeature(auth, db);
-  const formReferences = createFormReferencesFeature(auth, db);
+  const formReferences = createFormReferencesFeature(auth, db, registryMode);
   const profile = createEmployeeProfileFeature(auth, db);
   const activity = createActivityFeature(auth, db);
   const handleAccess = createAccessHandler(auth, db);
@@ -131,6 +142,7 @@ export async function createPortalServer({
       if (await documents.handle(request, response, url.pathname)) return;
       if (await leaveRequests.handle(request, response, url.pathname)) return;
       if (await careerExports.handle(request, response, url.pathname)) return;
+      if (await civilRegistryLookup.handle(request, response, url.pathname)) return;
       if (await careerRecords.handle(request, response, url.pathname)) return;
       if (await careerHistory.handle(request, response, url.pathname)) return;
       if (await careerSupplements.handle(request, response, url.pathname)) return;
@@ -194,7 +206,9 @@ if (invokedDirectly) {
   const host = process.env.HOST || "127.0.0.1";
   const port = Number(process.env.PORT || 3000);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("PORT must be an integer between 0 and 65535");
-  const server = await createPortalServer({ environment: process.env.NODE_ENV || "development", host });
+  const registryConfig = civilRegistryConfig(process.env);
+  const civilRegistry = registryConfig ? createCivilRegistryClient(registryConfig) : null;
+  const server = await createPortalServer({ environment: process.env.NODE_ENV || "development", host, civilRegistry });
   server.once("error", error => {
     console.error(error.code === "EADDRINUSE" ? `Port ${port} is already in use. Stop the existing portal before restarting.` : "Portal server failed to start");
     server.close();

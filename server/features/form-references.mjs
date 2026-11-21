@@ -6,7 +6,7 @@ import { sendJson } from "../lib/http.mjs";
 
 const ROOT = "/api/hr/form-references";
 
-export function createFormReferencesFeature(auth, pool) {
+export function createFormReferencesFeature(auth, pool, { civilRegistryRequired = false } = {}) {
   async function handle(request, response, pathname) {
     if (pathname !== ROOT) return false;
     if (request.method !== "GET") {
@@ -28,7 +28,7 @@ export function createFormReferencesFeature(auth, pool) {
           newValues: { version: value.version, versionId: value.versionId } });
         return value;
       });
-      sendJson(response, 200, { catalog });
+      sendJson(response, 200, { catalog, ...(civilRegistryRequired ? { civilRegistryRequired: true } : {}) });
     } catch {
       sendJson(response, 503, { error: "Form reference catalog unavailable" });
     }

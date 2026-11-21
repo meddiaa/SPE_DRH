@@ -20,7 +20,7 @@ function reportFailure(failure) {
   try { failureHandler?.(failure); } catch { /* The request result remains authoritative. */ }
 }
 
-async function fetchResponse(path, options, epoch, readOnly = false) {
+async function fetchResponse(path, options, epoch, { readOnly = false, feedback = true } = {}) {
   let response;
   try {
     response = await fetch(path, { credentials: "same-origin", cache: "no-store", ...options });
@@ -28,7 +28,7 @@ async function fetchResponse(path, options, epoch, readOnly = false) {
     if (error?.name === "AbortError") throw error;
     const failure = failureDetails(0, null, epoch, options);
     if (readOnly) failure.uncertain = false;
-    reportFailure(failure);
+    if (feedback) reportFailure(failure);
     throw Object.assign(new Error(failure.error), failure);
   }
   if (response.status === 401 && state.authEpoch === epoch && !path.startsWith("/api/auth/")) {
@@ -43,14 +43,14 @@ async function fetchResponse(path, options, epoch, readOnly = false) {
 // These endpoints only read/export data, including exports that use POST for filters.
 export async function apiDownload(path, options = {}) {
   const epoch = state.authEpoch;
-  const response = await fetchResponse(path, options, epoch, true);
+  const response = await fetchResponse(path, options, epoch, { readOnly: true });
   if (!response.ok) reportFailure({ ...failureDetails(response.status, response, epoch, options), uncertain: false });
   return response;
 }
 
-export async function apiRequest(path, options = {}) {
+export async function apiRequest(path, options = {}, { feedback = true } = {}) {
   const epoch = state.authEpoch;
-  const response = await fetchResponse(path, options, epoch);
+  const response = await fetchResponse(path, options, epoch, { feedback });
   let body = null;
   let readable = response.status === 204 || options.method?.toUpperCase() === "HEAD";
   if (!readable && response.headers.get("content-type")?.includes("application/json")) {
@@ -66,7 +66,7 @@ export async function apiRequest(path, options = {}) {
   const failure = failureDetails(status, response, epoch, options, response.ok ? "UNEXPECTED_RESPONSE" : undefined);
   // Preserve structured field validation on 4xx responses; never trust a 5xx body.
   if (status >= 500 || !readable) body = publicError(status, { code: failure.code, requestId: failure.requestId });
-  reportFailure(failure);
+  if (feedback) reportFailure(failure);
   return { status, ok: false, body, failure };
 }
 

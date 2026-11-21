@@ -1,6 +1,6 @@
 import { t } from "../../shared/i18n.js";
 import { h, button, pageHeading, card, detailGrid, format } from "../../ui/components.js";
-import { civilStatusFields, civilStatusGroups } from "./civil-status-fields.js";
+import { civilStatusFields, savedCivilStatusGroups } from "./civil-status-fields.js";
 import { administrativeStatusForms } from "./administrative-status-fields.js";
 import { careerReviewGroups } from "./career-form-components.js";
 import { careerHistoryKinds, historyFields, historyLabel, historyEventDate } from "../../shared/career-history.js";
@@ -56,7 +56,7 @@ function savedCareerSections(state, career) {
         ? career.formReferences?.snapshots?.find(item => item.versionId === record.formReferenceVersionId) : career.formReferences?.active;
       const reviewState = { ...state, page, careerAdministrativeDraft: record.data, careerCalculationErrors: {},
         careerWorkbookContext: { references: references?.data, formReferences } };
-      const form = section === "civil" ? { fields: civilStatusFields, groups: civilStatusGroups } : administrativeStatusForms[page];
+      const form = section === "civil" ? { fields: civilStatusFields, groups: savedCivilStatusGroups(record.data) } : administrativeStatusForms[page];
       const content = careerReviewGroups(reviewState, form.fields, form.groups, record.data,
         { headingLevel: 3, showCalculationHints: false });
       return card(`<details class="employee-career-section" data-personnel-section="${section}"${section === "civil" ? " open" : ""}><summary><h2>${h(title)}</h2></summary>${content}</details>`);

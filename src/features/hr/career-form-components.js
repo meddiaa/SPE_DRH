@@ -2,6 +2,7 @@ import { t } from "../../shared/i18n.js";
 import { formStepper, h } from "../../ui/components.js";
 import { careerCalculationHint, careerCalculationIsHelp } from "./career-calculations.js";
 import { resolveCivilStatusField, isSingleMaritalStatus } from "./civil-status-rules.js";
+import { civilRegistryFieldLocked, civilRegistryRequired } from "./civil-status-controller.js";
 import { careerSelectOptions } from "./career-select-options.js";
 import { algeriaToday } from "../../shared/career-dates.js";
 import { resolveCareerReferenceField } from "./career-reference-fields.js";
@@ -20,7 +21,7 @@ function administrativeField(state, field) {
 export function careerFormField(state, field, draft, prefix, now = new Date()) {
   const originallyRequired = field.required;
   if (prefix === "civil-status") field = resolveCivilStatusField(field, draft, state.careerWorkbookContext?.formReferences,
-    { requireCatalog: !state.presentationMode });
+    { requireCatalog: !state.presentationMode, registry: civilRegistryRequired(state) });
   else if (prefix === "administrative-status") field = administrativeField(state, field);
   const lang = langFor(state);
   const id = `${prefix}-${field.name}`;
@@ -32,7 +33,10 @@ export function careerFormField(state, field, draft, prefix, now = new Date()) {
   const errors = prefix === "civil-status" ? state.civilStatusFieldErrors : state.careerAdministrativeFieldErrors;
   const invalid = !!errors?.[field.name];
   const descriptionId = hint ? hintId : !field.readonly ? errorId : "";
-  const common = `id="${h(id)}" name="${h(field.name)}" dir="${h(direction)}"${descriptionId ? ` aria-describedby="${h(descriptionId)}"` : ""}${invalid ? ' aria-invalid="true"' : ""}${field.inputMode ? ` inputmode="${h(field.inputMode)}"` : ""}${field.required ? " required" : ""}${field.readonly ? " readonly" : ""}${field.disabled ? " disabled" : ""}`;
+  const registryLocked = prefix === "civil-status" && civilRegistryFieldLocked(state, field.name);
+  const readonly = field.readonly || (registryLocked && field.type !== "select");
+  const disabled = field.disabled || (registryLocked && field.type === "select");
+  const common = `id="${h(id)}" name="${h(field.name)}" dir="${h(direction)}"${descriptionId ? ` aria-describedby="${h(descriptionId)}"` : ""}${invalid ? ' aria-invalid="true"' : ""}${field.inputMode ? ` inputmode="${h(field.inputMode)}"` : ""}${field.required ? " required" : ""}${readonly ? " readonly" : ""}${disabled ? " disabled" : ""}`;
   const length = field.maxLength !== undefined ? ` maxlength="${field.maxLength}"` : "";
   const dateMax = field.type === "date" ? ` max="${h(algeriaToday(now))}"` : "";
   const dateOfBirth = prefix === "administrative-status" ? state.careerWorkbookContext?.dateOfBirth : undefined;

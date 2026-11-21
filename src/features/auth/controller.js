@@ -68,6 +68,7 @@ export function createAuthController({ state, draw, go, flash, onAdminSession, o
     state.civilStatusError = "";
     state.civilStatusFieldErrors = {};
     state.civilStatusStep = 1;
+    state.civilStatusRegistry = null;
     state.careerAdministrativeDraft = {};
     state.careerAdministrativePhase = "edit";
     state.careerAdministrativeError = "";

@@ -3,7 +3,10 @@ import { resolveFormReferenceField } from "./form-reference-fields.js";
 
 export const isSingleMaritalStatus = status => status === "أعزب" || status === "عزباء";
 
-export function resolveCivilStatusField(field, values = {}, catalog, { requireCatalog = false } = {}) {
+export function resolveCivilStatusField(field, values = {}, catalog, { requireCatalog = false, registry = false } = {}) {
+  if (registry && ["birthWilaya", "birthDaira", "birthCommune"].includes(field.name)) {
+    return { ...field, required: false, disabled: true, options: undefined };
+  }
   field = resolveFormReferenceField(field, catalog, values, { requireCatalog });
   if (field.referenceUnavailable) return field;
   if (!catalog && !requireCatalog && field.name === "birthDaira") return { ...field, options: birthDairaOptions(values.birthWilaya), disabled: !values.birthWilaya };

@@ -210,6 +210,8 @@ test("civil record confirmation posts once with CSRF, then reloads the saved sec
       assert.equal(payload.expectedVersion, 0);
       assert.equal(payload.data.firstNameLatin, "Amina");
       assert.equal(Object.hasOwn(payload.data, "internalCode"), false);
+      assert.equal(Object.hasOwn(payload.data, "birthRegistryCommuneCode"), false);
+      assert.equal(Object.hasOwn(payload, "lookupProof"), false);
       assert.equal(state.careerSectionMode, "list");
       assert.equal(state.careerRecordSaved, true);
       assert.equal(state.careerEmployees[0].id, 81);
@@ -462,4 +464,116 @@ test("loaded civil and administrative forms capture the saved editable baseline"
       assert.equal(Object.hasOwn(baseline.data, "internalCode"), false);
     }
   });
+});
+
+const registryIdentity = {
+  nin: "001234567890123456", firstNameAr: "أمينة", familyNameAr: "اختبار", firstNameLatin: "Amina",
+  familyNameLatin: "Test", birthDate: "1990-01-01", birthPlace: "Adrar", birthDateEstimated: "لا",
+  birthRegistryCommuneCode: "0042"
+};
+const manualCivilFields = {
+  fatherFirstNameAr: "محمد", fatherFirstNameLatin: "Mohamed", motherFirstNameAr: "فاطمة", motherFirstNameLatin: "Fatima",
+  motherFamilyNameAr: "أمين", motherFamilyNameLatin: "Amine", gender: "أنثى", maritalStatus: "عزباء",
+  childrenCount: "0", socialSecurityNumber: "90000000000001", address: "Synthetic address", phone: "0550000000"
+};
+
+test("a registry-enabled civil creation sends the lookup proof and the verified data", async t => {
+  const { state, controller, civil } = setup({ careerSectionMode: "list" });
+  let payload;
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    if (url === "/api/hr/form-references") return response(200, { catalog: formCatalog, civilRegistryRequired: true });
+    if (url === "/api/hr/civil-registry/lookup") return response(200, { identity: registryIdentity, proof: "creation-proof" });
+    if (url === "/api/hr/career-records/civil" && options.method === "POST") {
+      payload = JSON.parse(options.body);
+      return response(201, { record: { section: "civil", version: 1 } });
+    }
+    return response(200, { employees: [], page: 1, total: 0 });
+  });
+  await controller.beginNew();
+  Object.assign(state.civilStatusDraft, manualCivilFields, { nin: registryIdentity.nin });
+  state.civilStatusPhase = "review";
+  controller.requestSave();
+  assert.equal(state.careerRecordConfirm, false);
+  assert.equal(state.civilStatusStep, 1);
+  assert.equal(state.civilStatusPhase, "edit");
+
+  await civil.lookupRegistry();
+  state.civilStatusPhase = "review";
+  controller.requestSave();
+  await controller.confirmSave();
+
+  assert.equal(payload.lookupProof, "creation-proof");
+  assert.equal(payload.data.birthRegistryCommuneCode, "0042");
+  assert.equal(payload.data.nin, registryIdentity.nin);
+  assert.equal(Object.hasOwn(payload.data, "birthWilaya"), false);
+  assert.equal(state.careerRecordSaved, true);
+  assert.equal(civil.lookupProof(), null);
+});
+
+test("an existing civil record keeps its NIN and other edits when the server requests a fresh lookup", async t => {
+  const { state, controller, civil } = setup({ careerSectionMode: "list", careerEmployees: [{ id: 18 }] });
+  let payload;
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    if (url === "/api/hr/civil-registry/lookup") return response(200, { identity: registryIdentity, proof: "expired-proof" });
+    if (options.method === "POST") {
+      payload = JSON.parse(options.body);
+      return response(422, { error: "CIVIL_REGISTRY_VERIFICATION_REQUIRED" });
+    }
+    return response(200, { civilRegistryRequired: true, employee: { id: 18, internalCode: "000018901234" },
+      records: { civil: { version: 3, data: { ...registryIdentity, ...manualCivilFields,
+        birthWilaya: "أدرار", birthDaira: "أدرار", birthCommune: "أدرار" } } },
+      formReferences: { active: formCatalog, snapshots: [formCatalog] } });
+  });
+  await controller.open(18);
+  civil.updateField("nin", "770000000000000000");
+  assert.equal(state.civilStatusDraft.nin, registryIdentity.nin);
+  civil.next({ elements: { nin: { value: "770000000000000000" } } });
+  assert.equal(state.civilStatusStep, 2, "saved information remains browsable before verification");
+  assert.equal(state.civilStatusDraft.nin, registryIdentity.nin);
+  civil.back();
+  await civil.lookupRegistry();
+  state.civilStatusDraft.address = "Updated synthetic address";
+  state.civilStatusPhase = "review";
+  state.careerRecordReason = "Synthetic correction";
+  controller.requestSave();
+  await controller.confirmSave();
+
+  assert.equal(payload.expectedVersion, 3);
+  assert.equal(payload.lookupProof, "expired-proof");
+  assert.equal(payload.data.nin, registryIdentity.nin);
+  assert.equal(Object.hasOwn(payload.data, "birthCommune"), false);
+  assert.equal(state.careerRecordConfirm, false);
+  assert.equal(state.civilStatusStep, 1);
+  assert.equal(state.civilStatusPhase, "edit");
+  assert.equal(state.civilStatusRegistry?.status, "required");
+  assert.equal(state.civilStatusDraft.address, "Updated synthetic address");
+  assert.equal(state.civilStatusDraft.birthCommune, "أدرار");
+  assert.equal(civil.lookupProof(), null);
+});
+
+test("a correction opened before registry verification became required returns to the saved NIN", async t => {
+  const { state, controller, civil } = setup({ careerSectionMode: "list", careerEmployees: [{ id: 18 }] });
+  const fetch = t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    if (url === "/api/hr/civil-registry/lookup") return response(200, { identity: registryIdentity, proof: "new-proof" });
+    if (options.method === "POST") return response(422, { error: "CIVIL_REGISTRY_VERIFICATION_REQUIRED" });
+    return response(200, { employee: { id: 18, internalCode: "000018901234" },
+      records: { civil: { version: 3, data: { ...registryIdentity, ...manualCivilFields,
+        birthWilaya: "أدرار", birthDaira: "أدرار", birthCommune: "أدرار" } } },
+      formReferences: { active: formCatalog, snapshots: [formCatalog] } });
+  });
+  await controller.open(18);
+  civil.updateField("nin", "770000000000000000");
+  assert.equal(state.civilStatusDraft.nin, "770000000000000000");
+  state.civilStatusDraft.address = "Updated synthetic address";
+  state.civilStatusPhase = "review";
+  state.careerRecordReason = "Synthetic correction";
+  controller.requestSave();
+  await controller.confirmSave();
+
+  assert.equal(state.civilStatusDraft.nin, registryIdentity.nin);
+  assert.equal(state.civilStatusDraft.birthActNumber, "9012");
+  assert.equal(state.civilStatusDraft.address, "Updated synthetic address");
+  await civil.lookupRegistry();
+  const lookup = fetch.mock.calls.find(call => call.arguments[0] === "/api/hr/civil-registry/lookup");
+  assert.deepEqual(JSON.parse(lookup.arguments[1].body), { nin: registryIdentity.nin });
 });

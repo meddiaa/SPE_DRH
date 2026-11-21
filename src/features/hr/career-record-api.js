@@ -23,10 +23,17 @@ export function getCareerFormReferences() {
   return apiRequest("/api/hr/form-references");
 }
 
-export function saveCivilCareerRecord(data, csrfToken) {
+export function lookupCivilRegistry(nin, csrfToken, signal) {
+  return apiRequest("/api/hr/civil-registry/lookup", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+    body: JSON.stringify({ nin }), signal
+  }, { feedback: false });
+}
+
+export function saveCivilCareerRecord(data, csrfToken, lookupProof) {
   return apiRequest("/api/hr/career-records/civil", {
     method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-    body: JSON.stringify({ data, expectedVersion: 0 })
+    body: JSON.stringify({ data, expectedVersion: 0, ...(lookupProof ? { lookupProof } : {}) })
   });
 }
 

@@ -46,6 +46,8 @@ export const civilStatusFields = Object.freeze([
   field("birthDaira", "Daïra de naissance", "Birth daira", "الدائرة", "select", birthDairaOptions(birthWilayaOptions[0].value), { sourceCell: "F4", maxLength: 100 }),
   field("birthCommune", "Commune de naissance", "Birth commune", "البلدية", "select", birthCommuneOptions(birthWilayaOptions[0].value, birthDairaOptions(birthWilayaOptions[0].value)[0].value), { sourceCell: "F6", maxLength: 100 }),
   field("birthPlace", "Lieu de naissance", "Place of birth", "المكان", "text", undefined, { sourceCell: "F8", maxLength: 120, direction: "auto" }),
+  field("birthRegistryCommuneCode", "Code du lieu de naissance (état civil)", "Birthplace code (civil registry)", "رمز مكان الميلاد (الحالة المدنية)", "text", undefined,
+    { required: false, maxLength: 5, validationRule: "birthRegistryCommuneCode" }),
   field("birthDateEstimated", "Date de naissance présumée", "Presumed date of birth", "تاريخ الميلاد مفترض", "select", yesNoOptions, { sourceCell: "F10", sourceRange: "AU1:AU2" }),
   field("fatherFirstNameAr", "Prénom du père en arabe", "Father’s first name in Arabic", "اسم الأب", "text", undefined, { sourceCell: "B12", maxLength: 100, nameScript: "Arabic", direction: "rtl" }),
   field("fatherFirstNameLatin", "Prénom du père en caractères latins", "Father’s first name in Latin characters", "اسم الأب بالحروف اللاتينية", "text", undefined, { sourceCell: "F12", maxLength: 100, nameScript: "Latin" }),
@@ -80,3 +82,10 @@ export const civilStatusGroups = Object.freeze([
   group("contact", "Contact", "Contact", "الاتصال", ["socialSecurityNumber", "address", "phone"]),
   group("code", "Code interne", "Internal code", "الرمز الداخلي", ["internalCode"])
 ]);
+
+export function savedCivilStatusGroups(data) {
+  if (!data?.civilRegistryVerified || !data.birthRegistryCommuneCode) return civilStatusGroups;
+  return civilStatusGroups.map(group => group.id === "birth"
+    ? { ...group, fields: [...group.fields, "birthRegistryCommuneCode"] }
+    : group);
+}
