@@ -8,9 +8,11 @@ const empty = () => ({ mode: "", loading: false, busy: false, error: "", fields:
   passwordVisible: false, passwordGenerated: false, typeId: "", version: 0, reason: "" });
 export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog, request = apiRequest }) {
   let generation = 0, password = "", confirmationPassword = "", letterheadFile = null;
+  let searchTimer;
   const current = () => state.adminManagement;
   const allowed = permission => state.signedIn && state.role === "admin" && !state.presentationMode && hasPermission(state, permission);
-  function reset() { generation++; password = ""; confirmationPassword = ""; letterheadFile = null; state.adminManagement = empty(); }
+  function cancelEmployeeSearch() { clearTimeout(searchTimer); searchTimer = undefined; }
+  function reset() { cancelEmployeeSearch(); generation++; password = ""; confirmationPassword = ""; letterheadFile = null; state.adminManagement = empty(); }
   reset();
   const dirty = () => !!current()?.mode && (!!letterheadFile || !!password || !!current().reason || !!current().selected ||
     (current().baseline !== "" && JSON.stringify(current().draft) !== current().baseline));
@@ -39,7 +41,7 @@ export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog,
   }
   function selectEmployee(id) {
     const data = current();
-    if (!allowed("users.manage") || data.mode !== "account" || data.accountStep !== 1 || data.loading || data.busy || data.confirm || data.discard) return;
+    if (!allowed("users.manage") || data.mode !== "account" || data.accountStep !== 1 || searchTimer !== undefined || data.loading || data.busy || data.confirm || data.discard) return;
     const selected = data.employees.find(person => String(person.id) === String(id));
     if (!selected) return;
     if (data.selected?.id !== selected.id) {
@@ -68,17 +70,27 @@ export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog,
     } catch { data.error = "failed"; }
     draw();
   }
+  function queueEmployeeSearch(value) {
+    const data = current();
+    if (data.mode !== "account" || data.accountStep !== 1 || data.discard || value === data.q) return;
+    data.q = value;
+    generation++;
+    cancelEmployeeSearch();
+    searchTimer = setTimeout(() => void loadEmployees(1), 300);
+  }
   async function loadEmployees(page = 1, q = current().q) {
-    if (!allowed("users.manage") || current().mode !== "account" || current().accountStep !== 1 || current().busy || current().discard) return;
+    cancelEmployeeSearch();
+    if (!allowed("users.manage") || current().mode !== "account" || current().accountStep !== 1 || current().busy) return;
     const data = current(), epoch = state.authEpoch, serial = ++generation;
-    data.loading = true; data.page = page; data.q = String(q).trim().slice(0, 100); data.error = ""; draw();
+    data.loading = true; data.page = page; data.q = String(q).slice(0, 100); data.error = "";
+    if (!data.discard) draw();
     try {
-      const result = await request(`/api/admin/users/employees?${new URLSearchParams({ q: data.q, page: String(page) })}`);
+      const result = await request(`/api/admin/users/employees?${new URLSearchParams({ q: data.q.trim(), page: String(page) })}`);
       if (generation !== serial || state.authEpoch !== epoch || current() !== data || !allowed("users.manage")) return;
       if (!result.ok || !Array.isArray(result.body?.employees)) throw Error("unavailable");
       data.employees = result.body.employees; data.total = result.body.total;
     } catch { if (generation === serial && current() === data) data.error = "failed"; }
-    finally { if (generation === serial && current() === data) { data.loading = false; draw(); } }
+    finally { if (generation === serial && current() === data) { data.loading = false; if (!data.discard) draw(); } }
   }
   async function openAccount() {
     if (!allowed("users.manage")) return;
@@ -160,7 +172,7 @@ export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog,
     input.setRangeText(`{{${key}}}`, input.selectionStart, input.selectionEnd, "end");
     input.dispatchEvent(new Event("input", { bubbles: true })); input.focus({ preventScroll: true });
   }
-  return { reset, capture, review, save, close, dirty, loadEmployees, openAccount, openTemplate, insertToken,
+  return { reset, capture, review, save, close, dirty, loadEmployees, queueEmployeeSearch, openAccount, openTemplate, insertToken,
     selectEmployee, restoreCredentials, generatePassword,
     handle(action, target, form) {
       if (!action.startsWith("management-") && !["edit-document-template", "create-user-account", "edit-shared-letterhead"].includes(action)) return false;
@@ -181,7 +193,8 @@ export function createAdminManagement({ state, draw, reloadUsers, reloadCatalog,
       else if (action === "management-toggle-password" && current().mode === "account" && !current().busy && !current().confirm && !current().discard) {
         capture(form); current().passwordVisible = !current().passwordVisible; draw();
       }
-      else if (action === "management-employees-page") { capture(form); void loadEmployees(Number(target.dataset.page)); }
+      else if (action === "management-clear-search") void loadEmployees(1, "");
+      else if (action === "management-employees-page" && searchTimer === undefined) { capture(form); void loadEmployees(Number(target.dataset.page)); }
       return true;
     } };
 }

@@ -289,8 +289,47 @@ html[dir="rtl"] .workspace-layout .main-shell, html[dir="rtl"] .sidebar, html[di
 .account-role-option > span > span { color: var(--muted); font-size: 14px; font-weight: 400; }
 .account-password-actions { margin-bottom: 14px; }
 .account-password-notice { padding: 12px; border-inline-start: 3px solid var(--institutional-blue); background: var(--institutional-pale); }
-.admin-employee-search { margin-block-start: 16px; }
-.admin-employee-search .field { flex: 1; }
+.admin-editor-dialog.admin-editor-dialog--employee-picker {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 660px);
+  height: min(590px, calc(100dvh - 40px));
+}
+.admin-editor-dialog--employee-picker > * { flex-shrink: 0; }
+.admin-editor-dialog--employee-picker > .admin-editor-actions { margin-block-start: auto; }
+.admin-editor-dialog--employee-picker > .account-employee-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+}
+.account-employee-results .account-employee-list { margin: 6px 0; }
+@media (max-height: 500px) {
+  .admin-editor-dialog.admin-editor-dialog--employee-picker { height: auto; }
+  .admin-editor-dialog--employee-picker > .account-employee-results { overflow: visible; }
+}
+.admin-employee-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-block: 16px 12px;
+}
+.admin-employee-search .field { flex: 1 1 13rem; }
+.admin-employee-search__input { position: relative; }
+.admin-employee-search__input .ui-icon {
+  position: absolute;
+  inset-inline-start: 12px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+  width: 18px;
+  height: 18px;
+}
+.admin-employee-search__input input[type="search"] { min-height: 44px; padding-inline-start: 38px; }
+.admin-employee-search__input input::-webkit-search-cancel-button { appearance: none; }
 .admin-editor-dialog .account-stepper li { padding: 8px; min-height: 58px; gap: 8px; }
 .admin-editor-dialog .account-stepper .stepper__number { width: 28px; height: 28px; }
 .admin-editor-dialog .account-stepper .stepper__label { overflow-wrap: anywhere; }

@@ -217,6 +217,8 @@ function draw(focusHeading = false) {
   notificationPanel.capture();
   const oldEditor = app.querySelector(adminEditorSelector);
   const previousControl = document.activeElement;
+  const searchSelection = previousControl?.id === "management-search"
+    ? [previousControl.selectionStart, previousControl.selectionEnd, previousControl.selectionDirection] : null;
   const previousScroll = window.scrollY || 0;
   const sidebarScroll = app.querySelector(".sidebar__links")?.scrollTop || 0;
   document.documentElement.lang = state.lang;
@@ -252,6 +254,7 @@ function draw(focusHeading = false) {
     const search = adminEditor.querySelector("#management-search");
     const focus = retained || invalid || search || adminEditor.querySelector("h2");
     focus?.focus({ preventScroll: !invalid || Boolean(retained) });
+    if (focus === search && searchSelection) search.setSelectionRange(...searchSelection);
   } else if (state.careerSupplements?.modal) {
     const control = state.careerSupplements.actionConfirmation
       ? app.querySelector('[data-action="career-supplement-action-confirm"]')
@@ -1105,7 +1108,15 @@ function updateCivilStatusInput(control) {
   refreshCareerComputedControls(state, app);
 }
 
+app.addEventListener("compositionend", event => {
+  if (event.target.id === "management-search") adminManagement.queueEmployeeSearch(event.target.value);
+});
+
 app.addEventListener("input", event => {
+  if (event.target.id === "management-search") {
+    if (!event.isComposing) adminManagement.queueEmployeeSearch(event.target.value);
+    return;
+  }
   if (event.target.closest?.("#management-form")) { adminManagement.capture(event.target.form); return; }
   if (event.target.closest?.("#career-supplement-form")) { careerSupplements.capture(event.target.form); return; }
   if (state.actionConfirmation) return;

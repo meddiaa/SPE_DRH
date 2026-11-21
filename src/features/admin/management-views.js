@@ -3,11 +3,12 @@ import { h, button, dialogCloseButton, formStepper } from "../../ui/components.j
 import { documentTemplateFields, documentTemplateLimits, accountRoles, accountPasswordPolicy } from "../../shared/admin-management.js";
 import { managementLabel as label } from "./management-labels.js";
 import { hasPermission } from "../../app/access.js";
+import { icon } from "../../ui/icons.js";
 
 const languages = { ar: "العربية", fr: "Français", en: "English" };
 
-export function adminEditorDialog(state, { id, title, close, busy, wide, management, content }) {
-  return `<div class="modal-backdrop"><section class="confirm-dialog admin-editor-dialog${wide ? " admin-editor-dialog--wide" : ""}${management ? " admin-management-dialog" : ""}" role="dialog" aria-modal="true" aria-labelledby="${id}"${busy ? ' aria-busy="true"' : ""}>
+export function adminEditorDialog(state, { id, title, close, busy, wide, management, employeePicker, content }) {
+  return `<div class="modal-backdrop"><section class="confirm-dialog admin-editor-dialog${wide ? " admin-editor-dialog--wide" : ""}${management ? " admin-management-dialog" : ""}${employeePicker ? " admin-editor-dialog--employee-picker" : ""}" role="dialog" aria-modal="true" aria-labelledby="${id}"${busy ? ' aria-busy="true"' : ""}>
     ${dialogCloseButton(state, close, busy)}<h2 id="${id}" tabindex="-1">${h(title)}</h2>${content}</section></div>`;
 }
 
@@ -48,8 +49,8 @@ function accountWizardFields(state, feedback, cancel) {
   const person = data.selected;
   const identity = person ? `<div class="account-identity"><div><strong>${h(person.displayName)}</strong><span><bdi>${h(person.employeeNumber)}</bdi></span></div>${button(label(lang, "changeEmployee"), "management-change-employee", "secondary")}</div>` : "";
   if (data.accountStep === 1) {
-    const results = data.loading ? `<p role="status">${t(lang, "checkingSession")}</p>` : data.error ? feedback :
-      data.employees.length ? `<ul class="account-employee-list">${data.employees.map(employee =>
+    const results = data.loading ? `<p role="status">${h(label(lang, "loadingEmployees"))}</p>` : data.error ? feedback :
+      data.employees.length ? `<p class="filter-count" role="status">${t(lang, "resultCount").replace("{count}", h(data.total))}</p><ul class="account-employee-list">${data.employees.map(employee =>
         `<li class="account-employee-card"><div><strong>${h(employee.displayName)}</strong><span><bdi>${h(employee.employeeNumber)}</bdi></span></div>
           ${button(label(lang, "selectEmployee"), "management-select-employee", "secondary", `data-id="${h(employee.id)}" aria-label="${h(label(lang, "selectEmployee"))} · ${h(employee.displayName)} · ${h(employee.employeeNumber)}"`)}</li>`).join("")}</ul>` :
         `<p role="status">${h(label(lang, "noEmployees"))}</p>`;
@@ -58,10 +59,11 @@ function accountWizardFields(state, feedback, cancel) {
     const next = !data.loading && !data.error && data.page * 25 < data.total
       ? button(t(lang, "next"), "management-employees-page", "primary", `data-page="${data.page + 1}"`) : "";
     const retry = data.error ? button(label(lang, "retryEmployees"), "management-employees-page", "primary", `data-page="${data.page}"`) : "";
-    return `<form id="management-employee-search" class="filter-bar admin-employee-search">
-      <div class="field"><label for="management-search">${h(label(lang, "employeeSearch"))}</label><input id="management-search" name="q" type="search" maxlength="100" value="${h(data.q)}" autocomplete="off"></div>
-      <button type="submit" class="button button--primary">${t(lang, "search")}</button></form>
-      ${results}${adminEditorActions(next || retry, previous, cancel)}`;
+    return `<form id="management-employee-search" class="admin-employee-search" role="search">
+      <div class="field"><label for="management-search">${h(label(lang, "employeeSearch"))}</label>
+        <div class="admin-employee-search__input">${icon("search")}<input id="management-search" name="q" type="search" maxlength="100" value="${h(data.q)}" autocomplete="off" enterkeyhint="search"></div></div>
+      ${data.q ? button(label(lang, "clearEmployeeSearch"), "management-clear-search", "secondary") : ""}</form>
+      <div class="account-employee-results">${results}</div>${adminEditorActions(next || retry, previous, cancel)}`;
   }
   const input = (name, type, caption, extra = "") => `<div class="field"><label for="management-${name}">${h(caption)} *</label><input id="management-${name}" name="${name}" type="${type}" required${data.fields.includes(name) ? ' aria-invalid="true"' : ""} ${extra}></div>`;
   const roles = { employee: "roleEmployeeDescription", hr: "roleHrDescription", admin: "roleAdminDescription" };
@@ -142,5 +144,6 @@ export function adminManagementDialog(state) {
     [label(lang, "chooseEmployee"), label(lang, "accountCredentials"), label(lang, "accountReview")],
     { className: "account-stepper", label: label(lang, "accountSteps") }) : "";
   return adminEditorDialog(state, { id: "management-title", title, close: "management-close", busy: data.busy,
-    wide: data.mode === "template" && !data.discard, management: true, content: progress + content });
+    wide: data.mode === "template" && !data.discard, management: true,
+    employeePicker: data.mode === "account" && data.accountStep === 1 && !data.discard, content: progress + content });
 }

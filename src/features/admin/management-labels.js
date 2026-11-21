@@ -29,6 +29,8 @@ const labels = {
   accountReview: ["Vérification", "Review", "المراجعة"],
   accountSteps: ["Étapes de création du compte", "Account creation steps", "مراحل إنشاء الحساب"],
   employeeSearch: ["Rechercher par nom ou matricule", "Search by name or employee number", "البحث بالاسم أو رقم الموظف"],
+  clearEmployeeSearch: ["Effacer la recherche", "Clear search", "مسح البحث"],
+  loadingEmployees: ["Recherche des employés…", "Finding employees…", "جارٍ البحث عن الموظفين…"],
   changeEmployee: ["Changer d’employé", "Change employee", "تغيير الموظف"],
   roleEmployeeDescription: ["Demander ses documents et congés, consulter ses demandes.", "Request personal documents and leave; track own requests.", "طلب الوثائق والعطل ومتابعة الطلبات الشخصية."],
   roleHrDescription: ["Gérer les dossiers du personnel, les carrières et les demandes.", "Manage personnel dossiers, careers and requests.", "تسيير ملفات الموظفين والمسارات المهنية والطلبات."],
